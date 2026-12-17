@@ -1,0 +1,83 @@
+name: Build ReinNX
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+permissions:
+  contents: read
+
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build server and NRO
+        run: docker build --platform linux/amd64 --output type=local,dest=dist .
+      - name: Verify the NRO and run the direct boot test
+        run: |
+          python3 tests/check_nro.py dist/rein-nx.nro dist/romfs
+          bash tests/test_boot.sh
+          python3 bunker/audit.py
+          git diff --exit-code -- docs/ReinNX-0.5.0-API.csv bunker/test/routes.txt
+      - name: Package Switch build
+        run: |
+          cp LICENSE THIRD_PARTY.md dist/
+          echo "https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" > dist/SOURCE.txt
+          cd dist
+          sha256sum rein-nx.nro > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReinNX-Switch
+          path: |
+            dist/rein-nx.nro
+            dist/LICENSE
+            dist/THIRD_PARTY.md
+            dist/SOURCE.txt
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReinNX-Symbols
+          path: |
+            dist/rein-nx.elf
+            dist/LICENSE
+            dist/THIRD_PARTY.md
+            dist/SOURCE.txt
+          if-no-files-found: error
+  windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.6'
+          cache: false
+      - name: Cross-compile the Windows app
+        run: |
+          python -m pip install ziglang==0.13.0
+          export ZIG="$(python -c 'from pathlib import Path; import ziglang; print(Path(ziglang.__file__).parent / "zig")')"
+          python setup/build.py --out dist/ReinNX-Setup.exe
+          python tests/test_setup_exe.py dist/ReinNX-Setup.exe
+      - name: Package Windows build
+        run: |
+          cp LICENSE THIRD_PARTY.md dist/
+          echo "https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" > dist/SOURCE.txt
+          cd dist
+          sha256sum ReinNX-Setup.exe > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReinNX-Windows
+          path: dist/
+          if-no-files-found: error

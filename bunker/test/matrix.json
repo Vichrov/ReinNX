@@ -1,0 +1,956 @@
+{
+ "/apb.api.banner.BannerService/GetMamaBanner": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.battle.BattleService/FinishWave": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.battle.BattleService/StartWave": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.bighunt.BigHuntService/FinishBigHuntQuest": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.bighunt.BigHuntService/GetBigHuntTopData": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.bighunt.BigHuntService/RestartBigHuntQuest": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.bighunt.BigHuntService/SaveBigHuntBattleInfo": [
+  true,
+  true,
+  false,
+  false
+ ],
+ "/apb.api.bighunt.BigHuntService/SkipBigHuntQuest": [
+  true,
+  true,
+  false,
+  false
+ ],
+ "/apb.api.bighunt.BigHuntService/StartBigHuntQuest": [
+  true,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.bighunt.BigHuntService/UpdateBigHuntQuestSceneProgress": [
+  true,
+  true,
+  false,
+  false
+ ],
+ "/apb.api.cageornament.CageOrnamentService/ReceiveReward": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.cageornament.CageOrnamentService/RecordAccess": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.character.CharacterService/Rebirth": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.characterboard.CharacterBoardService/ReleasePanel": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.characterviewer.CharacterViewerService/CharacterViewerTop": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.companion.CompanionService/Enhance": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.consumableitem.ConsumableItemService/Sell": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.consumableitem.ConsumableItemService/UseEffectItem": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.contentsstory.ContentsStoryService/RegisterPlayed": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.costume.CostumeService/Awaken": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.costume.CostumeService/ConfirmLotteryEffect": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.costume.CostumeService/DrawLotteryEffect": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.costume.CostumeService/Enhance": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.costume.CostumeService/EnhanceActiveSkill": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.costume.CostumeService/LimitBreak": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.costume.CostumeService/RegisterLevelBonusConfirmed": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.costume.CostumeService/UnlockLotteryEffectSlot": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.data.DataService/GetUserData": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.deck.DeckService/CopyDeck": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.deck.DeckService/RefreshDeckPower": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.deck.DeckService/RefreshMultiDeckPower": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.deck.DeckService/RemoveDeck": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.deck.DeckService/ReplaceDeck": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.deck.DeckService/ReplaceMultiDeck": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.deck.DeckService/ReplaceTripleDeck": [
+  true,
+  true,
+  false,
+  false
+ ],
+ "/apb.api.deck.DeckService/SetPvpDefenseDeck": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.deck.DeckService/UpdateName": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.deck.DeckService/UpdateTripleDeckName": [
+  true,
+  true,
+  false,
+  false
+ ],
+ "/apb.api.dokan.DokanService/RegisterDokanConfirmed": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.explore.ExploreService/FinishExplore": [
+  false,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.explore.ExploreService/RetireExplore": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.explore.ExploreService/StartExplore": [
+  false,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.friend.FriendService/BulkCheerFriend": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.friend.FriendService/BulkReceiveCheer": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.friend.FriendService/CheerFriend": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.friend.FriendService/DeleteFriend": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.friend.FriendService/GetFriendList": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.friend.FriendService/GetFriendRequestList": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.friend.FriendService/GetUser": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.friend.FriendService/ReceiveCheer": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.friend.FriendService/SearchRecommendedUsers": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.friend.FriendService/SendFriendRequest": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.gacha.GachaService/Draw": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.gacha.GachaService/GetGacha": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.gacha.GachaService/GetGachaList": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.gacha.GachaService/GetRewardGacha": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.gacha.GachaService/ResetBoxGacha": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.gacha.GachaService/RewardDraw": [
+  true,
+  true,
+  false,
+  false
+ ],
+ "/apb.api.gameplay.GamePlayService/CheckBeforeGamePlay": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.gift.GiftService/GetGiftList": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.gift.GiftService/GetGiftReceiveHistoryList": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.gift.GiftService/ReceiveGift": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.gimmick.GimmickService/InitSequenceSchedule": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.gimmick.GimmickService/Unlock": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.gimmick.GimmickService/UpdateGimmickProgress": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.gimmick.GimmickService/UpdateSequence": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.individualpop.IndividualPopService/GetUnreadPop": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.labyrinth.LabyrinthService/ReceiveStageAccumulationReward": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.labyrinth.LabyrinthService/ReceiveStageClearReward": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.labyrinth.LabyrinthService/UpdateSeasonData": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.loginBonus.LoginBonusService/ReceiveStamp": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.material.MaterialService/Sell": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.mission.MissionService/ReceiveMissionPassRewards": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.mission.MissionService/ReceiveMissionRewardsById": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.mission.MissionService/UpdateMissionProgress": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.movie.MovieService/SaveViewedMovie": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.navicutin.NaviCutInService/RegisterPlayed": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.notification.NotificationService/GetHeaderNotification": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.omikuji.OmikujiService/OmikujiDraw": [
+  true,
+  true,
+  false,
+  false
+ ],
+ "/apb.api.parts.PartsService/CopyPreset": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.parts.PartsService/Enhance": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.parts.PartsService/Protect": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.parts.PartsService/RemovePreset": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.parts.PartsService/ReplacePreset": [
+  true,
+  true,
+  false,
+  false
+ ],
+ "/apb.api.parts.PartsService/Sell": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.parts.PartsService/Unprotect": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.parts.PartsService/UpdatePresetName": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.parts.PartsService/UpdatePresetTagName": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.parts.PartsService/UpdatePresetTagNumber": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.portalcage.PortalCageService/GetDropItem": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.portalcage.PortalCageService/UpdatePortalCageSceneProgress": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.pvp.PvpService/FinishBattle": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.pvp.PvpService/GetAttackLogList": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.pvp.PvpService/GetDefenseLogList": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.pvp.PvpService/GetMatchingList": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.pvp.PvpService/GetRanking": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.pvp.PvpService/GetSeasonResult": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.pvp.PvpService/GetTopData": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.pvp.PvpService/StartBattle": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.pvp.PvpService/UpdateMatchingList": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.quest.QuestService/FinishAutoOrbit": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.quest.QuestService/FinishEventQuest": [
+  false,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/FinishExtraQuest": [
+  false,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/FinishMainQuest": [
+  false,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/ReceiveDailyQuestGroupCompleteReward": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.quest.QuestService/ReceiveTowerAccumulationReward": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.quest.QuestService/ResetLimitContentQuestProgress": [
+  true,
+  true,
+  false,
+  false
+ ],
+ "/apb.api.quest.QuestService/RestartEventQuest": [
+  true,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/RestartExtraQuest": [
+  true,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/RestartMainQuest": [
+  true,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/SetAutoSaleSetting": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.quest.QuestService/SetQuestSceneChoice": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.quest.QuestService/SetRoute": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/SkipQuest": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.quest.QuestService/SkipQuestBulk": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.quest.QuestService/StartEventQuest": [
+  false,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/StartExtraQuest": [
+  false,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/StartGuerrillaFreeOpen": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.quest.QuestService/StartMainQuest": [
+  false,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/UpdateEventQuestSceneProgress": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.quest.QuestService/UpdateExtraQuestSceneProgress": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.quest.QuestService/UpdateMainFlowSceneProgress": [
+  false,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/UpdateMainQuestSceneProgress": [
+  false,
+  false,
+  false,
+  true
+ ],
+ "/apb.api.quest.QuestService/UpdateReplayFlowSceneProgress": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.reward.RewardService/ReceiveBigHuntReward": [
+  true,
+  true,
+  false,
+  false
+ ],
+ "/apb.api.reward.RewardService/ReceiveLabyrinthSeasonReward": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.reward.RewardService/ReceiveMissionPassRemainingReward": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.reward.RewardService/ReceivePvpReward": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.shop.ShopService/Buy": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.shop.ShopService/CreatePurchaseTransaction": [
+  true,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.shop.ShopService/GetCesaLimit": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.shop.ShopService/PurchaseGooglePlayStoreProduct": [
+  true,
+  false,
+  false,
+  false
+ ],
+ "/apb.api.shop.ShopService/RefreshUserData": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.sidestoryquest.SideStoryQuestService/MoveSideStoryQuestProgress": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.sidestoryquest.SideStoryQuestService/UpdateSideStoryQuestSceneProgress": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.tutorial.TutorialService/SetTutorialProgress": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.tutorial.TutorialService/SetTutorialProgressAndReplaceDeck": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.user.UserService/CheckTransferSetting": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.user.UserService/GameStart": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.user.UserService/GetBirthYearMonth": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.user.UserService/GetChargeMoney": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.user.UserService/GetUserGamePlayNote": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.user.UserService/GetUserProfile": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.user.UserService/SetBirthYearMonth": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.user.UserService/SetUserFavoriteCostumeId": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.user.UserService/SetUserMessage": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.user.UserService/SetUserName": [
+  true,
+  true,
+  false,
+  true
+ ],
+ "/apb.api.user.UserService/SetUserSetting": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "/apb.api.weapon.WeaponService/Awaken": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.weapon.WeaponService/EnhanceAbility": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.weapon.WeaponService/EnhanceByMaterial": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.weapon.WeaponService/EnhanceByWeapon": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.weapon.WeaponService/EnhanceSkill": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.weapon.WeaponService/Evolve": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.weapon.WeaponService/LimitBreakByMaterial": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.weapon.WeaponService/LimitBreakByWeapon": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.weapon.WeaponService/Protect": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.weapon.WeaponService/Sell": [
+  true,
+  true,
+  true,
+  false
+ ],
+ "/apb.api.weapon.WeaponService/Unprotect": [
+  true,
+  true,
+  true,
+  false
+ ]
+}

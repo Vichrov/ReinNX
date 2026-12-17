@@ -1,0 +1,113 @@
+// One service coroutine per instance. The stack at a redirected SVC contains
+// the original x16,x17. The per-site continuation pops these and resumes Go.
+.text
+.p2align 4
+.global apb_swap
+.type apb_swap,%function
+apb_swap:
+ sub sp,sp,#176
+ stp x18,x19,[sp]
+ stp x20,x21,[sp,#16]
+ stp x22,x23,[sp,#32]
+ stp x24,x25,[sp,#48]
+ stp x26,x27,[sp,#64]
+ stp x28,x29,[sp,#80]
+ str x30,[sp,#96]
+ stp d8,d9,[sp,#112]
+ stp d10,d11,[sp,#128]
+ stp d12,d13,[sp,#144]
+ stp d14,d15,[sp,#160]
+ mov x17,sp
+ mov x16,x0
+ str x17,[x16,#264]
+ ldr x17,[x16,#248]
+ mov sp,x17
+ ldr x17,[x16,#272]
+ msr nzcv,x17
+ ldp x0,x1,[x16,#0]
+ ldp x2,x3,[x16,#16]
+ ldp x4,x5,[x16,#32]
+ ldp x6,x7,[x16,#48]
+ ldp x8,x9,[x16,#64]
+ ldp x10,x11,[x16,#80]
+ ldp x12,x13,[x16,#96]
+ ldp x14,x15,[x16,#112]
+ ldp x18,x19,[x16,#144]
+ ldp x20,x21,[x16,#160]
+ ldp x22,x23,[x16,#176]
+ ldp x24,x25,[x16,#192]
+ ldp x26,x27,[x16,#208]
+ ldp x28,x29,[x16,#224]
+ ldp q0,q1,[x16,#304]
+ ldp q2,q3,[x16,#336]
+ ldp q4,q5,[x16,#368]
+ ldp q6,q7,[x16,#400]
+ ldp q8,q9,[x16,#432]
+ ldp q10,q11,[x16,#464]
+ ldp q12,q13,[x16,#496]
+ ldp q14,q15,[x16,#528]
+ ldp q16,q17,[x16,#560]
+ ldp q18,q19,[x16,#592]
+ ldp q20,q21,[x16,#624]
+ ldp q22,q23,[x16,#656]
+ ldp q24,q25,[x16,#688]
+ ldp q26,q27,[x16,#720]
+ ldp q28,q29,[x16,#752]
+ ldp q30,q31,[x16,#784]
+ ldr x30,[x16,#240]
+ ldr x17,[x16,#256]
+ br x17
+.global apb_leave
+.type apb_leave,%function
+apb_leave:
+ stp x0,x1,[x16,#0]
+ stp x2,x3,[x16,#16]
+ stp x4,x5,[x16,#32]
+ stp x6,x7,[x16,#48]
+ stp x8,x9,[x16,#64]
+ stp x10,x11,[x16,#80]
+ stp x12,x13,[x16,#96]
+ stp x14,x15,[x16,#112]
+ stp x18,x19,[x16,#144]
+ stp x20,x21,[x16,#160]
+ stp x22,x23,[x16,#176]
+ stp x24,x25,[x16,#192]
+ stp x26,x27,[x16,#208]
+ stp x28,x29,[x16,#224]
+ stp q0,q1,[x16,#304]
+ stp q2,q3,[x16,#336]
+ stp q4,q5,[x16,#368]
+ stp q6,q7,[x16,#400]
+ stp q8,q9,[x16,#432]
+ stp q10,q11,[x16,#464]
+ stp q12,q13,[x16,#496]
+ stp q14,q15,[x16,#528]
+ stp q16,q17,[x16,#560]
+ stp q18,q19,[x16,#592]
+ stp q20,q21,[x16,#624]
+ stp q22,q23,[x16,#656]
+ stp q24,q25,[x16,#688]
+ stp q26,q27,[x16,#720]
+ stp q28,q29,[x16,#752]
+ stp q30,q31,[x16,#784]
+ str x30,[x16,#240]
+ mov x17,sp
+ str x17,[x16,#248]
+ mrs x17,nzcv
+ str x17,[x16,#272]
+ ldr x17,[x16,#264]
+ mov sp,x17
+ ldp d8,d9,[sp,#112]
+ ldp d10,d11,[sp,#128]
+ ldp d12,d13,[sp,#144]
+ ldp d14,d15,[sp,#160]
+ ldr x30,[sp,#96]
+ ldp x28,x29,[sp,#80]
+ ldp x26,x27,[sp,#64]
+ ldp x24,x25,[sp,#48]
+ ldp x22,x23,[sp,#32]
+ ldp x20,x21,[sp,#16]
+ ldp x18,x19,[sp]
+ add sp,sp,#176
+ ret
+.section .note.GNU-stack,"",%progbits

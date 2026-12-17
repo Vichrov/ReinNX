@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.ttf binary
+*.woff2 binary
+*.nro binary
+*.exe binary
+*.apb binary
+*.csv -text
