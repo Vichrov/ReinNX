@@ -1,0 +1,64 @@
+name: ARM64 Go timer regression
+on:
+  push:
+    branches: [test/apb-timers]
+permissions:
+  contents: read
+jobs:
+  timer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.8'
+          cache: false
+      - name: Run a Go timer through the APB syscall dispatcher
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-user gcc-aarch64-linux-gnu
+          pip install pyelftools==0.32
+          cd bunker
+          mkdir -p cmd/timer
+          cat >cmd/timer/main.go <<'EOF'
+          package main
+          import ("time";"runtime")
+          func main() {
+            for i:=0;i<3;i++ {
+              start:=time.Now()
+              time.Sleep(8*time.Millisecond)
+              if time.Since(start)<8*time.Millisecond { panic("early wake") }
+              runtime.GC()
+            }
+            println("timer probe complete")
+          }
+          EOF
+          sed 's@./cmd/nx@./cmd/timer@g' build.py >probe.py
+          python probe.py /tmp/timer.pie
+          python pack.py /tmp/timer.pie /tmp/timer.apb
+          cd ..
+          cat > /tmp/host.c <<'EOF'
+          #include "apb_abi.h"
+          #include <sys/mman.h>
+          #include <assert.h>
+          static void logger(const char* p,size_t n){fwrite(p,1,n,stderr);}
+          static void seed(void* p,size_t n){memset(p,13,n);}
+          int main(){
+            static ApbTask vm;
+            vm.random=seed;vm.log=logger;
+            FILE* f=fopen("/tmp/timer.apb","rb");
+            unsigned h[8];
+            assert(f && fread(h,4,8,f)==8);
+            void* p=mmap(NULL,h[1],7,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+            assert(p!=MAP_FAILED && apb_load(f,h,p,(uintptr_t)p,&vm));
+            assert(apb_init(&vm,(uintptr_t)p+h[2]));
+            int rc=apb_run(&vm);
+            fprintf(stderr,"return=%d syscall=%lu code=%lu\n",rc,vm.x[8],vm.x[0]);
+            return !(vm.watching && vm.x[8]==94 && vm.x[0]==0);
+          }
+          EOF
+          aarch64-linux-gnu-gcc -static -O2 -Inative /tmp/host.c native/apb_switch.S -o /tmp/probe
+          timeout 25 qemu-aarch64 /tmp/probe
