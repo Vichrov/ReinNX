@@ -1,0 +1,53 @@
+name: Publish ReinNX 0.5.2
+on:
+  push:
+    branches: [release/0.5.2]
+    paths: [.github/workflows/publish-052.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Vichrov/ReinNX
+      SOURCE: bd33f8108274790987bd75a7eb00191dd6ffb575
+    steps:
+      - name: Verify the original build and publish its binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "$GH_REPO"
+          test "$(gh api repos/$GH_REPO/actions/runs/49995063550 --jq '.head_sha + ":" + .conclusion')" = "$SOURCE:success"
+          gh api repos/$GH_REPO/actions/artifacts/17088103477/zip > switch.zip
+          gh api repos/$GH_REPO/actions/artifacts/17089001943/zip > setup.zip
+          gh api repos/$GH_REPO/actions/artifacts/17088837653/zip > symbols.zip
+          sha256sum -c <<'HASHES'
+          57f4c518d0e9dcada8b14b589a44bc7b219b446483db09538dafc04fcb49ca6a  switch.zip
+          e998d23a451cdfc07d18655e9d3289263c73bfbb52a899f03cd64fe172006b40  setup.zip
+          d979cc16a66277490d41e8be6a4c50e1ac940b189a40205ca8dc8e4071a5545d  symbols.zip
+          HASHES
+          for name in switch setup symbols; do
+            unzip -q "$name.zip" -d "$name"
+            grep -Fx "https://github.com/$GH_REPO/tree/$SOURCE" "$name/SOURCE.txt"
+          done
+          (cd switch && sha256sum -c SHA256SUMS.txt)
+          (cd setup && sha256sum -c SHA256SUMS.txt)
+          cp switch/rein-nx.nro setup/ReinNX-Setup.exe symbols/rein-nx.elf switch/THIRD_PARTY.md .
+          cp switch/LICENSE LICENSE.txt
+          sha256sum rein-nx.nro ReinNX-Setup.exe rein-nx.elf > SHA256SUMS.txt
+          cat > notes.md <<'END'
+          **Development preview for Nintendo Switch.** Unity starts directly. The Windows setup tool now uses English and omits the Russian translation pack.
+
+          - **Upgrading from 0.5.0 or 0.5.1?** Back up `/rein-nx/save/` and replace only `/switch/rein-nx/rein-nx.nro`. Keep your existing data.
+          - **First install?** Download **ReinNX-Setup.exe** and **rein-nx.nro**, then follow the [installation guide](https://github.com/Vichrov/ReinNX/blob/v0.5.2/README.md#installation). Supply your own Global 3.7.1 game files.
+          - **Developers** can download **rein-nx.elf** for debugging.
+
+          Earlier builds reached the first playable 3D area. The transition into The Cage can still show a black screen. This build awaits hardware testing. [Test results](https://github.com/Vichrov/ReinNX/blob/v0.5.2/docs/TESTING.md).
+
+          **Aaronateataco created Android Horizon NX / Viridite.** Free distribution only. [Complete source](https://github.com/Vichrov/ReinNX/tree/v0.5.2) · [License](https://github.com/Vichrov/ReinNX/blob/v0.5.2/LICENSE) · [Credits](https://github.com/Vichrov/ReinNX/blob/v0.5.2/THIRD_PARTY.md)
+          END
+          gh release create v0.5.2 --target "$SOURCE" --title "ReinNX 0.5.2 — Development Preview" --notes-file notes.md --prerelease rein-nx.nro ReinNX-Setup.exe rein-nx.elf SHA256SUMS.txt LICENSE.txt THIRD_PARTY.md
+          gh api repos/$GH_REPO/releases/tags/v0.5.2 --jq '{html_url, draft, prerelease, assets: [.assets[] | {name,size,state,digest}]}'
