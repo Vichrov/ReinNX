@@ -41,13 +41,16 @@ def verify_movie(lab,il):
     clip='test/001.mp4'
     cpu.mem_write(path+16,struct.pack('<I',len(clip))+clip.encode('utf-16le'))
     cpu.mem_write(media+32,struct.pack('<Q',path))
+    # The synthetic return-site entry must reserve the original AVPro frame.
+    frame=lab.stack-0x60
+    cpu.mem_write(frame+0x58,struct.pack('<Q',il+0x32904ac))
     def run(site,target,x19,x20,x21):
         for reg,val in [(UC_ARM64_REG_X19,x19),(UC_ARM64_REG_X20,x20),(UC_ARM64_REG_X21,x21),
-                        (UC_ARM64_REG_SP,lab.stack),(UC_ARM64_REG_D8,123),(UC_ARM64_REG_X30,lab.stop)]:
+                        (UC_ARM64_REG_SP,frame),(UC_ARM64_REG_D8,123),(UC_ARM64_REG_X30,lab.stop)]:
             cpu.reg_write(reg,val)
         cpu.emu_start(il+site,il+target,timeout=3000000,count=2000000)
         assert not lab.failure and cpu.reg_read(UC_ARM64_REG_PC)==il+target,hex(site)
-        assert cpu.reg_read(UC_ARM64_REG_SP)==lab.stack and cpu.reg_read(UC_ARM64_REG_D8)==123
+        assert cpu.reg_read(UC_ARM64_REG_SP)==frame and cpu.reg_read(UC_ARM64_REG_D8)==123
         assert [cpu.reg_read(reg) for reg in (UC_ARM64_REG_X19,UC_ARM64_REG_X20,UC_ARM64_REG_X21)]==[x19,x20,x21]
         return cpu.reg_read(UC_ARM64_REG_X0)
     def opened(ok):
