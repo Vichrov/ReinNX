@@ -61,4 +61,4 @@ jobs:
           }
           EOF
           aarch64-linux-gnu-gcc -static -O2 -Inative /tmp/host.c native/apb_switch.S -o /tmp/probe
-          timeout 25 qemu-aarch64 /tmp/probe
+          timeout 25 qemu-aarch64 -R 128G /tmp/probe
