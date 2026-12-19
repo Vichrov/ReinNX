@@ -85,6 +85,34 @@ def verify_movie(lab,il):
         run(0x321bdc4,0x321bdc8 if ok else 0x321c078,state,dark,0)
         assert cpu.reg_read(UC_ARM64_REG_X1)==other
     print('PASS: framework event wait, movie completion and pre-fade rejection paths.')
+    # Exercise both real CreateBookAsync entry points through the original
+    # skip store, then run each consumer's conditional branch.
+    from unicorn.arm64_const import UC_ARM64_REG_X26
+    act=work+0x1000
+    cpu.mem_write(act+0x18,struct.pack('<Q',dark))
+    for caller,site in [(0x2b42bbc,0x2b433f0),(0x2b435dc,0x2b43b88)]:
+        def book(player,skip):
+            cpu.mem_write(dark+0x50,struct.pack('<Q',player))
+            cpu.mem_write(act+0x28,bytes(1))
+            cpu.reg_write(UC_ARM64_REG_X26,act)
+            cpu.reg_write(UC_ARM64_REG_X8,dark)
+            run(site,0x2b43c20 if skip else site+4,state,0,0)
+            assert bytes(cpu.mem_read(act+0x28,1))==bytes([int(skip)])
+            if skip:
+                run(0x2b43ff4,0x2b43ffc,state,0,act)
+                run(0x2b446f8,0x2b44728,state,act,0)
+        opened(False)
+        book(media,False)
+        cpu.mem_write(frame+0x58,struct.pack('<Q',il+caller))
+        opened(False)
+        book(other,False)
+        book(media,True)
+        book(media,False)
+        opened(False)
+        opened(True)
+        book(media,False)
+        cpu.mem_write(frame+0x58,struct.pack('<Q',il+0x32904ac))
+    print('PASS: Picturebook primary and fallback skip, both consumers, isolation and successful retry.')
     # Isolate the original methods before metadata bootstrap: only the
     # null-backend branches avoid type lookups. Restore the lazy-init flags.
     flags=[il+0x7993000+x for x in (0xa91,0xaa7,0xb5d)]

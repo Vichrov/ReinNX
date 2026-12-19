@@ -6,20 +6,20 @@ namespace {
 constexpr uint32_t movieGate=pad+count*32;
 static_assert(movieGate+16<=0x6ad8000);
 struct MovieResult {uintptr_t value,continuation;};
-struct MovieSlot {uintptr_t player; bool rejected;};
+struct MovieSlot {uintptr_t player; bool rejected; bool book;};
 MovieSlot movies[8]{};
 std::atomic_flag movieLock=ATOMIC_FLAG_INIT;
 unsigned movieNext=0;
-bool failedOpen(uintptr_t player,int opened){
+bool failedOpen(uintptr_t player,int opened,bool book=false){
     if(!player)return false;
     while(movieLock.test_and_set(std::memory_order_acquire)){}
     MovieSlot* hit=nullptr;
     for(auto& m:movies)if(m.player==player){hit=&m;break;}
     if(opened>=0){
         if(!hit)hit=&movies[movieNext++ % 8];
-        *hit={player,opened==0};
+        *hit={player,opened==0,book};
     }
-    const bool failed=hit && hit->rejected;
+    const bool failed=hit && hit->rejected && (!book || hit->book);
     if(failed && opened<0)hit->rejected=false;
     movieLock.clear(std::memory_order_release);
     return failed;
@@ -51,18 +51,32 @@ void movieLog(uintptr_t player,bool ok){
     compatLogFmt("MOVIE AVPro open=%d player=%lx file=%s",int(ok),player,file);
 }
 }
-extern "C" MovieResult nxMovieRoute(uintptr_t link,uintptr_t media,uintptr_t dark20,uintptr_t dark21,uintptr_t result,uintptr_t frame){
+extern "C" MovieResult nxMovieRoute(uintptr_t link,uintptr_t media,uintptr_t dark20,uintptr_t dark21,uintptr_t result,uintptr_t frame,uintptr_t title){
     const auto site=link-imageBase-4;
     int saved=errno;
     if(site==0x391838c || site==0x3918394){
         bool ok=site==0x391838c;
-        failedOpen(media,int(ok));
-        movieLog(media,ok);
         auto caller=movieField(frame,0x58);
+        failedOpen(media,int(ok),caller==imageBase+0x2b42bbc || caller==imageBase+0x2b435dc);
+        movieLog(media,ok);
         if(caller>=imageBase && caller-imageBase<pad)
             compatLogFmt("MOVIE open caller=%lx",caller-imageBase);
         errno=saved;
         return {uintptr_t(ok),link}; // replay displaced MOV, incl. failure
+    }
+    // CreateBookAsync polls the control interface after the async open and
+    // again after the fallback open. Both loops use the same title object.
+    // Replay LDR X0,[X8,#0x50]. Only a rejected book open on this player
+    // enters the game's own skip block, which sets the act flag and resolves
+    // the task. UpdateBookAsync and WaitActAsync both honor that flag.
+    if(site==0x2b433f0 || site==0x2b43b88){
+        auto player=movieField(title,0x50);
+        if(failedOpen(player,-1,true)){
+            link=imageBase+0x2b43c18;
+            compatLogFmt("MOVIE Picturebook rejected at %lx player=%lx -> native skip",site,player);
+        }
+        errno=saved;
+        return {player,link};
     }
     // Framework.Render.Movie waits for event 4 even if Open returned false.
     // In that case run the existing completion delegate, Yield and SetResult.
@@ -104,6 +118,7 @@ asm(R"(
 nxMovieEntry:
  stp x29,x30,[sp,#-16]!
  mov x29,sp
+ mov x6,x8
  mov x4,x0
  add x5,sp,#16
  mov x0,x30
@@ -123,6 +138,9 @@ static bool movieInstall(uint8_t* mem){
     // Signatures cover the exact control flow, player layout and callbacks.
     struct Range {uint32_t start,size,fnv;};
     constexpr Range checks[]={
+        {0x2b42f28,0xe44,0x510249dfu},
+        {0x2b43f30,0x75c,0x5d78fcc5u},
+        {0x2b44698,0x2ec,0xa76ee8b3u},
         {0x32903fc,0x2fc,0xbddb12f4u},
         {0x32903ec,0x10,0x0ec3cd8du},
         {0x321c868,0x334,0xaa3602d5u},
@@ -143,7 +161,7 @@ static bool movieInstall(uint8_t* mem){
     uintptr_t entry=(uintptr_t)nxMovieEntry;
     memcpy(mem+movieGate,gate,8);
     memcpy(mem+movieGate+8,&entry,8);
-    constexpr uint32_t sites[]={0x391838c,0x3918394,0x321bed8,0x321c308,0x321b820,0x321c91c,0x32904ac,0x321bdc4};
+    constexpr uint32_t sites[]={0x391838c,0x3918394,0x321bed8,0x321c308,0x321b820,0x321c91c,0x32904ac,0x321bdc4,0x2b433f0,0x2b43b88};
     for(uint32_t pc:sites){
         uint32_t bl=0x94000000u|((movieGate-pc)>>2);
         memcpy(mem+pc,&bl,4);
