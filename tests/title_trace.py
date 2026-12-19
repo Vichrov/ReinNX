@@ -66,6 +66,22 @@ def verify_movie(lab,il):
         opened(False)
         opened(True)
         wait(media,False)
+    from unicorn.arm64_const import UC_ARM64_REG_X8
+    cpu.mem_write(dark+24,struct.pack('<Q',media))
+    for site,callback in [(0x32904ac,0x3290544),(0x321c91c,0x321ca80)]:
+        for ok in (False,True):
+            opened(ok)
+            cpu.reg_write(UC_ARM64_REG_X0,int(ok))
+            ret=run(site,site+4 if ok else callback,state,dark,dark)
+            if site==0x32904ac:assert cpu.reg_read(UC_ARM64_REG_X8)==il+0x73dc000
+            else:assert ret==media
+    cpu.mem_write(dark+16,struct.pack('<Q',media))
+    cpu.mem_write(state+0x48,struct.pack('<Q',other))
+    for ok in (False,True):
+        opened(ok)
+        run(0x321bdc4,0x321bdc8 if ok else 0x321c078,state,dark,0)
+        assert cpu.reg_read(UC_ARM64_REG_X1)==other
+    print('PASS: framework event wait, movie completion and pre-fade rejection paths.')
     # Isolate the original methods before metadata bootstrap: only the
     # null-backend branches avoid type lookups. Restore the lazy-init flags.
     flags=[il+0x7993000+x for x in (0xa91,0xaa7,0xb5d)]

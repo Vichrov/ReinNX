@@ -2,7 +2,7 @@ name: Build ReinNX
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/apb-timers]
+    branches: [main, fix/cage-movie]
     paths-ignore:
       - '**.md'
       - 'docs/**'

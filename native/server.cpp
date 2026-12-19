@@ -422,7 +422,14 @@ void serve(State& st,int side){
             std::this_thread::sleep_for(std::chrono::milliseconds(75));
             continue;
         }
-        if(!rc)continue;
+        if(!rc){
+#ifdef __SWITCH__
+            // Auth has already been flushed. Use the quiet asset-loading
+            // interval before GetUserData, without a second Go worker.
+            if(side==1 && st.player)st.player->warmOnIdle();
+#endif
+            continue;
+        }
         for(size_t k=1;k<count;++k){
             auto& channel=channels[slot[k]];
             if(fds[k].revents && (!(fds[k].revents&POLLIN) || !channel->pump()))channel.reset();

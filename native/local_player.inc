@@ -144,6 +144,44 @@ struct LocalPlayer {
            fclose(file.release())!=0 || rename(tmp.c_str(),(save+"/local-player.id").c_str()))return false;
         identity=uuid;return true;
     }
+#ifdef REIN_EMBEDDED_APB
+    // Run on the serialized h2 worker, with embedded.guard held.
+    void prepareProfile(const std::string& token){
+            if(!embedded.attempted){
+                embedded.attempted=true;
+                Bytes initial;
+                int state=embedded.slots.read(save,clientPrefix(),initial);
+                bool ok=state>=0;
+                if(state==0){
+                    Bytes query(5,0);
+                    for(auto& row:index)stringField(query,1,row.first);
+                    ok=call("/apb.api.data.DataService/GetUserData",query,token,initial,nullptr)==0;
+                    // IUserQuest on the wire omits deck numbers. Preserve the actual
+                    // numbers from RNXQ02 without ever sending this table to Unity.
+                    if(ok && !storyState.starts.empty()){
+                        std::string decks="[";
+                        for(auto& row:storyState.starts)if(row.second.deck)
+                            addJson(decks,"{\"questId\":"+std::to_string(row.first)+",\"userDeckNumber\":"+std::to_string(row.second.deck)+"}");
+                        Bytes pair;stringField(pair,1,"ReinLegacyDeck");stringField(pair,2,decks+"]");message(initial,1,pair);
+                    }
+                    if(storyState.starterAt && catalog.quests.empty())ok=false;
+                }
+                nxLog("APB open source="+std::to_string(state)+" bytes="+std::to_string(initial.size()));
+                if(!ok||!embedded.load(seed.substr(0,seed.rfind('/')),initial,id)){
+                    embedded.blocked=state!=0;
+                    nxLog(embedded.blocked?"APB save unavailable, legacy writes blocked":"APB unavailable, 0.4.18 fallback");
+                    embedded.stop();
+                }
+            }
+    }
+    void warmOnIdle(){
+        if(session.empty() || nowSeconds()>=expiry)return;
+        std::lock_guard<std::mutex> lock(embedded.guard);
+        if(embedded.attempted)return;
+        nxLog("APB preparing authenticated profile during idle time");
+        prepareProfile(session);
+    }
+#endif
     int call(const std::string& path,const Bytes& input,const std::string& token,Bytes& out,std::string* updates=nullptr){
         static const std::string user="/apb.api.user.UserService/",data="/apb.api.data.DataService/";
         Request req;if(!req.parse(input))return 3;
@@ -185,32 +223,7 @@ struct LocalPlayer {
             if(path.rfind("/apb.api.",0)!=0)return 12;
             std::lock_guard<std::mutex> lock(embedded.guard);
             if(token.empty()||session!=token||now>=expiry)return 16;
-            if(!embedded.attempted){
-                embedded.attempted=true;
-                Bytes initial;
-                int state=embedded.slots.read(save,clientPrefix(),initial);
-                bool ok=state>=0;
-                if(state==0){
-                    Bytes query(5,0);
-                    for(auto& row:index)stringField(query,1,row.first);
-                    ok=call(data+"GetUserData",query,token,initial,nullptr)==0;
-                    // IUserQuest on the wire omits deck numbers. Preserve the actual
-                    // numbers from RNXQ02 without ever sending this table to Unity.
-                    if(ok && !storyState.starts.empty()){
-                        std::string decks="[";
-                        for(auto& row:storyState.starts)if(row.second.deck)
-                            addJson(decks,"{\"questId\":"+std::to_string(row.first)+",\"userDeckNumber\":"+std::to_string(row.second.deck)+"}");
-                        Bytes pair;stringField(pair,1,"ReinLegacyDeck");stringField(pair,2,decks+"]");message(initial,1,pair);
-                    }
-                    if(storyState.starterAt && catalog.quests.empty())ok=false;
-                }
-                nxLog("APB open source="+std::to_string(state)+" bytes="+std::to_string(initial.size()));
-                if(!ok||!embedded.load(seed.substr(0,seed.rfind('/')),initial,id)){
-                    embedded.blocked=state!=0;
-                    nxLog(embedded.blocked?"APB save unavailable, legacy writes blocked":"APB unavailable, 0.4.18 fallback");
-                    embedded.stop();
-                }
-            }
+            prepareProfile(token);
             if(embedded.blocked)return 13;
             if(embedded.ready)return embedded.call(path,input,out,*updates);
         }

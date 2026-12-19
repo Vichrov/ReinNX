@@ -51,26 +51,47 @@ void movieLog(uintptr_t player,bool ok){
     compatLogFmt("MOVIE AVPro open=%d player=%lx file=%s",int(ok),player,file);
 }
 }
-extern "C" MovieResult nxMovieRoute(uintptr_t link,uintptr_t media,uintptr_t dark20,uintptr_t dark21){
+extern "C" MovieResult nxMovieRoute(uintptr_t link,uintptr_t media,uintptr_t dark20,uintptr_t dark21,uintptr_t result,uintptr_t frame){
     const auto site=link-imageBase-4;
     int saved=errno;
     if(site==0x391838c || site==0x3918394){
         bool ok=site==0x391838c;
         failedOpen(media,int(ok));
         movieLog(media,ok);
+        auto caller=movieField(frame,0x58);
+        if(caller>=imageBase && caller-imageBase<pad)
+            compatLogFmt("MOVIE open caller=%lx",caller-imageBase);
         errno=saved;
         return {uintptr_t(ok),link}; // replay displaced MOV, incl. failure
     }
+    // Framework.Render.Movie waits for event 4 even if Open returned false.
+    // In that case run the existing completion delegate, Yield and SetResult.
+    // Successful opens replay ADRP X8 through the entry veneer.
+    if(site==0x32904ac || site==0x321c91c){
+        const bool framework=site==0x32904ac;
+        auto player=movieField(framework?dark20:dark21,0x18);
+        if(!(result&1)){
+            failedOpen(player,-1);
+            auto callback=framework?0x3290544u:0x321ca80u;
+            compatLogFmt("MOVIE rejected at %lx, completing via %x",site,callback);
+            link=imageBase+callback;
+        }
+        errno=saved;
+        return {framework?imageBase+0x73dc000u:player,link};
+    }
     // Displaced LDR at the beginning of the IsFinished loop. X19 holds
     // the state machine; media is only X19 at the two Open return sites.
-    auto player=movieField(site==0x321bed8?dark20:dark21,0x10);
+    // The start delegate already ran. A rejected video can also block
+    // inside the fade before reaching the IsFinished loop.
+    bool fade=site==0x321bdc4;
+    auto player=movieField((fade||site==0x321bed8)?dark20:dark21,0x10);
     if(failedOpen(player,-1)){
-        auto resume=site==0x321bed8?0x321c078u:site==0x321c308?0x321c394u:0x321b8acu;
+        auto resume=(fade||site==0x321bed8)?0x321c078u:site==0x321c308?0x321c394u:0x321b8acu;
         compatLogFmt("MOVIE unavailable: leaving wait site=%lx callback=%x",site,resume);
         link=imageBase+resume;
     }
     errno=saved;
-    return {player,link};
+    return {fade?movieField(media,0x48):player,link};
 }
 // Each site has saved LR in its own prologue and has no live volatile
 // values across the displaced MOV/LDR. Preserve the AAPCS64 nonvolatiles.
@@ -83,13 +104,18 @@ asm(R"(
 nxMovieEntry:
  stp x29,x30,[sp,#-16]!
  mov x29,sp
+ mov x4,x0
+ add x5,sp,#16
  mov x0,x30
  mov x1,x19
  mov x2,x20
  mov x3,x21
  bl nxMovieRoute
+ mov x16,x1
+ mov x8,x0
+ mov x1,x0
  ldp x29,x30,[sp],#16
- br x1
+ br x16
 .size nxMovieEntry,.-nxMovieEntry
 .popsection
 )");
@@ -97,6 +123,9 @@ static bool movieInstall(uint8_t* mem){
     // Signatures cover the exact control flow, player layout and callbacks.
     struct Range {uint32_t start,size,fnv;};
     constexpr Range checks[]={
+        {0x32903fc,0x2fc,0xbddb12f4u},
+        {0x32903ec,0x10,0x0ec3cd8du},
+        {0x321c868,0x334,0xaa3602d5u},
         {0x39181a8,0x20c,0xc389f25fu},
         {0x391866c,0x44,0x3de7b0d5u},
         {0x321bbc4,0x5f4,0x62059742u},
@@ -114,7 +143,7 @@ static bool movieInstall(uint8_t* mem){
     uintptr_t entry=(uintptr_t)nxMovieEntry;
     memcpy(mem+movieGate,gate,8);
     memcpy(mem+movieGate+8,&entry,8);
-    constexpr uint32_t sites[]={0x391838c,0x3918394,0x321bed8,0x321c308,0x321b820};
+    constexpr uint32_t sites[]={0x391838c,0x3918394,0x321bed8,0x321c308,0x321b820,0x321c91c,0x32904ac,0x321bdc4};
     for(uint32_t pc:sites){
         uint32_t bl=0x94000000u|((movieGate-pc)>>2);
         memcpy(mem+pc,&bl,4);
