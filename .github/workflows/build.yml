@@ -2,7 +2,7 @@ name: Build ReinNX
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/apb-timers]
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -23,6 +23,7 @@ jobs:
         run: |
           python3 tests/check_nro.py dist/rein-nx.nro dist/romfs
           bash tests/test_boot.sh
+          c++ -O2 -Inative tests/test_apb_poll.cpp -o /tmp/test-poll && /tmp/test-poll
           python3 bunker/audit.py
           git diff --exit-code -- docs/ReinNX-0.5.0-API.csv bunker/test/routes.txt
       - name: Package Switch build

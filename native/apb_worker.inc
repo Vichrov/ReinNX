@@ -39,6 +39,7 @@ struct Embedded {
             std::chrono::duration_cast<std::chrono::milliseconds>(mapped-started).count()));
         int r=apb_run(&a);
         if(r==1000)r=apb_open(&server,id,initial.data(),initial.size(),slots.gen!=0);
+        nxLog("APB timer poll="+std::to_string(a.poll_open)+" wake="+std::to_string(a.wake_open)+" registered="+std::to_string(a.watching));
         nxLog("APB boot rc="+std::to_string(r)+" gen="+std::to_string(slots.gen)+
           " memory="+std::to_string(a.allocated)+" gate="+std::to_string(a.x[8])+" runtime_ms="+std::to_string(
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-mapped).count()));

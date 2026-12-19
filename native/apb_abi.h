@@ -16,6 +16,9 @@ typedef struct ApbTask {
     void (*log)(const char*,size_t);
     size_t allocated,nb;
     ApbBlock blocks[1536];
+    // Private to this serialized Go worker. Keep the assembly prefix unchanged.
+    uint64_t wake_count, wake_tag;
+    unsigned poll_open, wake_open, watching;
 } ApbTask;
 void apb_swap(ApbTask*);
 void apb_leave(void);
@@ -57,7 +60,7 @@ static intptr_t apb_alloc(ApbTask* a,size_t n,size_t align){
     a->blocks[a->nb].ptr=v;a->blocks[a->nb++].n=n;a->allocated+=n;
     return (intptr_t)v;
 }
-static void apb_close(ApbTask* a){while(a->nb)free(a->blocks[--a->nb].ptr);a->allocated=0;}
+static void apb_close(ApbTask* a){while(a->nb)free(a->blocks[--a->nb].ptr);a->allocated=0;a->watching=a->poll_open=a->wake_open=0;}
 static int apb_init(ApbTask* a,uintptr_t pc){
     intptr_t stack=apb_alloc(a,512<<10,4096);if(stack<0)return 0;
     uintptr_t* s=(uintptr_t*)(stack+(508<<10));
@@ -72,6 +75,65 @@ static int apb_init(ApbTask* a,uintptr_t pc){
     *s++=0;*s++=6;*s++=4096;*s++=25;*s++=(uintptr_t)env;a->random(env,16);*s++=0;*s++=0;
     return 1;
 }
+// Linux arm64 netpoll subset. All sockets are owned by the outer server.
+// The only guest event source is Go's nonblocking timer wake counter.
+enum { APB_EP=3, APB_WAKE=4 };
+static intptr_t apb_poll(ApbTask* a,uintptr_t* x){
+    switch(x[8]){
+    case 20: // epoll_create1
+        if(x[0]&~0x80000UL)return -22;
+        if(a->poll_open)return -24;
+        a->poll_open=1;return APB_EP;
+    case 19: // eventfd2
+        if((x[1]&~0x80800UL)||!(x[1]&0x800))return -22;
+        if(a->wake_open)return -24;
+        a->wake_open=1;a->wake_count=(uint32_t)x[0];return APB_WAKE;
+    case 21: // epoll_ctl
+        if(!a->poll_open||x[0]!=APB_EP||!a->wake_open||x[2]!=APB_WAKE)return -9;
+        if(x[1]==1 && a->watching)return -17;
+        if((x[1]==2||x[1]==3)&&!a->watching)return -2;
+        if(x[1]==2){a->watching=0;return 0;}
+        if(x[1]!=1&&x[1]!=3)return -22;
+        if(!x[3])return -14;
+        if(*(uint32_t*)x[3]!=1)return -22;
+        memcpy(&a->wake_tag,(void*)(x[3]+8),8);
+        a->watching=1;return 0;
+    case 22:{ // epoll_pwait, 16-byte ARM64 epoll_event
+        if(!a->poll_open||x[0]!=APB_EP)return -9;
+        if((int32_t)x[2]<=0||x[4])return -22;
+        if(a->watching&&a->wake_count){
+            if(!x[1])return -14;
+            uint64_t ev[2]={1,a->wake_tag};
+            memcpy((void*)x[1],ev,16);return 1;
+        }
+        int32_t ms=(int32_t)x[3];
+        if(!ms)return 0;
+        // A single worker cannot signal itself during an infinite wait.
+        // Yield in bounded slices and let the scheduler recheck its timers.
+        int slice=(ms<0||ms>50)?50:ms;
+        struct timespec delay={0,slice*1000000L};
+        if(nanosleep(&delay,NULL)||slice!=ms)return -4;
+        return 0;
+    }
+    case 63:case 64:{
+        if(!a->wake_open||x[0]!=APB_WAKE)return -9;
+        if(x[2]<8)return -22;
+        if(!x[1])return -14;
+        if(x[8]==63){
+            if(!a->wake_count)return -11;
+            memcpy((void*)x[1],&a->wake_count,8);
+            a->wake_count=0;
+        }else{
+            uint64_t n;memcpy(&n,(void*)x[1],8);
+            if(n==UINT64_MAX)return -22;
+            if(n>=UINT64_MAX-a->wake_count)return -11;
+            a->wake_count+=n;
+        }
+        return 8;
+    }
+    default:return -38;
+    }
+}
 static int apb_run(ApbTask* a){
     uintptr_t* x=a->x;
     for(unsigned steps=0;steps<2000000;steps++){
@@ -85,7 +147,8 @@ static int apb_run(ApbTask* a){
         case 93:case 94:case 220:return -1;
         case 25:r=(x[0]<=2&&x[1]==1)?0:-9;break;
         case 56:r=-2;break;
-        case 64:if(a->log&&x[0]==2)a->log((char*)x[1],x[2]);r=x[2];break;
+        case 19:case 20:case 21:case 22:case 63:r=apb_poll(a,x);break;
+        case 64:if(x[0]==APB_WAKE){r=apb_poll(a,x);break;}if(a->log&&x[0]==2)a->log((char*)x[1],x[2]);r=x[2];break;
         case 113:{
             struct timespec ts;
             if(clock_gettime(x[0]?CLOCK_MONOTONIC:CLOCK_REALTIME,&ts))return -2;
