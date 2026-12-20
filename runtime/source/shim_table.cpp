@@ -820,6 +820,7 @@ static FILE* stub_fopen(const char* path, const char* mode) {
         // failure line rather than being swallowed by ours.
     }
     FILE* f = fopen(path, mode);
+    if(f && mode && (mode[0]!='r' || strchr(mode,'+')))guestfs::invalidateOcto(local);
     if (!f) {
         const int saved=errno;
         static std::atomic<unsigned> probes[2]{};
@@ -904,6 +905,7 @@ static int stub_open(const char* path,int flags,...) {
     int fd=open(actual,host,guestfs::creationMode(mode));
     if(fd<0)compatLogFmt("open FAIL %s errno=%d",actual,errno);
     else {
+        if(flags & (3|0x40|0x200|0x400))guestfs::invalidateOcto(local);
         guestfs::traceCacheOpen(actual);
         nxTrackFile(fd,actual);
         if(strstr(actual,"global-metadata.dat"))compatLogFmt("IL2CPP metadata open %s flags=%x fd=%d",actual,flags,fd);

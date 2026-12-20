@@ -17,6 +17,19 @@ def verify(lab,il):
     assert n==len(sites),n
     assert lab.call(fn,il,il,end)==0
     cpu.mem_protect(il,0x6ad8000,5)
+    import struct
+    from unicorn.arm64_const import UC_ARM64_REG_X8, UC_ARM64_REG_X19
+    ptr=lab.heap+lab.heap_size-0x1000
+    before=bytes(cpu.mem_read(ptr,0x160))
+    for cores in (1,3,4,16):
+        cpu.reg_write(UC_ARM64_REG_X0,cores)
+        cpu.reg_write(UC_ARM64_REG_X8,ptr)
+        cpu.reg_write(UC_ARM64_REG_X19,200)
+        cpu.emu_start(il+0x25c2b68,il+0x25c2ba4,count=32)
+        cap=max(12,cores)
+        assert struct.unpack('<4I',cpu.mem_read(ptr+0x150,16))==(cores,cap,cores,cap)
+    cpu.mem_write(ptr,before)
+    print('PASS: Global IL2CPP worker limits and processor minima.')
     for site in sites:
         pc=il+site
         for reg,val in [(UC_ARM64_REG_SP,lab.stack),(UC_ARM64_REG_X30,lab.stop),(UC_ARM64_REG_X0,42),(UC_ARM64_REG_X1,123),(UC_ARM64_REG_Q0,777)]:

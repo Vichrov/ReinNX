@@ -133,6 +133,16 @@ extern "C" unsigned nxTraceTitle(uint8_t* mem,uintptr_t base,size_t end){
         if(hash!=p.signature || ((op&0xffc003ff)!=0xd10003ff &&
            (op&0xffc003e0)!=0xa98003e0 && (op&0xffe00fe0)!=0xf8000fe0))return 0;
     }
+    // Global 3.7.1 ThreadPool.InitializeVMTp computes a desktop-sized
+    // worker ceiling. Keep the CPU-derived minimum and scheduler intact.
+    uint32_t poolHash=2166136261u;
+    for(size_t i=0x25c2b60;i<0x25c2bb4;i++)poolHash=(poolHash^mem[i])*16777619u;
+    if(poolHash==0x65ab6a97u){
+        // mov w9,#12 / cmp w0,w9 / csel w9,w0,w9,gt
+        constexpr uint32_t limit[]={0x52800189,0x6b09001f,0x1a89c009};
+        memcpy(mem+0x25c2b8c,limit,sizeof limit);
+        compatLogFmt("OCTO IL2CPP worker pool ceiling=max(12,cores)");
+    }else compatLogFmt("OCTO worker pool signature mismatch");
     imageBase=base;
     auto branch=[](uint32_t from,uint32_t to){return 0x14000000u|(((to-from)>>2)&0x03ffffffu);};
     for(size_t i=0;i<count;i++){

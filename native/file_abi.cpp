@@ -1,4 +1,5 @@
 #include "file_abi.hpp"
+#include "octo_stat.hpp"
 #include "apk_assets.hpp"
 #include "bunker_profile.hpp"
 #ifdef __SWITCH__
@@ -22,6 +23,8 @@
 extern void compatLogFmt(const char*, ...);
 
 namespace guestfs {
+static OctoStat octoStats;
+void invalidateOcto(const std::string& p){octoStats.invalidate(p);}
 namespace {
 bool under(const char* path,const char* root){
     size_t n=std::strlen(root);
@@ -172,7 +175,19 @@ int statByName(const char* name,struct stat& st,std::string* resolved=nullptr){
         if(resolved)*resolved=local;
         return 0;
     }
-    int rc=apkassets::assetStat(local,st);
+    bool hit=false;
+    int rc=octoStats.lookup(local,st,hit,apkassets::assetStat);
+    int err=errno;
+    if(under(local.c_str(),"sdmc:/rein-nx/save/octo/v1")){
+        static std::atomic<unsigned> probes{},hits{},errors{};
+        if(hit)++hits;
+        auto n=++probes;
+        if(!(n%4096))compatLogFmt("OCTO stat probes=%u hits=%u errors=%u",n,hits.load(),errors.load());
+        static std::atomic<unsigned> hashErrors{};
+        if(rc && (++errors<=8 || (local.size()>=33 && local[local.size()-33]=='/' && (++hashErrors<=12 || !(hashErrors.load()%64))) || (err!=ENOENT && !(errors.load()%16))))
+            compatLogFmt("OCTO stat errno=%d %.180s",err,local.c_str());
+    }
+    errno=err;
     if(resolved)*resolved=std::move(local);
     return rc;
 }
@@ -314,6 +329,7 @@ int moveFile(const char* from,const char* to){
     std::string src,dst;
     if(!mutablePath(from,src) || !mutablePath(to,dst))return -1;
     int rc=std::rename(src.c_str(),dst.c_str());
+    if(!rc){octoStats.invalidate(src,true);octoStats.invalidate(dst,true);}
 #ifdef __SWITCH__
     if(!rc)nxMovedPath(src,dst);
 #endif
@@ -324,9 +340,9 @@ int moveFile(const char* from,const char* to){
         compatLogFmt("CACHE rename #%u %.145s -> %.145s rc=%d errno=%d",n,src.c_str(),dst.c_str(),rc,rc?e:0);
     errno=e;return rc;
 }
-int removeFile(const char* name){std::string p;return mutablePath(name,p)?std::remove(p.c_str()):-1;}
-int unlinkFile(const char* name){std::string p;return mutablePath(name,p)?unlink(p.c_str()):-1;}
-int removeDir(const char* name){std::string p;return mutablePath(name,p)?rmdir(p.c_str()):-1;}
+int removeFile(const char* name){std::string p;if(!mutablePath(name,p))return -1;int rc=std::remove(p.c_str());if(!rc)octoStats.invalidate(p,true);return rc;}
+int unlinkFile(const char* name){std::string p;if(!mutablePath(name,p))return -1;int rc=unlink(p.c_str());if(!rc)octoStats.invalidate(p,true);return rc;}
+int removeDir(const char* name){std::string p;if(!mutablePath(name,p))return -1;int rc=rmdir(p.c_str());if(!rc)octoStats.invalidate(p,true);return rc;}
 }
 int unlinkAt(int dir,const char* name,int flags){
     if(!name){errno=EFAULT;return -1;}
