@@ -39,6 +39,20 @@ struct Embedded {
             std::chrono::duration_cast<std::chrono::milliseconds>(mapped-started).count()));
         int r=apb_run(&a);
         if(r==1000)r=apb_open(&server,id,initial.data(),initial.size(),slots.gen!=0);
+        if(!r){
+            File pack(fopen((base+"/language.json").c_str(),"rb"),fclose);
+            if(pack && !fseek(pack.get(),0,SEEK_END)){
+                long size=ftell(pack.get());
+                if(size>0 && size<=4*1024*1024 && !fseek(pack.get(),0,SEEK_SET)){
+                    Bytes data(size);
+                    if(fread(data.data(),1,size,pack.get())==size){
+                        int rc=apb_request(&server,"@language",data.data(),size);
+                        nxLog("APB language rc="+std::to_string(rc));
+                        if(rc<0)r=rc;
+                    }
+                }
+            }
+        }
         nxLog("APB timer poll="+std::to_string(a.poll_open)+" wake="+std::to_string(a.wake_open)+" registered="+std::to_string(a.watching));
         nxLog("APB boot rc="+std::to_string(r)+" gen="+std::to_string(slots.gen)+
           " memory="+std::to_string(a.allocated)+" gate="+std::to_string(a.x[8])+" runtime_ms="+std::to_string(

@@ -77,6 +77,23 @@ func load(path string) *Texts {
 	if err != nil || len(data) > maxPack {
 		return plain
 	}
+	return parseCatalogue(data)
+}
+
+// Install the bounded, local Setup catalogue in the embedded server.
+func InstallLocal(data []byte) error {
+	t := parseCatalogue(data)
+	if t == plain {
+		return fmt.Errorf("invalid language catalogue")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	active = ""
+	current = t
+	return nil
+}
+
+func parseCatalogue(data []byte) *Texts {
 	var raw struct {
 		Language string                     `json:"language"`
 		Bunker   map[string]json.RawMessage `json:"bunker"`

@@ -28,14 +28,21 @@ for file,(url,expected) in json.loads((src/'deps.json').read_text()).items():
             if name in ('python311._pth','pythonw.exe','python.cat') or name.endswith('/'):continue
             add(name,z.read(name))
 add('python311._pth',b'python311.zip\r\n.\r\nsetup\r\ntools\r\n')
-# Only the platform detector is linked into Setup. Use the vendored Go dependency.
+# Compile the indexed bundle helper and the server master-data adapter.
 with tempfile.TemporaryDirectory() as work:
     helper=Path(work)/'rein-platform.exe'
-    subprocess.run(['go','build','-tags','platformonly','-mod=vendor','-trimpath','-buildvcs=false',
+    subprocess.run(['go','build','-mod=vendor','-trimpath','-buildvcs=false',
                     '-ldflags=-s -w','-o',helper,'.'],env=dict(os.environ,GOOS='windows',GOARCH='amd64',CGO_ENABLED='0'),
                     cwd=repo/'tools/bundles',check=True)
     add('tools/bin/rein-platform.exe',helper.read_bytes())
-for glob in ['setup/fastpack.py','setup/engine.py','setup/seed.py','setup/worker.py',
+    helper=Path(work)/'rein-master.exe'
+    subprocess.run(['go','build','-tags','nxtext','-mod=readonly','-trimpath','-buildvcs=false',
+                    '-ldflags=-s -w','-o',helper,'./cmd/nxtext'],env=dict(os.environ,GOOS='windows',GOARCH='amd64',CGO_ENABLED='0'),
+                    cwd=repo/'bunker',check=True)
+    add('tools/bin/rein-master.exe',helper.read_bytes())
+for glob in ['setup/languages.py','tools/patch_fonts.py','vendor/bunker/game_fonts.py',
+             'vendor/bunker/coverage.json','vendor/bunker/fonts/noto/*','bunker/internal/bunkertext/en.json',
+             'bunker/LICENSE.bunker','bunker/LICENSE.lunar','bunker/notices/**/*','setup/fastpack.py','setup/engine.py','setup/seed.py','setup/worker.py',
              'tools/apk_input.py','tools/server_data.py','tools/bunker_profile.py',
              'vendor/bunker/axml.py','vendor/bunker/game_patch.py',
              'vendor/lunar-tear/migrations/*.sql','vendor/bunker/LICENSE','vendor/lunar-tear/LICENSE',
@@ -44,10 +51,10 @@ for glob in ['setup/fastpack.py','setup/engine.py','setup/seed.py','setup/worker
     paths=sorted(repo.glob(glob))
     if not paths:raise FileNotFoundError(glob)
     for path in paths:
-        if path.is_file():add(path.relative_to(repo).as_posix(),path.read_bytes())
-notes=['ReinNX Setup 0.5.2  |  Credits and third-party notices',
+        if path.is_file() and (not glob.startswith("bunker/notices") or any(key in str(path).lower() for key in ("go.txt","msgpack","tagparser","lz4"))):add(path.relative_to(repo).as_posix(),path.read_bytes())
+notes=['ReinNX Setup 0.6.0  |  Credits and third-party notices',
 'Android Horizon NX by Aaronateataco. Bunker by veritr1x. Lunar Tear by Walter-Sparrow.',
-'CPython 3.11.9 embedded distribution, h2, hpack, hyperframe, Go and pierrec/lz4.',
+'CPython 3.11.9 embedded distribution, h2, hpack, hyperframe, Go, fontTools, Noto, msgpack, tagparser and pierrec/lz4.',
 'Optional components downloaded separately: https://github.com/veritr1x/bunker/releases/tag/v2.0.1 and https://www.7-zip.org/license.txt',
 (repo/'LICENSE').read_text(encoding='utf8'),(repo/'THIRD_PARTY.md').read_text(encoding='utf8')]
 for name,body in files.items():

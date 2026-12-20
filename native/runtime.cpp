@@ -644,7 +644,7 @@ bool runModules(bool execute,std::string& verdict){
     stageEnd("ELF mapping",stamp);
     const bool globalUnity=hashes["lib/libunity.so"]=="3bc0bb2434171854839f9e4da00504f4ff413e0237ecea80b8a1cbbf6c8d3c9f";
     if(execute && globalUnity){
-        if(!group->useHorizonFrameClock()){verdict="Unity frame clock signature mismatch.";return false;}
+        if(!group->useHorizonFrameClock()){verdict="Unity frame clock / object sweep signature mismatch.";return false;}
         nxLog("FRAME CLOCK Horizon nativeRender timer and EGL; Android Handler start/stop omitted");
     }
     startupdiag::progress("static import audit");

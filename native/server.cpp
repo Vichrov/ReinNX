@@ -97,7 +97,9 @@ struct OctoIndex {
     std::array<IndexRow,4096> rows{};
     std::array<bool,4096> present{};
     unsigned hits=0,reads=0,queries=0;
-    void reset(){bytes=-1;present.fill(false);hits=reads=queries=0;}
+    // A single sequential read replaces thousands of small random SD reads.
+    std::unique_ptr<IndexRow[]> full;
+    void reset(){full.reset();bytes=-1;present.fill(false);hits=reads=queries=0;}
 };
 static OctoIndex indexCache;
 bool objectSlice(const std::string& root,const std::string& type,const std::string& encoded,Slice& result){
@@ -108,21 +110,34 @@ bool objectSlice(const std::string& root,const std::string& type,const std::stri
         if(!c||key.size()>=95)return false;
         key+=c;
     }
-    File f(fopen((root+"/objects.idx").c_str(),"rb"),fclose);
-    if(!f || fseeko(f.get(),0,SEEK_END))return false;
-    auto length=ftello(f.get());if(length<0 || length%stride)return false;
     auto& cache=indexCache;
     std::unique_lock<std::mutex> guard(cache.guard);
     bool use=root.size()<sizeof(cache.root);
-    if(use && (cache.bytes!=length || root!=cache.root)){
-        cache.reset();cache.bytes=length;memcpy(cache.root,root.c_str(),root.size()+1);
+    File f(nullptr,fclose);
+    int64_t length=cache.bytes;
+    if(!use || !cache.full || root!=cache.root){
+        f.reset(fopen((root+"/objects.idx").c_str(),"rb"));
+        if(!f || fseeko(f.get(),0,SEEK_END))return false;
+        length=ftello(f.get());if(length<=0 || length%stride)return false;
+        if(use && (cache.bytes!=length || root!=cache.root)){
+            cache.reset();cache.bytes=length;memcpy(cache.root,root.c_str(),root.size()+1);
+            if(length<=24*1024*1024){
+                auto rows=static_cast<size_t>(length)/stride;
+                std::unique_ptr<IndexRow[]> buf(new(std::nothrow) IndexRow[rows]);
+                if(buf && !fseeko(f.get(),0,SEEK_SET) && fread(buf.get(),stride,rows,f.get())==rows){
+                    cache.full=std::move(buf);
+                    nxLog("OCTO resident index rows="+std::to_string(rows));
+                }else clearerr(f.get());
+            }
+        }
     }
     int64_t lo=0,hi=length/stride;
     uint64_t node=1;
     while(lo<hi){
         auto mid=(lo+hi)/2;IndexRow row;
         bool keep=use && node<cache.rows.size();
-        if(keep && cache.present[node]){
+        if(use && cache.full){row=cache.full[mid];if(row[95])return false;++cache.hits;}
+        else if(keep && cache.present[node]){
             row=cache.rows[node];++cache.hits;
         }else{
             if(fseeko(f.get(),mid*stride,SEEK_SET)||fread(row.data(),1,stride,f.get())!=stride||row[95])return false;

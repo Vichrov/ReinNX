@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc/status"
 	"io"
 	"log"
+	"lunar-tear/server/internal/bunkertext"
 	"lunar-tear/server/internal/masterdata/memorydb"
 	"lunar-tear/server/internal/runtime"
 	goruntime "runtime"
@@ -118,6 +119,8 @@ func main() {
 				if problem == nil {
 					log.Printf("NX loaded %d RPCs scene=%d tables=%d", len(e.api), e.db.u.MainQuest.CurrentQuestSceneId, memorydb.TableCount())
 				}
+			} else if e != nil && path == "@language" {
+				problem = bunkertext.InstallLocal(body)
 			} else if e == nil {
 				problem = status.Error(codes.FailedPrecondition, "not open")
 			} else {

@@ -14,5 +14,9 @@
   "py.zip": [
     "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip",
     "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b"
+  ],
+  "fonttools.whl": [
+    "https://files.pythonhosted.org/packages/c8/a0/0287be13a1ec7733abf292ffbd76417cea78752d4ce10fecf92d8b1252d6/fonttools-4.58.0-cp311-cp311-win_amd64.whl",
+    "6df3755fcf9ad70a74ad3134bd5c9738f73c9bb701a304b1c809877b11fe701c"
   ]
 }

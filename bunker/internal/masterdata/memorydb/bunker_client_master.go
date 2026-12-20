@@ -70,6 +70,12 @@ func ClientMaster(data []byte) ([]byte, error) {
 		}
 	}
 
+	return replaceOne(toc, blob, "m_config", table)
+}
+
+// Shared writer for the desktop Setup text exporter and the original config layer.
+func replaceOne(toc map[string][2]int, blob []byte, target string, table []byte) ([]byte, error) {
+	start, size := toc[target][0], toc[target][1]
 	// As in android_calendar.write_master, keep the directory in physical
 	// table order, including its first entry. The order must be identical
 	// across requests for clients downloading ranges.
@@ -91,7 +97,7 @@ func ClientMaster(data []byte) ([]byte, error) {
 	}
 	for _, name := range names {
 		entry := toc[name]
-		if name == "m_config" {
+		if name == target {
 			entry[1] = len(table)
 		} else if entry[0] >= start+size {
 			entry[0] += len(table) - size

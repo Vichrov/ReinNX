@@ -34,8 +34,8 @@ func run(rev, language, dest string) error {
 	if err = json.Unmarshal(p, &ru); err != nil {
 		return err
 	}
-	if ru.Format != 1 || ru.Language != "ru" || len(ru.Game) == 0 {
-		return errors.New("expected a Bunker v1 Russian pack with game entries")
+	if ru.Format != 1 || ru.Language == "" || len(ru.Game) == 0 {
+		return errors.New("expected a Bunker v1 pack with game entries")
 	}
 	list, err := os.ReadFile(filepath.Join(rev, "list.bin"))
 	if err != nil {
@@ -49,7 +49,7 @@ func run(rev, language, dest string) error {
 	if err = os.MkdirAll(parent, 0755); err != nil {
 		return err
 	}
-	tmp, err := os.MkdirTemp(parent, ".nx-ru-")
+	tmp, err := os.MkdirTemp(parent, ".nx-text-")
 	if err != nil {
 		return err
 	}
@@ -111,10 +111,19 @@ func run(rev, language, dest string) error {
 }
 func main() {
 	rev := flag.String("revision", "", "directory containing list.bin and assetbundle/")
-	p := flag.String("pack", "", "Bunker v1 ru-pack.json")
+	p := flag.String("pack", "", "Bunker v1 language pack")
 	out := flag.String("out", "", "new overlay directory")
 	check := flag.Bool("check-platform", false, "verify Android UnityFS platform")
+	indexed := flag.Bool("indexed", false, "use a stock ReinNX packed server directory")
+	number := flag.Uint64("number", 0, "new list revision")
 	flag.Parse()
+	if *indexed {
+		if err := packed(*rev, *out, *p, *number); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *check {
 		if err := checkPlatform(*rev); err != nil {
 			fmt.Fprintln(os.Stderr, err)

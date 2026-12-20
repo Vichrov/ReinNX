@@ -14,7 +14,7 @@
 #define UPDATE (WM_APP+10)
 #define FINISHED (WM_APP+11)
 #define CAP 2048
-static HWND window,edit[4],bar,status,run,readback,folder,licenses;
+static HWND window,edit[4],bar,status,run,readback,folder,licenses,lang;
 static HFONT regular,title,bold;
 static WCHAR temp[CAP],paths[4][CAP],logpath[CAP];
 static int running,scale=96;
@@ -116,13 +116,16 @@ static unsigned __stdcall worker(void* unused){
  WaitForSingleObject(pi.hProcess,INFINITE);GetExitCodeProcess(pi.hProcess,&code);CloseHandle(pi.hProcess);CloseHandle(pi.hThread);
 done:if(log)fclose(log);if(wr)CloseHandle(wr);if(rd)CloseHandle(rd);PostMessageW(window,FINISHED,code,0);return 0;
 }
-static void start(void){
+static void start(LPCWSTR action){
  LPCWSTR keys[]={L"RNX_APK",L"RNX_DUMP",L"RNX_MASTER",L"RNX_OUT"};
  for(int i=0;i<4;i++){GetWindowTextW(edit[i],paths[i],CAP);SetEnvironmentVariableW(keys[i],paths[i]);}
- if(!paths[0][0]||!paths[3][0]){MessageBoxW(window,L"Select the APK and an output folder.",L"ReinNX",MB_OK);return;}
+ if((!*action && !paths[0][0])||!paths[3][0]){MessageBoxW(window,L"Select the APK and an output folder.",L"ReinNX",MB_OK);return;}
+ WCHAR code[40];GetWindowTextW(lang,code,40);
+ SetEnvironmentVariableW(L"RNX_ACTION",action);
+ SetEnvironmentVariableW(L"RNX_LANG",code);
  SetEnvironmentVariableW(L"RNX_READBACK",SendMessageW(readback,BM_GETCHECK,0,0)==BST_CHECKED?L"1":L"0");
  running=1;
- for(int i=1;i<=16;i++)if(GetDlgItem(window,i))EnableWindow(GetDlgItem(window,i),FALSE);
+ for(int i=1;i<=24;i++)if(GetDlgItem(window,i))EnableWindow(GetDlgItem(window,i),FALSE);
  SetWindowTextW(status,L"Preparing components…");SendMessageW(bar,PBM_SETPOS,0,0);
  uintptr_t t=_beginthreadex(NULL,0,worker,NULL,0,NULL);
  if(t)CloseHandle((HANDLE)t);else {SetWindowTextW(status,L"Could not start the Setup thread.");PostMessageW(window,FINISHED,1,0);}
@@ -133,7 +136,11 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM wp,LPARAM lp){
   if(running)return 0;int id=LOWORD(wp);
   if(id>=1&&id<=4)dialog(id-1,id==4);
   if(id==5)dialog(1,1);
-  if(id==6)start();
+  if(id==6)start(L"");
+  if(id==20)start(L"export");
+  if(id==21)start(L"build");
+  if(id==22)start(L"fonts");
+  if(id==23)start(L"restore");
   if(id==7){WCHAR path[CAP];GetWindowTextW(edit[3],path,CAP);ShellExecuteW(h,L"open",L"explorer.exe",path,NULL,SW_NORMAL);}
   if(id==8&&unpack()){WCHAR path[CAP+32];swprintf(path,CAP+32,L"%ls\\notices.txt",temp);ShellExecuteW(h,L"open",L"notepad.exe",path,NULL,SW_NORMAL);}
   if(id==9)ShellExecuteW(h,L"open",L"notepad.exe",logpath,NULL,SW_NORMAL);
@@ -142,8 +149,10 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM wp,LPARAM lp){
   if((INT_PTR)wp>=0)SendMessageW(bar,PBM_SETPOS,wp,0);
   SetWindowTextW(status,(WCHAR*)lp);return 0;
  case FINISHED:{
-  running=0;for(int i=1;i<=16;i++)if(GetDlgItem(h,i))EnableWindow(GetDlgItem(h,i),TRUE);
-  if(wp==10){
+  running=0;for(int i=1;i<=24;i++)if(GetDlgItem(h,i))EnableWindow(GetDlgItem(h,i),TRUE);
+  if(wp==11){
+   WCHAR message[1500];GetWindowTextW(status,message,1500);MessageBoxW(h,message,L"ReinNX languages",MB_OK);
+  }else if(wp==10){
    SetWindowTextW(status,L"Profile ready. Only player.seed in ReinUpdate needs to be copied.");
    MessageBoxW(h,L"Merge the rein-nx folder from ReinUpdate into the root of your microSD. Keep your existing game files and saves. Update the NRO separately. For offline play, rename any existing /rein-nx/bunker-host.txt to bunker-host.off.",L"Done",MB_OK);
   }else if(!wp){
@@ -164,12 +173,12 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE prev,PWSTR cmd,int show){
  SetProcessDPIAware();CoInitialize(NULL);
  INITCOMMONCONTROLSEX init={sizeof(init),ICC_PROGRESS_CLASS|ICC_STANDARD_CLASSES};InitCommonControlsEx(&init);
  HDC dc=GetDC(NULL);scale=GetDeviceCaps(dc,LOGPIXELSY);ReleaseDC(NULL,dc);
- if(px(530)>GetSystemMetrics(SM_CYSCREEN))scale=96;
+ if(px(646)>GetSystemMetrics(SM_CYSCREEN))scale=96;
  regular=font(15,400);title=font(25,650);bold=font(15,600);
  WNDCLASSW cls={0};cls.hInstance=inst;cls.lpfnWndProc=proc;cls.hCursor=LoadCursorW(NULL,IDC_ARROW);cls.lpszClassName=L"ReinNXSetup";cls.hbrBackground=(HBRUSH)(COLOR_BTNFACE+1);
  RegisterClassW(&cls);
- DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;RECT rc={0,0,px(704),px(510)};AdjustWindowRect(&rc,style,FALSE);
- window=CreateWindowW(cls.lpszClassName,L"ReinNX Setup   ·   0.5.2",style,CW_USEDEFAULT,CW_USEDEFAULT,rc.right-rc.left,rc.bottom-rc.top,NULL,NULL,inst,NULL);
+ DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;RECT rc={0,0,px(704),px(606)};AdjustWindowRect(&rc,style,FALSE);
+ window=CreateWindowW(cls.lpszClassName,L"ReinNX Setup   ·   0.6.0",style,CW_USEDEFAULT,CW_USEDEFAULT,rc.right-rc.left,rc.bottom-rc.top,NULL,NULL,inst,NULL);
  if(!window)return 1;
  control(L"STATIC",L"Prepare your microSD",0,22,14,500,35,0,title);
  control(L"STATIC",L"Global 3.7.1 (ARM64)   ·   Download the NRO separately.",0,23,54,670,24,0,regular);
@@ -186,13 +195,22 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE prev,PWSTR cmd,int show){
  GetTempPathW(CAP-50,logpath);wcscat(logpath,L"ReinNX-Setup.log");
  readback=control(L"BUTTON",L"Read back all data files after writing (slower)",WS_TABSTOP|BS_AUTOCHECKBOX,23,264,640,26,15,regular);
  control(L"STATIC",L"Select a 7z or ZIP archive, or a folder containing revisions. Leave Master data blank if the archive includes 20240404193219.bin.e.",0,23,296,655,44,0,regular);
- bar=control(PROGRESS_CLASSW,L"",PBS_SMOOTH,23,349,658,16,0,regular);SendMessageW(bar,PBM_SETRANGE32,0,100);
- status=control(L"STATIC",L"Your files stay on this PC. Setup downloads missing tools on first use.",SS_NOPREFIX,23,375,657,47,0,regular);
- control(L"BUTTON",L"Licenses",WS_TABSTOP,22,430,100,36,8,regular);
- control(L"BUTTON",L"View log",WS_TABSTOP,128,430,85,36,9,regular);
- folder=control(L"BUTTON",L"Open folder",WS_TABSTOP,220,430,153,36,7,regular);
- run=control(L"BUTTON",L"Prepare files",WS_TABSTOP|BS_DEFPUSHBUTTON,444,428,237,40,6,bold);
- control(L"STATIC",L"ReinNX  ·  Android Horizon NX — Aaronateataco  ·  Bunker — veritr1x",0,23,480,660,22,0,regular);
+ control(L"STATIC",L"Translation tools   /   Select the prepared PC folder above as Output folder.",0,23,344,665,23,0,bold);
+ control(L"STATIC",L"Code",0,23,381,42,24,0,regular);
+ lang=control(L"EDIT",L"ru",WS_TABSTOP|ES_AUTOHSCROLL,68,375,70,30,19,regular);
+ SendMessageW(lang,EM_SETLIMITTEXT,30,0);
+ control(L"BUTTON",L"Export text",WS_TABSTOP,148,374,119,32,20,regular);
+ control(L"BUTTON",L"Build update",WS_TABSTOP,274,374,129,32,21,bold);
+ control(L"BUTTON",L"Build fonts",WS_TABSTOP,410,374,113,32,22,regular);
+ control(L"BUTTON",L"Restore English",WS_TABSTOP,530,374,151,32,23,regular);
+ control(L"STATIC",L"Edit Translations/<code>/target. Copy only rein-nx from LanguageUpdate or FontUpdate.",0,23,412,664,26,0,regular);
+ bar=control(PROGRESS_CLASSW,L"",PBS_SMOOTH,23,445,658,16,0,regular);SendMessageW(bar,PBM_SETRANGE32,0,100);
+ status=control(L"STATIC",L"Your files stay on this PC. Setup downloads missing tools on first use.",SS_NOPREFIX,23,471,657,47,0,regular);
+ control(L"BUTTON",L"Licenses",WS_TABSTOP,22,526,100,36,8,regular);
+ control(L"BUTTON",L"View log",WS_TABSTOP,128,526,85,36,9,regular);
+ folder=control(L"BUTTON",L"Open folder",WS_TABSTOP,220,526,153,36,7,regular);
+ run=control(L"BUTTON",L"Prepare files",WS_TABSTOP|BS_DEFPUSHBUTTON,444,524,237,40,6,bold);
+ control(L"STATIC",L"ReinNX  ·  Android Horizon NX — Aaronateataco  ·  Bunker — veritr1x",0,23,576,660,22,0,regular);
  ShowWindow(window,show);UpdateWindow(window);MSG msg;
  while(GetMessageW(&msg,NULL,0,0)>0)if(!IsDialogMessageW(window,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}
  if(temp[0])cleanup(temp);CoUninitialize();return 0;

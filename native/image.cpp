@@ -369,6 +369,29 @@ bool Group::useHorizonFrameClock() {
     constexpr Site sites[]={{0x425cb8,0x94004041},{0x425d60,0x94003feb}};
     try {
         for(auto site:sites) if(unity->get<uint32_t>(site.rva)!=site.instruction) return false;
+        // Global 3.7.1, object sweep in libunity+0x318898. At 0x318a10
+        // Unity wrote record x9=0x1aa62 into an x20=0x1aa4d allocation
+        // before following a non-canonical pointer. Bound both cursors.
+        // Keep the original emit code, type lookup and both slot sentinels.
+        // At end of input publish the actual count instead of an unfilled tail.
+        constexpr size_t begin=0x3189b8, end=0x318ad4;
+        auto code=unity->addr(begin,end-begin);
+        uint32_t fingerprint=2166136261u;
+        for(size_t i=0;i<end-begin;i++)fingerprint=(fingerprint^code[i])*16777619u;
+        if(fingerprint!=0xad55251eu)return false;
+        constexpr uint32_t guard[]={
+            0xeb14013fu,0x540008c2u,0xeb0801bfu,0x540001e2u,
+            0xb94001acu,0x3100099fu,0x54000142u,0xb94009acu,
+            0x3100099fu,0x540000e2u,0xf94009acu,0xd367fd8eu,
+            0xb500008eu,0xf140059fu,0x54000043u,0x14000005u,
+            0x910061adu,0x17fffff1u,0xf9007fe9u,0x14000034u
+        };
+        static_assert(sizeof(guard)==0x318a08-begin);
+        std::memcpy(code,guard,sizeof(guard));
+        // Recheck the end cursor after Unity's fast skip loop even on equality.
+        constexpr uint32_t again=0x17ffffb9u; // b 0x3189b4 from 0x318ad0
+        std::memcpy(code+0x318ad0-begin,&again,sizeof(again));
+        log("UNITY Global object sweep bounds active");
         constexpr uint32_t nop=0xd503201f;
         for(auto site:sites) std::memcpy(unity->addr(site.rva,sizeof(nop)),&nop,sizeof(nop));
         return true;

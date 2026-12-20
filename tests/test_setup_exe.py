@@ -17,7 +17,7 @@ def unpack(source, root):
         assert magic==b'RNXPKG01'
         f.seek(0)
         launcher=f.read(pos)
-        for text in ['Prepare your microSD','Android assets','Prepare files','Licenses']:
+        for text in ['Prepare your microSD','Android assets','Prepare files','Licenses','Export text','Build update','Build fonts','Restore English']:
             assert text.encode('utf-16le') in launcher
         assert 'RNX_RU'.encode('utf-16le') not in launcher
         while True:
@@ -37,10 +37,10 @@ def unpack(source, root):
                 assert not re.search(r'[\u0400-\u04ff]',data.decode('utf-8')),name
             out.write_bytes(data)
         assert f.tell()+16==source.stat().st_size
-    for part in ('locales/','ru-pack','patch_fonts','localize.py','fonttools','game_fonts','rein-bundles','.ttf','.apk','.nro','.rnp','.bin.e'):
+    for part in ('locales/','ru-pack','localize.py','.apk','.nro','.rnp','.bin.e'):
         assert not any(part in name for name in files),part
-    assert {'python.exe','python311.zip','notices.txt','tools/bin/rein-platform.exe','setup/worker.py'}<=files
-    print('PASS: x64 Setup, English labels, expected payload, no language pack or translation tools.',flush=True)
+    assert {'python.exe','python311.zip','notices.txt','tools/bin/rein-platform.exe','setup/worker.py','tools/bin/rein-master.exe','setup/languages.py','vendor/bunker/fonts/noto/notosans-400.ttf'}<=files
+    print('PASS: x64 Setup, English labels, expected payload, translation helpers and fonts, no game or pretranslated pack.',flush=True)
 
 def main():
     with tempfile.TemporaryDirectory() as work:
