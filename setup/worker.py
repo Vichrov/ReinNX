@@ -14,9 +14,9 @@ try:
     import engine
     read=lambda k: os.environ.get('RNX_'+k,'').strip().strip('"')
     action=read("ACTION")
-    if action in ("export","build","restore","fonts"):
+    if action in ("export","build","restore","fonts","import"):
         import languages
-        languages.run(action,read("OUT"),read("LANG"),status)
+        languages.run(action,read("OUT"),read("LANG"),status,read("PACK"))
         sys.exit(11)
     result=engine.prepare_all(read('APK'),read('OUT'),read('DUMP') or None,read('MASTER') or None,progress=status,readback=read('READBACK')=='1')
     if result.get('update'):

@@ -11,7 +11,7 @@ AREAS = dict(main="story_main", main_story_title="story_main", sub="story_sub",
              stained_glass="library", skill="skill", ability="ability", possession="possession",
              costume_emblem="possession", quest="quest", mission="mission", shop="shop",
              gacha="shop", gacha_title="shop")
-TOKEN = re.compile(r'<[/!]?[A-Za-z#][^<>\n]*>|\{[^{}\n]*\}|[{}]|%(?:\d+\$)?[sdif]|\\[nrt]')
+TOKEN = re.compile(r'<[/!]?[A-Za-z#][^<>\n]*>|\{[^{}\n]*\}|[{}]|%(?:\d+\$)?[sdif]|\\[rt]')
 def read(p):
     def pairs(items):
         d={}
@@ -56,15 +56,22 @@ def groups(bundles,master,bunker):
 
 def validate(orig,value,game):
     if not isinstance(value,str):raise ValueError("expected a string")
-    value=unicodedata.normalize("NFC",value)
     if not value or value==orig:return ""
+    value=unicodedata.normalize("NFC",value)
     if not value.strip() or "\0" in value or (game and any(c in value for c in "\r\n")):
         raise ValueError(r"invalid whitespace or line break (game JSON uses \\n)")
     if len(value.encode())>65535:raise ValueError("text exceeds 65535 bytes")
     if Counter(TOKEN.findall(orig))!=Counter(TOKEN.findall(value)):
         raise ValueError("tags, placeholders or escapes changed")
-    if re.findall("<[^<>]+>",orig)!=re.findall("<[^<>]+>",value):
-        raise ValueError("markup order changed")
+    # A translated phrase may move or correct malformed English nesting.
+    def balanced(text):
+        stack=[]
+        for closing,tag in re.findall(r"<(/?)(b|color|i|u|size|align)(?=[ =>])",text):
+            if closing:
+                if not stack or stack.pop()!=tag:return False
+            else:stack.append(tag)
+        return not stack
+    if balanced(orig) and not balanced(value):raise ValueError("unbalanced markup")
     return value
 
 def catalogue(server,tmp,status):
@@ -102,6 +109,7 @@ def export(work,stage,data,sources,code):
     stage.rename(work)
 
 def collect(work,data,code,sources):
+    if not (work/"project.json").is_file():raise ValueError("Use Export text first or select the code of an existing project.")
     manifest=read(work/"project.json")
     if manifest.get("language")!=code or manifest.get("source")!=sources or manifest.get("version")!=1:
         raise ValueError("Translation project and PC game data do not match.")
@@ -121,6 +129,19 @@ def collect(work,data,code,sources):
             if value:out[section][k]=value
     for p in (work/"target").rglob("*.json"):
         if p.relative_to(work/"target").as_posix() not in known:raise ValueError(f"Unexpected translation file: {p}")
+    # Bunker uses extra CLDR plural forms in some target languages.
+    # Per-batch target files remain independent. A private pack may add forms.
+    extra=work/"plurals.json"
+    if extra.exists():
+        custom=read(extra)
+        if not isinstance(custom,dict):raise ValueError("plurals.json must be a flat JSON object")
+        for key,v in custom.items():
+            stem,_,category=key.rpartition(".")
+            source=data["bunker"].get(stem+".other")
+            if category not in ("zero","two","few","many") or source is None:
+                raise ValueError(f"Unknown plural form: {key}")
+            checked=validate(source["en"],v,False)
+            if checked:out["bunker"][key]=checked
     if not any(out.values()):raise ValueError("No changes yet. Edit the values in target or use Restore English.")
     return out
 
@@ -152,7 +173,32 @@ def fonts(nx,dest,stage,status):
     (stage/"ReinNX.generated").touch()
     install(stage,dest)
 
-def run(action,folder,code,status):
+def import_pack(path,data):
+    incoming=read(path)
+    if not isinstance(incoming,dict) or incoming.get("format")!=1:
+        raise ValueError("Expected a Bunker v1 JSON pack.")
+    ref={"game":{},"master":data["master"],"bunker":data["bunker"]}
+    for group,entries in data.items():
+        if group.startswith("game/"):ref["game"].update(entries)
+    result={name:{} for name in ref}
+    for section,entries in ref.items():
+        mapping=incoming.get(section,{})
+        if not isinstance(mapping,dict):raise ValueError("Expected dictionary for "+section)
+        for k,v in mapping.items():
+            row=entries.get(k)
+            if row is None and section=="bunker" and k.rpartition(".")[2] in ("zero","two","few","many"):
+                row=entries.get(k.rpartition(".")[0]+".other")
+            if row is None:raise ValueError(f"{section}: unknown key {k}")
+            try:value=validate(row["en"],v,section=="game")
+            except ValueError as e:raise ValueError(f"{section} / {k}: {e}") from e
+            if value:result[section][k]=value
+    if not any(result.values()):raise ValueError("Empty translation.")
+    code=incoming.get("language")
+    if not isinstance(code,str) or not re.fullmatch(r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3}",code):
+        raise ValueError("Invalid pack language.")
+    return code,result
+
+def run(action,folder,code,status,pack_path=None):
     if not re.fullmatch(r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3}",code) or code.lower() in ("con","prn","aux","nul"):
         raise ValueError("Enter a language code such as ru, pl or pt-BR.")
     root=Path(folder).resolve()
@@ -175,9 +221,10 @@ def run(action,folder,code,status):
                 export(work,stage,data,sources,code)
                 status(100,f"Exported {sum(map(len,data.values())):,} keys to Translations/{code}/target")
                 return
-            if action!="build":raise ValueError("Unknown language action")
             status(45,"Checking translated keys, markup and placeholders")
-            pack=collect(work,data,code,sources)
+            if action=="import":code,pack=import_pack(Path(pack_path),data)
+            elif action=="build":pack=collect(work,data,code,sources)
+            else:raise ValueError("Unknown language action")
         counts={k:len(v) for k,v in pack.items()}
         ranges=read(ROOT/"vendor/bunker/coverage.json")["ranges"]
         supported={chr(i) for a,b in ranges for i in range(a,b+1)}
@@ -200,6 +247,10 @@ def run(action,folder,code,status):
         (update/"language.rev").write_bytes(struct.pack("<Q",stamp))
         write(stage/"report.json",dict(language=code,changed=counts,possible_missing_glyphs=missing,
              sha256={p.name:digest(p) for p in update.iterdir()}))
+        if action!="restore":
+            canonical=json.dumps(pack,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+            version=hashlib.sha256(canonical.encode()).hexdigest()[:12]
+            write(stage/"translation.json",dict(format=1,language=code,name=code,version=version,**pack))
         (stage/"ReinNX.generated").touch()
         install(stage,root/"LanguageUpdate")
         status(100,f"LanguageUpdate ready. {sum(counts.values()):,} changes."+

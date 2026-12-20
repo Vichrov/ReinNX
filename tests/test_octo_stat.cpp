@@ -22,7 +22,13 @@ int main(){
     assert(calls==2);
     cache.invalidate(dir,true);
     assert(!cache.lookup(file,st,hit,read) && !hit);
-    for(int i=0;i<2;i++)assert(!cache.lookup(dir+"/.meta",st,hit,read) && !hit);
+    auto meta=dir+"/.meta";
+    assert(!cache.lookup(meta,st,hit,read) && !hit);
+    assert(!cache.lookup(meta,st,hit,read) && hit);
+    cache.invalidate(meta);
+    for(int i=0;i<2;i++)assert(!cache.lookup(meta,st,hit,read) && !hit);
+    assert(!guestfs::OctoStat::accepts(dir+"/../.meta"));
+    assert(!guestfs::OctoStat::accepts(dir+"/.meta.tmp"));
     cache.invalidate(file);
     cache.lookup(file,st,hit,[&](auto& p,auto& s){cache.invalidate(file);return read(p,s);});
     assert(!cache.lookup(file,st,hit,read) && !hit);

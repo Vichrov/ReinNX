@@ -36,6 +36,8 @@ with tempfile.TemporaryDirectory() as work:
         bad(run,"export")
         bad(run,"build")
         bad(L.run,"export",root,"../",status)
+        assert L.validate(r"Hello\nthere","Hello there",True)=="Hello there"
+        bad(L.validate,"<b><i>x</i></b>","<b><i>y</b></i>",True)
         bad(L.validate,"{0}","Hi",True)
         bad(L.validate,"<b>hi</b>","<b>hello",True)
         bad(L.validate,"hi","\nhi",True)
@@ -53,6 +55,10 @@ with tempfile.TemporaryDirectory() as work:
         if "NX_FIXTURE" in os.environ:
             real("rein-master",dst/"master.bin.e","-",root/"read.json")
             assert L.read(root/"read.json")["en"]["m_gift_text.1"]=="Hey"
+        original=root/"LanguageUpdate/translation.json"
+        assert L.read(original)["language"]=="ru"
+        L.run("import",root,"it",status,original)
+        assert raw==(dst/"part-9999.bin").read_bytes()
         L.write(test,{"unknown":"value"})
         bad(run,"build")
         assert raw==(dst/"part-9999.bin").read_bytes()

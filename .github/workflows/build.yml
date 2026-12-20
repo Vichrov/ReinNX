@@ -88,3 +88,45 @@ jobs:
           name: ReinNX-Windows
           path: dist/
           if-no-files-found: error
+  publish:
+    needs: [switch, windows]
+    if: github.repository == 'Vichrov/ReinNX' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release ReinNX 0.6.0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: builds
+      - name: Publish tested 0.6.0 binaries and matching notices
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for name in ReinNX-Switch ReinNX-Windows ReinNX-Symbols; do
+            grep -F "$GITHUB_SHA" "builds/$name/SOURCE.txt"
+            (cd "builds/$name" && zip -q -9 "../../$name-0.6.0.zip" *)
+          done
+          (cd builds/ReinNX-Switch && sha256sum -c SHA256SUMS.txt)
+          (cd builds/ReinNX-Windows && sha256sum -c SHA256SUMS.txt)
+          cp builds/ReinNX-Switch/{rein-nx.nro,LICENSE,THIRD_PARTY.md} .
+          cp builds/ReinNX-Windows/ReinNX-Setup.exe .
+          sha256sum rein-nx.nro ReinNX-Setup.exe *.zip > SHA256SUMS.txt
+          cat > notes.md <<'END'
+          **Free development preview for Switch Lite. Android Horizon NX by Aaronateataco.** Includes Bunker and Lunar Tear adaptations. Please keep the license and third-party notices with the binaries.
+
+          - Existing installations: back up saves and replace only /switch/rein-nx/rein-nx.nro. No reinstallation is required.
+          - This release includes The Cage and Picturebook fixes, a bounded IL2CPP worker pool, an object sweep guard for the squad exit crash and reduced microSD lookups.
+          - Optional Windows Setup can export editable JSON, import Bunker v1 text packs, prepare font updates and build an incremental language update from a stock PC installation.
+          - The previous build reached squad setup on Switch Lite. The guarded exit, actual load times and translations still need hardware verification. No complete playthrough or stable 30 FPS claim.
+
+          The Switch and Windows ZIPs include licenses. The Symbols ZIP is for developers. No game assets, saves or ready-made translations are included.
+          END
+          echo "" >> notes.md
+          echo "[Full corresponding source](https://github.com/$GH_REPO/tree/$GITHUB_SHA) · [Installation and translations](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md)" >> notes.md
+          gh release create v0.6.0 --target "$GITHUB_SHA" --title "ReinNX 0.6.0 - Translation tools and runtime fixes" --notes-file notes.md --latest rein-nx.nro ReinNX-Setup.exe *.zip LICENSE THIRD_PARTY.md SHA256SUMS.txt
+          gh release view v0.6.0 --json tagName,isDraft,assets,url --jq '{tagName,isDraft,url,assets:[.assets[].name]}'
+          gh release download v0.6.0 --dir verify -p 'rein-nx.nro' -p 'ReinNX-Setup.exe'
+          cmp rein-nx.nro verify/rein-nx.nro
+          cmp ReinNX-Setup.exe verify/ReinNX-Setup.exe

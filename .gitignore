@@ -71,3 +71,9 @@ setup-state.json
 *.nacp
 *.apk.*
 /.venv/
+/Translations/
+/LanguageUpdate/
+/FontUpdate/
+translation.json
+language.json
+language.rev

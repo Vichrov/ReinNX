@@ -39,14 +39,14 @@ For C++ changes, rerun `bash build-wsl.sh`. After Go changes, rerun `make apb` b
 
 ## Windows Setup build
 
-The target is Windows x64. The build host can be Linux x86_64. Install Python 3.11+, Go 1.24+ and [Zig 0.13.0](https://ziglang.org/download/). Put `zig` on PATH or set `ZIG` to the executable. This release's local Setup build used Go 1.24.6. No Android SDK or Visual Studio is needed.
+The target is Windows x64. The build host can be Linux x86_64. Install Python 3.11+, Go 1.25.8 and [Zig 0.13.0](https://ziglang.org/download/). Put `zig` on PATH or set `ZIG` to the executable. Use the same Go version for the master helper and embedded server. No Android SDK or Visual Studio is needed.
 
 ```bash
 python3 setup/build.py --out dist/ReinNX-Setup.exe
 python3 tests/test_setup_exe.py dist/ReinNX-Setup.exe
 ```
 
-[setup/deps.json](../setup/deps.json) pins the embedded Python runtime and HTTP/2 packages. Use `--cache PATH` to change the build download cache. The build compiles a platform-only probe from vendored Go code and checks the PE architecture, GUI subsystem and every payload entry. Developer translation tools are separate from Setup. Keep the NRO separate so a runtime update never requires repacking game assets.
+[setup/deps.json](../setup/deps.json) pins the embedded Python runtime and HTTP/2 packages. Use `--cache PATH` to change the build download cache. The build compiles the platform and bundle helper from vendored Go code and the master helper from the pinned Bunker module and checks the PE architecture, GUI subsystem and every payload entry. Setup includes language export, import and optional font tools. Keep the NRO separate so a runtime update never requires repacking game assets.
 
 ## Host regression checks
 

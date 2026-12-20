@@ -141,6 +141,13 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM wp,LPARAM lp){
   if(id==21)start(L"build");
   if(id==22)start(L"fonts");
   if(id==23)start(L"restore");
+  if(id==24){
+   WCHAR file[CAP]={0};OPENFILENAMEW of={0};
+   of.lStructSize=sizeof(of);of.hwndOwner=h;of.lpstrFile=file;of.nMaxFile=CAP;
+   of.lpstrFilter=L"Bunker language pack (*.json)\0*.json\0\0";
+   of.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
+   if(GetOpenFileNameW(&of)){SetEnvironmentVariableW(L"RNX_PACK",file);start(L"import");}
+  }
   if(id==7){WCHAR path[CAP];GetWindowTextW(edit[3],path,CAP);ShellExecuteW(h,L"open",L"explorer.exe",path,NULL,SW_NORMAL);}
   if(id==8&&unpack()){WCHAR path[CAP+32];swprintf(path,CAP+32,L"%ls\\notices.txt",temp);ShellExecuteW(h,L"open",L"notepad.exe",path,NULL,SW_NORMAL);}
   if(id==9)ShellExecuteW(h,L"open",L"notepad.exe",logpath,NULL,SW_NORMAL);
@@ -203,7 +210,8 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE prev,PWSTR cmd,int show){
  control(L"BUTTON",L"Build update",WS_TABSTOP,274,374,129,32,21,bold);
  control(L"BUTTON",L"Build fonts",WS_TABSTOP,410,374,113,32,22,regular);
  control(L"BUTTON",L"Restore English",WS_TABSTOP,530,374,151,32,23,regular);
- control(L"STATIC",L"Edit Translations/<code>/target. Copy only rein-nx from LanguageUpdate or FontUpdate.",0,23,412,664,26,0,regular);
+ control(L"STATIC",L"Edit Translations/<code>/target or import a Bunker v1 JSON pack.",0,23,415,509,24,0,regular);
+ control(L"BUTTON",L"Import pack...",WS_TABSTOP,530,410,151,29,24,regular);
  bar=control(PROGRESS_CLASSW,L"",PBS_SMOOTH,23,445,658,16,0,regular);SendMessageW(bar,PBM_SETRANGE32,0,100);
  status=control(L"STATIC",L"Your files stay on this PC. Setup downloads missing tools on first use.",SS_NOPREFIX,23,471,657,47,0,regular);
  control(L"BUTTON",L"Licenses",WS_TABSTOP,22,526,100,36,8,regular);

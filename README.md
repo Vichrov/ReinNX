@@ -2,7 +2,7 @@
 
 Experimental native Nintendo Switch port of NieR Re[in]carnation. ReinNX runs the original Android ARM64 client on Horizon OS and includes a single-player Bunker server. The game runs on the console without Android, CPU emulation, streaming or a PC server.
 
-**Development preview · 0.5.2** — On a Switch Lite, an earlier build reached the first playable 3D area with touch controls. The transition into The Cage is the next hardware checkpoint. A complete playthrough has not been verified.
+**Development preview 0.6.0** — On a Switch Lite, 0.5.6 completed the introductory stories and reached squad setup. The exit from that menu crashed. Version 0.6.0 adds a bounds check for that crash path. Hardware confirmation is pending. A complete playthrough has not been verified.
 
 **Android Horizon NX / Viridite was created by Aaronateataco.** ReinNX is a free, source-available derivative. Read the [license](LICENSE) and [third-party credits](THIRD_PARTY.md) before redistributing a build.
 
@@ -18,7 +18,7 @@ Experimental native Nintendo Switch port of NieR Re[in]carnation. ReinNX runs th
 
 | Area | Current evidence |
 | --- | --- |
-| Native client | Global 3.7.1 ARM64 Unity and IL2CPP reached gameplay on Switch Lite. Version 0.5.2 starts Unity directly, with no launcher menu. |
+| Native client | Global 3.7.1 ARM64 Unity and IL2CPP reached gameplay on Switch Lite. The NRO starts Unity directly, with no launcher menu. |
 | Controls | Touch movement, text input and player name registration worked on hardware. Full controller mapping is still open. |
 | Local server | Bunker booted on the console, handled scene progress and saved a profile. [174 RPCs audited](docs/ReinNX-0.5.0-API.csv). |
 | Movies | Some cutscenes work. A failed AVPro open can leave the screen black. The runtime can skip a failed open. Native AVPro playback remains unfinished. |
@@ -30,7 +30,7 @@ Experimental native Nintendo Switch port of NieR Re[in]carnation. ReinNX runs th
 
 Check [Releases](https://github.com/Vichrov/ReinNX/releases) for published builds. You need **ReinNX-Setup.exe** on a Windows x64 PC and **rein-nx.nro** for the Switch. For development builds, sign in to GitHub and open a successful [Build ReinNX run](https://github.com/Vichrov/ReinNX/actions/workflows/build.yml). Under **Artifacts**, download and extract **ReinNX-Windows** and **ReinNX-Switch**. If no binaries are available, follow the [build instructions](docs/BUILD.md). The source ZIP is for development. It contains no game files.
 
-**Already using 0.5.0 or 0.5.1?** Back up `/rein-nx/save/`, then replace only `/switch/rein-nx/rein-nx.nro`. Keep your seed, resources, cache and settings. There is no need to run Setup again.
+**Already using 0.5.x?** Back up `/rein-nx/save/`, then replace only `/switch/rein-nx/rein-nx.nro`. Keep your seed, resources, cache and settings. There is no need to run Setup again.
 
 ### 2. Locate your own game files
 
@@ -80,6 +80,19 @@ Open hbmenu in **application mode**. With the usual Atmosphère configuration, h
 
 Unity starts automatically. The screen may stay dark for several minutes while files are verified and the cache is created. Use the touchscreen in the game. Press **+** to exit during gameplay. Before reporting a failure, keep the latest files under `/rein-nx/logs/` and see [how to report a problem](CONTRIBUTING.md).
 
+## Optional translations
+
+Work on a PC with your **original, complete Setup output**. Keep it unchanged. The examples below use `ReinSD` as the **Output folder**, with `ReinSD/rein-nx/content/server/objects.idx`, the parts, list and master already present. The PC data and card must be from the same preparation. Do not select the live card, a localized copy or a folder of metadata alone. The language buttons do not need an APK path or another 7z extraction.
+
+1. In **ReinNX-Setup.exe**, select that Output folder. Set **Code** to a language tag such as `ru`, `it` or `pt-BR` and click **Export text**. Setup reads the indexed text bundles, five Global master tables and the embedded Bunker English catalogue. Existing project folders are protected.
+2. Open `ReinSD/Translations/ru/target` (replace `ru` with your code). Edit only JSON values. Files contain up to 80 keys. `game/story_main` contains main story text. `game/ui` includes menus and other strings. `master` and `bunker` hold separate catalogues. Sibling folders contain English, Japanese and Korean references where available. English is the runtime language slot. Leave missing, empty or unchanged values for English fallback.
+3. For a local model, use `Qwen.txt` as a starting prompt and send one JSON file at a time. Save plain UTF-8 JSON with the original keys and filenames. Keep tags and placeholders such as `{0}`. In game files use `\\n` for line breaks, not a literal newline in a value. Setup does not run an AI model or send any text to a service. Additional Bunker plural forms such as `.few` or `.many` may go in a flat `plurals.json` beside `project.json`.
+4. Click **Build update** with the same code. For a complete or partial Bunker v1 pack, use **Import pack...** instead and select the pack JSON. The pack supplies its own language tag. Setup checks the keys, placeholders and tags, rebuilds changed English bundles and verifies the rebuilt text. The output includes a private `LanguageUpdate/translation.json` and a report. A new build replaces the previous generated update, so save any pack you wish to keep elsewhere.
+5. Close the game. Merge **only** `LanguageUpdate/rein-nx` into the card root, replacing the included files together. Keep the original numbered parts, saves and player.seed. This adds a reserved part 9999 and refreshes the catalogue, index, master, revision and server labels. On the console select English. **Restore English** prepares a fresh stock text update to copy the same way.
+6. For Cyrillic or extended font support, click **Build fonts** once, then also merge `FontUpdate/rein-nx` into the card root. It regenerates the resource APK, three font files, verification manifest and matching Bunker profile from your stock PC copy. Keep these files together. English text restoration keeps the extra glyphs. To revert fonts, restore the same files from the stock PC output.
+
+Keep all exports and generated updates private. A language code cannot guarantee glyphs, shaping or layout. Check `LanguageUpdate/report.json` for characters outside the extended font coverage. Image text, voices, pre-rendered subtitles, hard-coded strings and desktop-only Bunker functionality are outside this pipeline. Actual in-game coverage, font layout, cache refresh and right-to-left scripts are unverified on hardware.
+
 ## Troubleshooting
 
 | Symptom | What to check |
@@ -96,6 +109,6 @@ Unity starts automatically. The screen may stay dark for several minutes while f
 - [Entry point](native/main.cpp) and [Unity startup](native/runtime.cpp) handle settings, server selection, library loading and JNI initialization.
 - [Android compatibility](runtime/source) and [movie handling](native/movie_wait.inc) are the starting points for the next scene transition.
 - [Embedded Bunker](bunker/README.md) explains the server ABI, save format and reference tests.
-- [Windows Setup](setup) prepares the APK, Bunker profile, seed and indexed data files. The standalone app applies no language pack or font replacement.
+- [Windows Setup](setup) prepares the APK, Bunker profile, seed and indexed data files. Translation and font updates are optional and separate from the stock build.
 
 This is an independent fan project. The game and its assets remain the property of their respective rights holders. Do not upload game files, personal saves or private logs to this repository.
