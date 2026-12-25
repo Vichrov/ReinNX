@@ -52,17 +52,22 @@ with tempfile.TemporaryDirectory() as work:
         raw=(dst/"part-9999.bin").read_bytes()
         newlist=dict(server_data.fields((dst/"list.bin").read_bytes()))
         assert newlist[1]>0 and dict(server_data.fields(newlist[2]))[10].decode()==hashlib.md5(raw).hexdigest()
-        if "NX_FIXTURE" in os.environ:
-            real("rein-master",dst/"master.bin.e","-",root/"read.json")
-            assert L.read(root/"read.json")["en"]["m_gift_text.1"]=="Hey"
+        def verify_stock():
+            assert (dst/"master.bin.e").read_bytes()==master.read_bytes()
+            assert not (dst/"language.rev").exists()
+            assert L.read(root/"LanguageUpdate/report.json")["catalogue_revision"]==dict(server_data.fields((dst/"list.bin").read_bytes()))[1]
+        verify_stock()
+        assert L.read(dst/"language.json")["master"]["m_gift_text.1"]=="Hey"
         original=root/"LanguageUpdate/translation.json"
         assert L.read(original)["language"]=="ru"
         L.run("import",root,"it",status,original)
         assert raw==(dst/"part-9999.bin").read_bytes()
+        verify_stock()
         L.write(test,{"unknown":"value"})
         bad(run,"build")
         assert raw==(dst/"part-9999.bin").read_bytes()
         run("restore")
+        verify_stock()
         assert (dst/"objects.idx").read_bytes()==(server/"objects.idx").read_bytes()
         assert (dst/"master.bin.e").read_bytes()==master.read_bytes()
         assert starting=={p.name:L.digest(p) for p in server.iterdir()}

@@ -52,7 +52,7 @@ static void stageEnd(const char* label,uint64_t& start){
 static void reportTiming(){
     using namespace timing;
     auto ms=[](Metric& m){return double(m.ns.load())*1e-6;};
-    compatLogFmt("TOTAL verifyRead=%.1fms/%lluMiB SHA256=%.1fms assets=%u/%.1fms zipRead=%.1fms RAM=%lluKiB glCompile=%u/%.1fms glLink=%u/%.1fms invoke=%u/%.1fms connect=%u/%.1fms sent=%llu recv=%llu pathStat=%u/%.1fms",
+    compatLogFmt("TOTAL verifyRead=%.1fms/%lluMiB SHA256=%.1fms assets=%u/%.1fms zipRead=%.1fms RAM=%lluKiB glCompile=%u/%.1fms glLink=%u/%.1fms invokeSamples=%u/%.1fms connect=%u/%.1fms sent=%llu recv=%llu pathStat=%u/%.1fms",
         ms(sd),(unsigned long long)(sd.bytes.load()>>20),ms(hash),assets.calls.load(),ms(assets),ms(zip),
         (unsigned long long)(assets.bytes.load()>>10),compile.calls.load(),ms(compile),timing::link.calls.load(),ms(timing::link),
         managed.calls.load(),ms(managed),net.calls.load(),ms(net),
@@ -281,6 +281,18 @@ static void* traceManagedInvoke(const void* method,void* object,void** args,void
     static auto className=(Name)current->symbol("libil2cpp.so","il2cpp_class_get_name");
     static auto ns=(Name)current->symbol("libil2cpp.so","il2cpp_class_get_namespace");
     static auto objectClass=(Class)current->symbol("libil2cpp.so","il2cpp_object_get_class");
+    // IL2CPP method metadata is stable for the lifetime of this player.
+    // Cache only ordinary methods. Never retain managed objects or exceptions.
+    static thread_local const void* ordinary[32]{};
+    static thread_local unsigned sample;
+    const auto slot=(reinterpret_cast<uintptr_t>(method)>>4)&31;
+    const bool fast=ordinary[slot]==method && (++sample&127)!=0;
+    void* value=nullptr;
+    if(fast){
+        value=managedInvoke(method,object,args,exception);
+        if(!exception || !*exception)return value;
+        // A failed call still gets a full trace. Do not invoke it twice.
+    }
     const char* m=methodName?methodName(method):nullptr;
     const bool lifecycle=m && (!strcmp(m,"Start") || !strcmp(m,"Awake") || !strcmp(m,"OnEntrypoint") ||
         !strcmp(m,"OnSceneLoaded") || !strcmp(m,"OnLevelWasLoaded") || !strcmp(m,"Initilize"));
@@ -294,9 +306,12 @@ static void* traceManagedInvoke(const void* method,void* object,void** args,void
     if(important && eventsSeen.fetch_add(1)>=96)important=false;
     if(important)compatLogFmt("COMPONENT enter %s.%s.%s thread=%p",space?space:"",c,m,(void*)threadGetSelf());
     const auto t=armGetSystemTick();
-    void* value=managedInvoke(method,object,args,exception);
-    timing::managed.add(t);
-    double ms=elapsedMs(t);
+    if(!fast){
+        if(!lifecycle && m)ordinary[slot]=method;
+        value=managedInvoke(method,object,args,exception);
+        timing::managed.add(t);
+    }
+    double ms=fast?0:elapsedMs(t);
     bool failed=exception && *exception;
     if(resource && object){
         using Field=void*(*)(void*,const char*);
@@ -493,13 +508,25 @@ void nxUnityFrame(uint64_t begin,unsigned idx){
         compatLogFlush();
     }
     startupdiag::progress("nativeRender");
+    static u64 prevCpu=0,prevWall=0;
+    static uint64_t capNs=0;
     uint64_t elapsed=armTicksToNs(armGetSystemTick()-begin);
+    if(!frames)capNs=0;
+    if(limit && elapsed<1000000000ull/limit)capNs+=1000000000ull/limit-elapsed;
     if(limit && elapsed<1000000000ull/limit)svcSleepThread(1000000000ull/limit-elapsed);
     auto now=armGetSystemTick();if(!frames)frameStart=begin;
     if(!idx)compatLogFmt("STAGE first nativeRender ms=%.2f",elapsedMs(begin));
     ++frames;frameMax=std::max(frameMax,uint64_t(armTicksToNs(now-begin)));
     if(frames>=60){double sec=armTicksToNs(now-frameStart)*1e-9;
         compatLogFmt("UNITY nativeRender calls=%u FPS=%.2f mean_ms=%.2f max_ms=%.2f last=%u",frames,frames/sec,sec*1000/frames,frameMax*1e-6,idx);
+        u64 cpu=0;
+        const Result rc=svcGetInfo(&cpu,InfoType_ThreadTickCount,CUR_THREAD_HANDLE,TickCountInfo_Total);
+        if(R_SUCCEEDED(rc)){
+            if(prevWall && now>prevWall && cpu>=prevCpu)
+                compatLogFmt("PERF main_cpu_pct=%.1f main_cpu_ms=%.2f cap_target_sleep_ms=%.2f",
+                    100.0*(cpu-prevCpu)/(now-prevWall),armTicksToNs(cpu-prevCpu)/(1e6*frames),capNs/(1e6*frames));
+            prevWall=now;prevCpu=cpu;
+        }else if(!prevWall){compatLogFmt("PERF thread tick unavailable rc=%08x",rc);prevWall=now;}
         samplePlayer(idx);nxMemory("nativeRender");frames=0;frameMax=0;}
 }
 bool nxContinueUnity(){

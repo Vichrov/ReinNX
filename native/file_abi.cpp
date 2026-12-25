@@ -99,6 +99,10 @@ std::string path(const char* raw){
     return bunker::path(host.c_str());
 }
 std::string readPath(const char* name){
+    if(name && !std::strncmp(name,"/sys/devices/system/cpu/",24)){
+        auto file=processstat::snapshot(name);
+        if(!file.empty())return file;
+    }
     if(name && !std::strncmp(name,"jar:file://",11)){
         std::string prefix=std::string("jar:file://")+bunker::path("sdmc:/rein-nx/content/base.apk")+"!/assets/";
         if(!std::strncmp(name,prefix.c_str(),prefix.size())){

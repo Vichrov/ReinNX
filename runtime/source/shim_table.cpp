@@ -808,7 +808,10 @@ static std::string obbRemap(const char* path) {
 // fopen wrapper — logs failed opens so we can see what paths game code requests
 static FILE* stub_fopen(const char* path, const char* mode) {
     // No Linux CPU sysfs on Horizon. Avoid synchronous SD probes per frame.
-    if(path && !strncmp(path,"/sys/devices/system/cpu/",24)){errno=ENOENT;return nullptr;}
+    if(path && !strncmp(path,"/sys/devices/system/cpu/",24) &&
+       strcmp(path+24,"online") && strcmp(path+24,"possible") && strcmp(path+24,"present")){
+        errno=ENOENT;return nullptr;
+    }
     std::string local=mode && mode[0]=='r' && !strchr(mode,'+') ? guestfs::readPath(path) : guestfs::path(path);
     if(path)path=local.c_str();
     if (std::string mapped = obbRemap(path); !mapped.empty()) {
@@ -1272,9 +1275,11 @@ static EGLBoolean w_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,
 }
 static void gldiagSummary(unsigned frames);
 static EGLBoolean w_eglSwapBuffers(EGLDisplay d,EGLSurface s){
+    const auto swapStart=armGetSystemTick();
     auto ok=eglSwapBuffers(d,s);
+    const auto swapTicks=armGetSystemTick()-swapStart;
     if(!ok){compatLogFmt("EGL swap FAILED surface=%p err=%04x",(void*)s,recordEglFailure());return ok;}
-    static thread_local struct Window {EGLSurface surface;uint64_t prev;uint64_t dt[60];unsigned n;} win{};
+    static thread_local struct Window {EGLSurface surface;uint64_t prev;uint64_t dt[60],swapTicks;unsigned n;} win{};
     auto now=armGetSystemTick();
     bool first=win.surface!=s || !win.prev;
     if(first){
@@ -1293,11 +1298,13 @@ static EGLBoolean w_eglSwapBuffers(EGLDisplay d,EGLSurface s){
         ++geometrySamples;
     }
     if(first)return ok;
+    win.swapTicks+=swapTicks;
     win.dt[win.n++]=armTicksToNs(now-win.prev);win.prev=now;
     if(win.n==60){
         uint64_t sum=0;for(auto v:win.dt)sum+=v;
         std::sort(win.dt,win.dt+60);
-        if(sum)compatLogFmt("EGL PRESENT swaps=60 FPS=%.2f mean_ms=%.2f p50_ms=%.2f p95_ms=%.2f max_ms=%.2f",60e9/sum,sum/60e6,win.dt[29]*1e-6,win.dt[56]*1e-6,win.dt[59]*1e-6);
+        if(sum)compatLogFmt("EGL PRESENT swaps=60 FPS=%.2f mean_ms=%.2f p50_ms=%.2f p95_ms=%.2f max_ms=%.2f swap_mean_ms=%.2f",60e9/sum,sum/60e6,win.dt[29]*1e-6,win.dt[56]*1e-6,win.dt[59]*1e-6,armTicksToNs(win.swapTicks)/60e6);
+        win.swapTicks=0;
         win.n=0;
     }
     static std::atomic<unsigned> swaps{0};
@@ -2531,11 +2538,17 @@ static int stub_getpwuid_r(unsigned, void*, char*, size_t, void** result) {
     return 0;                       // "no such user" — not an error
 }
 
-// CPU affinity. The Switch does pin threads to cores, but not through this
-// interface, and a game asking is only ever optimising. Report success with an
-// empty set rather than failing a call it doesn't check.
+// Android sees the application's allowed CPUs. Physical host workers
+// remain pinned separately by pt_create.
 static int stub_sched_getaffinity(int, size_t len, void* mask) {
-    if (mask && len) memset(mask, 0, len);
+    if(!mask){errno=EFAULT;return -1;}
+    u64 allowed=0;
+    if(R_FAILED(svcGetInfo(&allowed,InfoType_CoreMask,CUR_PROCESS_HANDLE,0)) || !allowed){
+        errno=EIO;return -1;
+    }
+    if(len<sizeof(allowed)){errno=EINVAL;return -1;}
+    memset(mask,0,len);
+    memcpy(mask,&allowed,sizeof(allowed));
     return 0;
 }
 static int stub_sched_setaffinity(int, size_t, const void*) { return 0; }

@@ -185,7 +185,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE prev,PWSTR cmd,int show){
  WNDCLASSW cls={0};cls.hInstance=inst;cls.lpfnWndProc=proc;cls.hCursor=LoadCursorW(NULL,IDC_ARROW);cls.lpszClassName=L"ReinNXSetup";cls.hbrBackground=(HBRUSH)(COLOR_BTNFACE+1);
  RegisterClassW(&cls);
  DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;RECT rc={0,0,px(704),px(606)};AdjustWindowRect(&rc,style,FALSE);
- window=CreateWindowW(cls.lpszClassName,L"ReinNX Setup   ·   0.6.0",style,CW_USEDEFAULT,CW_USEDEFAULT,rc.right-rc.left,rc.bottom-rc.top,NULL,NULL,inst,NULL);
+ window=CreateWindowW(cls.lpszClassName,L"ReinNX Setup   ·   0.6.1",style,CW_USEDEFAULT,CW_USEDEFAULT,rc.right-rc.left,rc.bottom-rc.top,NULL,NULL,inst,NULL);
  if(!window)return 1;
  control(L"STATIC",L"Prepare your microSD",0,22,14,500,35,0,title);
  control(L"STATIC",L"Global 3.7.1 (ARM64)   ·   Download the NRO separately.",0,23,54,670,24,0,regular);

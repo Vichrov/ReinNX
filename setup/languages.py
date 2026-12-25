@@ -1,6 +1,6 @@
 """Private, offline translation workspaces for a prepared Global installation."""
 from collections import Counter
-import hashlib, json, os, re, shutil, struct, subprocess, tempfile, time
+import hashlib, json, os, re, shutil, subprocess, tempfile, time
 from pathlib import Path
 import unicodedata
 
@@ -232,20 +232,17 @@ def run(action,folder,code,status,pack_path=None):
         status(56,"Rebuilding affected bundles and verifying text")
         update=stage/"rein-nx/content/server";update.mkdir(parents=True)
         stamp=time.time_ns()//1000000
-        marker=root/"LanguageUpdate/rein-nx/content/server/language.rev"
-        if marker.is_file():stamp=max(stamp,struct.unpack("<Q",marker.read_bytes())[0]+1000)
+        previous=root/"LanguageUpdate/report.json"
+        if previous.is_file():
+            stamp=max(stamp,(int(read(previous).get("catalogue_revision",0))+1)*1000)
         write(tmp/"words.json",pack["game"])
         helper("rein-platform","-indexed","-revision",server,"-out",update,"-pack",tmp/"words.json","-number",stamp//1000)
-        status(86,"Preparing master and embedded Bunker strings")
-        master=update/"master.bin.e"
-        if pack["master"]:
-            write(tmp/"tables.json",pack["master"])
-            helper("rein-master",server/"master.bin.e",tmp/"tables.json",master)
-        else:shutil.copyfile(server/"master.bin.e",master)
+        status(86,"Keeping stock master data and applying server labels")
+        # Also repairs a translated client database installed by 0.6.0.
+        shutil.copyfile(server/"master.bin.e",update/"master.bin.e")
         write(update/"language.json",dict(language=code,bunker=pack["bunker"],master=pack["master"]))
         if (update/"language.json").stat().st_size>4<<20:raise ValueError("Server language file exceeds 4 MiB.")
-        (update/"language.rev").write_bytes(struct.pack("<Q",stamp))
-        write(stage/"report.json",dict(language=code,changed=counts,possible_missing_glyphs=missing,
+        write(stage/"report.json",dict(language=code,catalogue_revision=stamp//1000,client_master="stock",changed=counts,possible_missing_glyphs=missing,
              sha256={p.name:digest(p) for p in update.iterdir()}))
         if action!="restore":
             canonical=json.dumps(pack,ensure_ascii=False,sort_keys=True,separators=(",",":"))
@@ -253,5 +250,5 @@ def run(action,folder,code,status,pack_path=None):
             write(stage/"translation.json",dict(format=1,language=code,name=code,version=version,**pack))
         (stage/"ReinNX.generated").touch()
         install(stage,root/"LanguageUpdate")
-        status(100,f"LanguageUpdate ready. {sum(counts.values()):,} changes."+
+        status(100,f"LanguageUpdate ready. {sum(counts.values()):,} changes. Client master stays original."+
                (f" {len(missing)} possible missing glyphs. See report.json." if missing else ""))

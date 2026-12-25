@@ -65,12 +65,8 @@ struct LocalPlayer {
             !get(&v,4)||!v||v>512||!get(&n,4)||!n||n>131072||!get(&count,4)||!count||count>1024)return false;
         version.resize(v);names.resize(n);
         if(!get(version.data(),v)||!get(names.data(),n))return false;
-        // Change only the client catalogue version. Keep player.seed immutable.
-        File lang(fopen((base+"/language.rev").c_str(),"rb"),fclose);
-        uint64_t stamp=0;
-        if(lang && fread(&stamp,1,8,lang.get())==8 && stamp>0 && stamp<10000000000000ULL){
-            version.clear();stringField(version,1,"20240404193219_"+std::to_string(stamp));
-        }
+        // Keep the version from player.seed, including its Bunker suffix.
+        // Old language.rev markers can survive merging an update onto FAT32.
         for(uint32_t i=0;i<count;++i){
             uint32_t k,size;
             if(!get(&k,4)||!get(&size,4)||!k||k>200||size<2||size>4*1024*1024)return false;

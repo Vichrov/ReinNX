@@ -107,6 +107,27 @@ std::string snapshot(const char* path){
         }
         return maps;
     }
+    if(!strcmp(path,"/sys/devices/system/cpu/possible") ||
+       !strcmp(path,"/sys/devices/system/cpu/present") ||
+       !strcmp(path,"/sys/devices/system/cpu/online")){
+        static std::string topology;
+        if(topology.empty()){
+            u64 mask=0;
+            if(R_FAILED(svcGetInfo(&mask,InfoType_CoreMask,CUR_PROCESS_HANDLE,0)) || !mask)return {};
+            std::string list;
+            for(unsigned i=0;i<64;i++){
+                if(!(mask&(1ULL<<i)))continue;
+                if(!list.empty())list+=",";
+                list+=std::to_string(i);
+                unsigned start=i;
+                while(i<63 && (mask&(1ULL<<(i+1))))++i;
+                if(i!=start)list+="-"+std::to_string(i);
+            }
+            topology=publish(list+"\n");
+            compatLogFmt("CPU application cores=%s snapshot=%d",list.c_str(),int(!topology.empty()));
+        }
+        return topology;
+    }
     if(!strcmp(path,"/proc/cpuinfo")){
         if(cpu.empty()){
             u64 mask=0;
