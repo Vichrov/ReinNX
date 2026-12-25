@@ -45,6 +45,17 @@ static Thread journalWriter;
 static std::atomic<bool> journalActive{}, journalStop{}, journalSync{};
 static uint64_t startTick, lastJournalSync;
 extern void compatLogFmt(const char*,...);
+// Watchdog fallback: no stdio, allocation or blocking on the reporter thread.
+void journalWatchdog(const char* data,size_t n){
+    if(!journalActive.load(std::memory_order_acquire))return;
+    if(n && data[n-1]=='\n')--n;
+    while(n){
+        const auto count=std::min(n,size_t(1000));
+        pendingJournal.push(armGetSystemTick()-startTick,data,count);
+        data+=count;n-=count;
+    }
+    journalSync.store(true,std::memory_order_release);
+}
 static double elapsedMs(uint64_t t){return armTicksToNs(armGetSystemTick()-t)*1e-6;}
 static void stageEnd(const char* label,uint64_t& start){
     compatLogFmt("STAGE %s ms=%.2f",label,elapsedMs(start));start=armGetSystemTick();
@@ -696,7 +707,11 @@ bool runModules(bool execute,std::string& verdict){
     if(!init){verdict="libil2cpp.so does not export il2cpp_init.";return false;}
     if(globalUnity){
         auto anchor=reinterpret_cast<uintptr_t>(group->symbol("libunity.so","UnitySwappy_version"));
-        if(anchor)pinnedUnity=anchor-0x4130f8;
+        if(anchor){
+            pinnedUnity=anchor-0x4130f8;
+            // Global 2019.4.29f1 only. Static allocator lock in the mapped RW segment.
+            startupdiag::watchAllocator(pinnedUnity+0x126e0b4);
+        }
     }
     gcthreads::configure(init);
     gameAttempt=true; current=group.release(); // guest threads may outlive unityRun; keep modules until process exit.

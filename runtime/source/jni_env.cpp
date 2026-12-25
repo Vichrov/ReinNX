@@ -656,6 +656,16 @@ static jobject openAssetStream(const char* rel) {
     }
     fclose(f);
     if(!ok){delete stream;compatLogFmt("JNI could not read asset %s",rel);return nullptr;}
+    // Limit job contention without changing Android CPU topology or the APK.
+    if(rel && !strcmp(rel,"bin/Data/boot.config")){
+        std::string cfg(stream->data.begin(),stream->data.end());
+        if(cfg.find("job-worker-count=")==std::string::npos){
+            if(!cfg.empty() && cfg.back()!='\n')cfg+='\n';
+            cfg+="job-worker-count=1\n";
+            stream->data.assign(cfg.begin(),cfg.end());
+            compatLogFmt("UNITY boot.config requested job-worker-count=1");
+        }
+    }
     mutexLock(&g_java_objs_lock);
     g_java_objs.push_back(stream);
     mutexUnlock(&g_java_objs_lock);

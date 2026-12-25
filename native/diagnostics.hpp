@@ -4,6 +4,7 @@
 namespace startupdiag {
 Result open(const char* journalPath);
 void beginAttempt();
+void watchAllocator(uintptr_t address);
 void progress(const char* stage, const char* module = "", int ctor = -1);
 // Captures the guest return address at an ABI boundary, without any I/O or locks.
 class Call {

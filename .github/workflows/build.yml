@@ -2,7 +2,7 @@ name: Build ReinNX
 on:
   workflow_dispatch:
   push:
-    branches: [main, feat/translations]
+    branches: [main, feat/translations, fix/battle-allocator]
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -53,6 +53,7 @@ jobs:
             dist/SOURCE.txt
           if-no-files-found: error
   windows:
+    if: github.ref != 'refs/heads/fix/battle-allocator'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

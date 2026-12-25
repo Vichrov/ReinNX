@@ -1079,7 +1079,7 @@ void nxReapGameThreads(){
 static void gameThreadTrampoline(void* p){
     auto* gt=(GameThread*)p;ownGameThread=gt;
     androidTlsInstallThread();
-    compatLogFmt("THREAD entry=%p self=%p stack=%p+%zu",(void*)gt->fn,(void*)&gt->t,gt->t.stack_mirror,gt->t.stack_sz);
+    compatLogFmt("THREAD entry=%p self=%p handle=%#x stack=%p+%zu",(void*)gt->fn,(void*)&gt->t,threadGetCurHandle(),gt->t.stack_mirror,gt->t.stack_sz);
     gt->ret=gt->fn(gt->arg);androidTlsReleaseThread();
     compatLogFmt("THREAD exited entry=%p self=%p",(void*)gt->fn,(void*)&gt->t);
 }

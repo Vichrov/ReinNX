@@ -6,7 +6,10 @@
 #include <cstdio>
 #include <cstring>
 
+extern void journalWatchdog(const char*,size_t);
 namespace {
+std::atomic<uintptr_t> allocatorAddress{0};
+bool mirrorStall=false;
 // This file has one writer after startup. The faulting thread never takes the
 // normal journal's lock or calls the C runtime to format a crash report.
 FsFile report;
@@ -65,6 +68,7 @@ struct Line {
     }
 };
 Result append(const Line& line) {
+    if(mirrorStall)journalWatchdog(line.text,line.size);
     Result rc = fsFileWrite(&report, fileOffset, line.text, line.size, FsWriteOption_Flush);
     if (R_SUCCEEDED(rc)) fileOffset += line.size;
     return rc;
@@ -126,8 +130,22 @@ struct StackSample {
     }
 };
 void sample(u64 elapsed, bool canSample) {
+    mirrorStall=true;
     Line line; line.add("STALL idle_ms="); line.integer(elapsed / 1000000); line.location();
     append(line); hasIncident = true; line.size = 0;
+    const auto addr=allocatorAddress.load(std::memory_order_acquire);
+    if(addr){
+        // Read only this known, process-lifetime mapping, never a guest stack mutex.
+        auto* p=reinterpret_cast<const uint32_t*>(addr);
+        uint32_t tag=__atomic_load_n(p,__ATOMIC_ACQUIRE);
+        uint32_t depth=__atomic_load_n(p+1,__ATOMIC_RELAXED);
+        line.hex("ALLOC mutex=",addr);line.hex(" owner_handle=",tag&~0x40000000u);
+        line.add(" waiters=");line.integer((tag>>30)&1);
+        line.add(" depth=");line.integer(depth);
+        line.hex(" main_handle=",mainThread->handle);
+        line.add(" stable=");line.integer(tag==__atomic_load_n(p,__ATOMIC_ACQUIRE));
+        line.put('\n');append(line);line.size=0;
+    }
     // Release the main thread before formatting registers or using filesystem services.
     StackSample stack;
     if (canSample && gcthreads::beginWatchdogSample(mainThread)) {
@@ -161,6 +179,7 @@ void sample(u64 elapsed, bool canSample) {
     } else line.add(canSample ? "sampling deferred during GC" : "thread sampling unavailable");
     stack.describe(line);
     line.put('\n'); append(line); reportCalls();
+    mirrorStall=false;
 }
 void monitor(void*) {
     constexpr u64 second = 1000000000;
@@ -251,6 +270,13 @@ Result open(const char* journalPath) {
     if (R_FAILED(rc)) { fsFileClose(&report); fsFsDeleteFile(fs, reportPath); }
     else running.store(true, std::memory_order_release);
     return rc;
+}
+void watchAllocator(uintptr_t address){
+    MemoryInfo region{};u32 page=0;
+    if(!(address&3) && R_SUCCEEDED(svcQueryMemory(&region,&page,address)) &&
+       (region.perm&Perm_Rw)==Perm_Rw && region.size>=8 && address>=region.addr &&
+       address-region.addr<=region.size-8)
+        allocatorAddress.store(address,std::memory_order_release);
 }
 void beginAttempt() {
     if (!running.load(std::memory_order_acquire)) return;
