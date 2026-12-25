@@ -52,7 +52,7 @@ for glob in ['setup/languages.py','tools/patch_fonts.py','vendor/bunker/game_fon
     if not paths:raise FileNotFoundError(glob)
     for path in paths:
         if path.is_file() and (not glob.startswith("bunker/notices") or any(key in str(path).lower() for key in ("go.txt","msgpack","tagparser","lz4"))):add(path.relative_to(repo).as_posix(),path.read_bytes())
-notes=['ReinNX Setup 0.6.1  |  Credits and third-party notices',
+notes=['ReinNX Setup 0.6.2  |  Credits and third-party notices',
 'Android Horizon NX by Aaronateataco. Bunker by veritr1x. Lunar Tear by Walter-Sparrow.',
 'CPython 3.11.9 embedded distribution, h2, hpack, hyperframe, Go, fontTools, Noto, msgpack, tagparser and pierrec/lz4.',
 'Optional components downloaded separately: https://github.com/veritr1x/bunker/releases/tag/v2.0.1 and https://www.7-zip.org/license.txt',

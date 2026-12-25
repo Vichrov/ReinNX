@@ -44,7 +44,10 @@ def record(output, digest, edits):
         output.write(struct.pack('<III', offset, remove, len(data)))
         output.write(data)
 
-def make(apk, output, bunker=None, *, source_hash=prepare.APK_SHA):
+def make(apk, output, bunker=None, *, source_hash=prepare.APK_SHA, finalize_staged_apk=False):
+    # Only use this option inside the disposable FontUpdate staging directory.
+    if finalize_staged_apk and (apk.name!="base.apk" or apk.parent!=output.parent/"content" or source_hash==prepare.APK_SHA):
+        raise ValueError("Finalization requires a staged font APK.")
     if apk.resolve() == output.resolve() or (bunker and bunker.resolve() == output.resolve()):
         raise ValueError('Choose a separate output file')
     with apk.open('rb') as f:
@@ -97,8 +100,14 @@ def make(apk, output, bunker=None, *, source_hash=prepare.APK_SHA):
         package=temp/'profile.rnp'
         with package.open('wb') as out:
             out.write(MAGIC)
-            for digest,edits in zip((*hashes,apk_hash),(il_edits,meta_edits,archive_edits)):
+            for digest,edits in zip((*hashes,apk_hash),(il_edits,meta_edits,[] if finalize_staged_apk else archive_edits)):
                 record(out,digest,edits)
+        if finalize_staged_apk:
+            # Empty APK edit list binds the profile to the final, verified file.
+            os.replace(shadow,apk)
+            with apk.open("rb") as f:
+                if prepare.checksum(f)!=apk_hash:
+                    raise ValueError("Final resource APK readback failed")
         os.replace(package,output)
     return apk_hash
 

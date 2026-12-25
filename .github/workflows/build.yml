@@ -74,6 +74,7 @@ jobs:
           (cd bunker && go test -count=1 -tags nxtext ./internal/masterdata/memorydb -run TestLanguageTables && go build -tags nxtext -o ../tools/bin/rein-master-linux-amd64 ./cmd/nxtext)
           (cd tools/bundles && go test -mod=vendor ./... && go build -mod=vendor -o ../bin/rein-platform-linux-amd64 .)
           python tests/test_languages.py
+          python tests/test_font_profile.py
           export ZIG="$(python -c 'from pathlib import Path; import ziglang; print(Path(ziglang.__file__).parent / "zig")')"
           python setup/build.py --out dist/ReinNX-Setup.exe
           python tests/test_setup_exe.py dist/ReinNX-Setup.exe
@@ -90,7 +91,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: [switch, windows]
-    if: github.repository == 'Vichrov/ReinNX' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release ReinNX 0.6.1'
+    if: github.repository == 'Vichrov/ReinNX' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release ReinNX 0.6.2'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -98,7 +99,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: builds
-      - name: Publish tested 0.6.1 binaries and matching notices
+      - name: Publish tested 0.6.2 binaries and matching notices
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -106,7 +107,7 @@ jobs:
           set -euo pipefail
           for name in ReinNX-Switch ReinNX-Windows ReinNX-Symbols; do
             grep -F "$GITHUB_SHA" "builds/$name/SOURCE.txt"
-            (cd "builds/$name" && zip -q -9 "../../$name-0.6.1.zip" *)
+            (cd "builds/$name" && zip -q -9 "../../$name-0.6.2.zip" *)
           done
           (cd builds/ReinNX-Switch && sha256sum -c SHA256SUMS.txt)
           (cd builds/ReinNX-Windows && sha256sum -c SHA256SUMS.txt)
@@ -116,17 +117,28 @@ jobs:
           cat > notes.md <<'END'
           **Free development preview for Switch Lite. Android Horizon NX by Aaronateataco.** Includes Bunker and Lunar Tear adaptations. Please keep the license and third-party notices with the binaries.
 
-          - Existing installations: back up saves and replace only /switch/rein-nx/rein-nx.nro. No reinstallation is required.
-          - For a working translation with stock master data, replace only the NRO. If the translated installation loops before gameplay, rebuild LanguageUpdate from your original PC output with the new Setup and merge its rein-nx folder. Keep your saves.
-          - Setup keeps the client master database byte-identical to stock. The server can still use translated labels. Some client strings remain in English. The NRO ignores old language.rev files.
-          - Unity can discover the application CPU mask. Routine managed calls now use sampled diagnostics. Look for PERF and swap_mean_ms in the log. No clock changes. Performance gains have not been measured on hardware.
+          - If you saw a base.apk checksum mismatch, update the NRO and run Build fonts in Setup 0.6.2 using the original PC output. Merge the complete FontUpdate/rein-nx folder into the SD root. Keep saves, numbered parts and translations. Do not mix individual files from different builds.
+          - Setup now prepares the final font APK on the PC. ReinNX verifies its SHA-256 against both the manifest and the Bunker profile before opening it directly. No changes to CPU clocks or save data.
+          - Working installations can update the NRO alone. This is a development build. Verification on Switch Lite is pending.
 
           The Switch and Windows ZIPs include licenses. The Symbols ZIP is for developers. No game assets, saves or ready-made translations are included.
           END
           echo "" >> notes.md
           echo "[Full corresponding source](https://github.com/$GH_REPO/tree/$GITHUB_SHA) · [Installation and translations](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md)" >> notes.md
-          gh release create v0.6.1 --target "$GITHUB_SHA" --title "ReinNX 0.6.1 - Language update fix and CPU diagnostics" --notes-file notes.md --latest rein-nx.nro ReinNX-Setup.exe *.zip LICENSE THIRD_PARTY.md SHA256SUMS.txt
-          gh release view v0.6.1 --json tagName,isDraft,assets,url --jq '{tagName,isDraft,url,assets:[.assets[].name]}'
-          gh release download v0.6.1 --dir verify -p 'rein-nx.nro' -p 'ReinNX-Setup.exe'
+          gh release create v0.6.2 --target "$GITHUB_SHA" --title "ReinNX 0.6.2 - Verified font APK handoff" --notes-file notes.md --latest rein-nx.nro ReinNX-Setup.exe *.zip LICENSE THIRD_PARTY.md SHA256SUMS.txt
+          gh release view v0.6.2 --json tagName,isDraft,assets,url --jq '{tagName,isDraft,url,assets:[.assets[].name]}'
+          gh release download v0.6.2 --dir verify -p 'rein-nx.nro' -p 'ReinNX-Setup.exe'
           cmp rein-nx.nro verify/rein-nx.nro
           cmp ReinNX-Setup.exe verify/ReinNX-Setup.exe
+      - name: Withdraw superseded 0.6.1 binaries after verifying the replacement
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          id=$(gh api "repos/$GH_REPO/releases/tags/v0.6.1" --jq .id)
+          if ! gh api --method PATCH "repos/$GH_REPO/releases/$id" -F draft=true --jq '{id,draft,tag_name}'; then
+            gh release edit v0.6.1 --prerelease --title "Superseded - use 0.6.2 for font APKs"
+          fi
+          gh api "repos/$GH_REPO/releases/$id" --jq '{id,draft,prerelease,tag_name}'
+          gh api "repos/$GH_REPO/releases/latest" --jq .tag_name

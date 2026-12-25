@@ -167,9 +167,10 @@ def fonts(nx,dest,stage,status):
     files=patch_fonts.apply(target)
     hashes={n:h for h,n in (ln.split("\t") for ln in (base/"verify.tsv").read_text("utf8").splitlines()[1:])}
     for name in ["base.apk",*files]:hashes[name]=digest(target/name)
+    status(85,"Finalizing and verifying the Bunker resource APK on this PC")
+    hashes["base.apk"]=bunker_profile.make(target/"base.apk",target.parent/"bunker.rnp",
+        source_hash=hashes["base.apk"],finalize_staged_apk=True)
     (target/"verify.tsv").write_text("REIN-NX-1\n"+"".join(h+"\t"+n+"\n" for n,h in sorted(hashes.items())),"utf8",newline="\n")
-    status(85,"Rebuilding the matching Bunker profile")
-    bunker_profile.make(target/"base.apk",target.parent/"bunker.rnp",source_hash=hashes["base.apk"])
     (stage/"ReinNX.generated").touch()
     install(stage,dest)
 

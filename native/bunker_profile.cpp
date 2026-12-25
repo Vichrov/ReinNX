@@ -36,6 +36,19 @@ bool member(FILE* pack,unsigned i,Hash hash,Progress notify,std::vector<char>& b
     if(!exact(pack,digest,32)||!exact(pack,&ops,4)||ops>4096) return false;
     char want[65]; for(unsigned j=0;j<32;++j)std::snprintf(want+j*2,3,"%02x",digest[j]);
     if(pinned[i] && std::strcmp(want,pinned[i]))return false;
+    if(i==2 && ops==0 && originals){
+        // FontUpdate 0.6.2 ships the final APK. Require both the manifest and
+        // the profile to match it, even when an older cache is still present.
+        const auto it=originals->find(names[i]);
+        std::string got;
+        if(notify)notify(files[i],"source",0);
+        if(it==originals->end() || it->second!=want || !hash(sources[i],got) || got!=want){
+            error="FontUpdate mismatch. Copy the complete FontUpdate/rein-nx folder together.";
+            return false;
+        }
+        targets[i]=sources[i];
+        return true;
+    }
     if(notify)notify(files[i],"cache",0);
     std::string actual; bool cached=hash(targets[i],actual)&&actual==want;
     // A verified target is the only file visible to the guest. Hash its
@@ -74,7 +87,13 @@ bool member(FILE* pack,unsigned i,Hash hash,Progress notify,std::vector<char>& b
     if(cached)return true;
     if(!part(src.get(),out.get(),length-cursor,buf,copyProgress,files[i],copied) || fclose(out.release())!=0)return false;
     if(notify)notify(files[i],"verify",0);
-    if(!hash(temp,actual)||actual!=want){error="Bunker cache checksum mismatch.";return false;}
+    if(!hash(temp,actual)){error="Cannot read back the Bunker cache.";return false;}
+    if(actual!=want){
+        error=i==2?"APK cache mismatch. Rebuild and copy FontUpdate/rein-nx with Setup 0.6.2 or newer.":"Bunker cache checksum mismatch.";
+        error+=" Expected "+std::string(want,12)+", got "+actual.substr(0,12);
+        errno=0;
+        return false;
+    }
     // A previous interrupted generation may have left another target. Only
     // remove our disposable cache after the replacement is fully verified.
     if(std::rename(temp.c_str(),targets[i].c_str())!=0){
@@ -94,7 +113,7 @@ bool open(const std::string& root,Hash hash,Progress notify,std::string& error,c
     std::vector<char> buf(256*1024);
     for(unsigned i=0;i<3;i++){
         sources[i]=root+"/content/"+names[i]; targets[i]=cache+"/"+files[i];
-        if(!member(pack.get(),i,hash,notify,buf,error,originals)){int failure=errno;error+=" ("+std::string(files[i])+", errno="+std::to_string(failure)+")";remove((targets[i]+".part").c_str());return false;}
+        if(!member(pack.get(),i,hash,notify,buf,error,originals)){error+=" ("+std::string(files[i])+")";remove((targets[i]+".part").c_str());return false;}
     }
     if(fgetc(pack.get())!=EOF || ferror(pack.get()))return false;
     enabled=true; error.clear(); return true;

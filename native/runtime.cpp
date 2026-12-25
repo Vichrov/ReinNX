@@ -615,8 +615,8 @@ static bool verifyFiles(std::string& verdict,std::map<std::string,std::string>* 
     }
     for(const auto& [rel,want]:expected){
         std::string original=std::string(content)+"/"+rel,digest;
-        if(hashes && bunker::active() && original!=bunker::path(original.c_str())){
-            nxLog("HASH verified Bunker target replaces "+rel);
+        if(hashes && bunker::active() && (rel=="base.apk" || original!=bunker::path(original.c_str()))){
+            nxLog("HASH verified Bunker member "+rel);
         }else{
             if(!hashFile(original,digest) || digest!=want){
                 nxLog("HASH MISMATCH "+rel);verdict="Missing or damaged file. See HASH MISMATCH in the log.";return false;
