@@ -1,5 +1,12 @@
 # ReinNX development builds
 
+## 0.6.4-rc1 — Native Switch controls, hardware test pending
+
+- Start from 0.6.3-rc2 (ee84fee). The embedded server, GC fixes, allocator, shader cache, saves, translation support and Setup data format are unchanged.
+- Read handheld and paired controller HID on the render loop. Drive the game's movement, limited camera look, menu controls, interactions and combat actions through resolved IL2CPP methods.
+- Draw a focus marker at presentation. Hold Minus to control a single touch cursor on exceptional screens. Suppress stale input across touch, text entry, focus loss and reconnection.
+- Add host input tests and an optional read-only check for the original or prepared metadata. See [Gamepad](docs/Gamepad.md). Install only switch/rein-nx/rein-nx.nro.
+
 ## 0.6.3-rc2 — Switch Lite test build
 
 Based on 0.6.3-rc1, including its single Unity job worker and allocator watchdog.

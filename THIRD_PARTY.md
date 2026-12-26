@@ -18,6 +18,13 @@ ReinNX source and build scripts: https://github.com/Vichrov/ReinNX
 
 The NRO is built with [devkitPro](https://github.com/devkitPro), [libnx](https://github.com/switchbrew/libnx), the GCC runtime, newlib and Switch portlibs. See [notices](notices) for the included license texts for SDL2, Mesa, Nouveau/libdrm, MiniZip, zlib, FreeType, HarfBuzz and other dependencies. See the [package recipes](https://github.com/devkitPro/pacman-packages) for sources. The build scripts and Makefile allow rebuilding and relinking the runtime with replacement libraries.
 
+### Controller adaptations
+
+The files under `native/pad/` derive from the following MIT-licensed sources by veritr1x (2026).
+
+- [re[in]comp native player](https://github.com/veritr1x/reincomp/tree/233bc80b19cda0fc2738e746af64f644f368d84a/build/native_player) provided the routing, movement and focus headers. The [license](notices/reincomp.txt) applies. Switch uses managed object searches, keeps scan roots through GC, and cancels held gestures on interruptions.
+- [Bunker controller](https://github.com/veritr1x/bunker/tree/8bc81415e47fbb34c0e51c0426d3068046604dfe/android/app/src/main/cpp) provided controller_actions and controller_rules. The [license](bunker/LICENSE.bunker) applies. ReinNX polls the live EventSystem without installing the Android hook, modifying startup or adding the real-time battle mod.
+
 ## Offline server and tools
 
 - [Bunker 2.0.1](https://github.com/veritr1x/bunker/tree/609215d41487af6095dab7cfb9e8509b25b0f371) by veritr1x and [Lunar Tear](https://github.com/Walter-Sparrow/lunar-tear/tree/63df7d70556a7180f04312abbafc56494cf70545) by Walter-Sparrow provide the Go services, registrations, schemas, rule tables and server UI strings. See [Bunker MIT](bunker/LICENSE.bunker), [Lunar Tear MIT](bunker/LICENSE.lunar), [server changes](bunker/README.md), [Go 1.25.8 and module notices](bunker/notices) and [UnityAsset notices](bunker/mobile/unityasset/THIRD-PARTY-NOTICES.md).

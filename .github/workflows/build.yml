@@ -29,6 +29,7 @@ jobs:
           c++ -std=c++17 -O2 -pthread -Inative tests/test_waits_nx.cpp native/futex.cpp -o /tmp/waits && /tmp/waits
           c++ -std=c++17 -O2 -Inative tests/unity_scheduling.cpp -o /tmp/player && /tmp/player
           c++ -std=c++17 -O2 -Inative tests/test_program_cache.cpp -lz -o /tmp/glcache && /tmp/glcache
+          bash tests/test_gamepad.sh
           python3 bunker/audit.py
           git diff --exit-code -- docs/ReinNX-0.5.0-API.csv bunker/test/routes.txt
       - name: Package Switch build

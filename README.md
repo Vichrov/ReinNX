@@ -19,7 +19,7 @@ Experimental native Nintendo Switch port of NieR Re[in]carnation. ReinNX runs th
 | Area | Current evidence |
 | --- | --- |
 | Native client | Global 3.7.1 ARM64 Unity and IL2CPP reached gameplay on Switch Lite. The NRO starts Unity directly, with no launcher menu. |
-| Controls | Touch movement, text input and player name registration worked on hardware. Full controller mapping is still open. |
+| Controls | Touch movement, text input and player name registration worked on hardware. Native controller support is a test feature in 0.6.4-rc1. See [the layout](docs/Gamepad.md). |
 | Local server | Bunker booted on the console, handled scene progress and saved a profile. [174 RPCs audited](docs/ReinNX-0.5.0-API.csv). |
 | Movies | Some cutscenes work. A failed AVPro open can leave the screen black. The runtime can skip a failed open. Native AVPro playback remains unfinished. |
 | Performance | A long first launch, frame drops, crashes and scene stalls remain possible. A stable 30 FPS throughout the game has not been demonstrated. |
@@ -78,7 +78,7 @@ Check these paths before launching. This is a partial list. Copy the entire prep
 
 Open hbmenu in **application mode**. With the usual Atmosphère configuration, hold **R** while starting an installed game until hbmenu opens. Launch **NieR Re[in]carnation NX**. Avoid the Album applet because of its memory limit.
 
-Unity starts automatically. The screen may stay dark for several minutes while files are verified and the cache is created. Use the touchscreen in the game. Press **+** to exit during gameplay. Before reporting a failure, keep the latest files under `/rein-nx/logs/` and see [how to report a problem](CONTRIBUTING.md).
+Unity starts automatically. The screen may stay dark for several minutes while files are verified and the cache is created. Use touch or the [controller](docs/Gamepad.md). Press **+** to exit during gameplay. Before reporting a failure, keep the latest files under `/rein-nx/logs/` and see [how to report a problem](CONTRIBUTING.md).
 
 ## Optional translations
 

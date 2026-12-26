@@ -17,7 +17,7 @@ $(OUT)/native/main.o: CXXFLAGS += -DREIN_VERSION='"$(VERSION)"'
 $(OUT)/native/main.o: VERSION
 CFLAGS := $(BASE) -DHAVE_ARPA_INET_H=1 -DHAVE_NETINET_IN_H=1 -DHAVE_SYS_TIME_H=1 -DHAVE_UNISTD_H=1 -DHAVE_CLOCK_GETTIME=1
 CPP := $(wildcard native/*.cpp runtime/source/*.cpp)
-C := $(wildcard vendor/nghttp2/*.c) vendor/vln-audio/opensles.c
+C := native/pad/controller_actions.c native/pad/controller_rules.c $(wildcard vendor/nghttp2/*.c) vendor/vln-audio/opensles.c
 OBJECTS := $(OUT)/native/apb_switch.o $(CPP:%.cpp=$(OUT)/%.o) $(C:%.c=$(OUT)/%.o)
 LIBS := -lmbedcrypto -llz4 -lSDL2_ttf -lSDL2_mixer -lSDL2 -lopusfile -lopus -lFLAC -lvorbisidec -logg -lmpg123 -lmodplug -lfreetype -lharfbuzz -lpng -lbz2 -lz -lminizip -lEGL -lGLESv2 -lglapi -ldrm_nouveau -lnx -lm
 ICON := $(NX)/default_icon.jpg

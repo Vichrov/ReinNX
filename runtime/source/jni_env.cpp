@@ -2442,6 +2442,8 @@ void nxInjectPointer(const NxPointer& state){
     mutexUnlock(&eventMutex);
 }
 
+static bool committingText=false;
+extern "C" bool nxKeyboardPending(){return inputPending.load() || committingText;}
 extern "C" bool nxKeyboardFrame(){
     // Unity polls text during Update. Never finish on the same tick
     // as editing or while the touch which focused the field is still down.
@@ -2450,7 +2452,7 @@ extern "C" bool nxKeyboardFrame(){
     static unsigned session=0;
     static char submitted[128]{};
     if(phase!=Phase::Idle && session!=inputSession.load()){
-        phase=Phase::Idle;memset(submitted,0,sizeof submitted);
+        committingText=false;phase=Phase::Idle;memset(submitted,0,sizeof submitted);
         compatLog("KEYBOARD session superseded");
     }
     if(phase==Phase::Idle){
@@ -2469,6 +2471,7 @@ extern "C" bool nxKeyboardFrame(){
     auto close=(Simple)nxFindNative("nativeSoftInputClosed","()V");
     if(!set||!close||!cancel){compatLog("KEYBOARD missing Unity callbacks");return false;}
     if(phase==Phase::Close){
+        committingText=false;
         phase=Phase::Idle;
         if(visible)visible(env,player,JNI_FALSE);
         close(env,player);
@@ -2500,7 +2503,7 @@ extern "C" bool nxKeyboardFrame(){
     submitted[sizeof submitted-1]=0;
     auto units=jnitext::decode(submitted);
     bool accepted=R_SUCCEEDED(rc) && !units.empty() && units.size()<=limit;
-    if(accepted)phase=Phase::Commit;
+    if(accepted){committingText=true;phase=Phase::Commit;}
     else{
         memset(submitted,0,sizeof submitted);
         phase=Phase::Idle;

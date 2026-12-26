@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+D=$(mktemp -d)
+trap 'rm -rf "$D"' EXIT
+cc -std=gnu11 -O2 -Inative -c native/pad/controller_rules.c -o "$D/rules.o"
+c++ -std=c++17 -O2 -Inative tests/test_gamepad.cpp "$D/rules.o" -o "$D/gamepad"
+"$D/gamepad"

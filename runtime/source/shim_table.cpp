@@ -1265,7 +1265,49 @@ static EGLBoolean w_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,
     compatLogFmt("EGL makeCurrent draw=%p ctx=%p ok=%d err=%04x",(void*)draw,(void*)ctx,ok,ok?EGL_SUCCESS:recordEglFailure());return ok;
 }
 static void gldiagSummary(unsigned frames);
+extern uint64_t nxPadMarker();
+// Swap thread only. No Unity calls, program/texture changes or readbacks.
+// Clear a hollow square in the back buffer after the game's final blit.
+static void drawPadMarker(EGLDisplay d,EGLSurface s){
+    auto m=nxPadMarker();
+    if(!m || s==EGL_NO_SURFACE || s!=primarySurface.load() || eglGetCurrentSurface(EGL_DRAW)!=s)return;
+    EGLint width=0,height=0;
+    if(!queryWindow(d,s,EGL_WIDTH,&width,false) || !queryWindow(d,s,EGL_HEIGHT,&height,false) ||
+       width<32 || height<32)return;
+    GLint fb=0,box[4];
+    GLfloat color[4];
+    GLboolean mask[4];
+    GLboolean enabled=glIsEnabled(GL_SCISSOR_TEST);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&fb);
+    glGetIntegerv(GL_SCISSOR_BOX,box);
+    glGetFloatv(GL_COLOR_CLEAR_VALUE,color);
+    glGetBooleanv(GL_COLOR_WRITEMASK,mask);
+    if(fb)glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+    if(!enabled)glEnable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    int x=int((m&65535)*(width-1)/65535),y=int(((m>>16)&65535)*(height-1)/65535);
+    auto bar=[](int x,int y,int w,int h){
+        glScissor(x,y,w,h);glClear(GL_COLOR_BUFFER_BIT);
+    };
+    auto frame=[&](int r,int t){
+        bar(x-r,y-r,2*r+1,t);bar(x-r,y+r+1-t,2*r+1,t);
+        bar(x-r,y-r+t,t,2*r+1-2*t);bar(x+r+1-t,y-r+t,t,2*r+1-2*t);
+    };
+    unsigned style=unsigned(m>>32)-1;
+    int radius=style&2?8:11;
+    glClearColor(.03f,.03f,.03f,1);frame(radius+1,4);
+    if(style&1)glClearColor(.25f,.95f,1,1);
+    else glClearColor(1,.83f,.25f,1);
+    frame(radius,2);
+    if(style&1)bar(x-1,y-1,3,3);
+    glClearColor(color[0],color[1],color[2],color[3]);
+    glColorMask(mask[0],mask[1],mask[2],mask[3]);
+    glScissor(box[0],box[1],box[2],box[3]);
+    if(!enabled)glDisable(GL_SCISSOR_TEST);
+    if(fb)glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fb);
+}
 static EGLBoolean w_eglSwapBuffers(EGLDisplay d,EGLSurface s){
+    drawPadMarker(d,s);
     const auto swapStart=armGetSystemTick();
     auto ok=eglSwapBuffers(d,s);
     const auto swapTicks=armGetSystemTick()-swapStart;

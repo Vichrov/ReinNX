@@ -13,6 +13,7 @@
 #include "diagnostics.hpp"
 #include "sparse_vm.hpp"
 #include "input_bridge.hpp"
+#include "nx_pad.hpp"
 #include <cmath>
 #include "image.hpp"
 #include "compat/loader.h"
@@ -585,28 +586,56 @@ void nxUnityFrame(uint64_t begin,unsigned idx){
         }else if(!prevWall){compatLogFmt("PERF thread tick unavailable rc=%08x",rc);prevWall=now;}
         nxMemory("nativeRender");frames=0;frameMax=0;}
 }
+static void* padSymbol(const char* name){return current->symbol("libil2cpp.so",name);}
 bool nxContinueUnity(){
-    static PadState pad;static bool init=false;if(!init){padInitializeAny(&pad);init=true;}
-    padUpdate(&pad);if(!appletMainLoop()||(!keyboardRelease && (padGetButtonsDown(&pad)&HidNpadButton_Plus)))return false;
-    static float x=640,y=360;static bool previous=false;static int64_t downMs=0,lastMs=0;
-    auto now=(int64_t)(armTicksToNs(armGetSystemTick())/1000000);
-    float oldX=x,oldY=y;HidTouchScreenState state{};
-    bool finger=hidGetTouchScreenStates(&state,1)>0&&state.count;
-    auto buttons=padGetButtons(&pad);
-    if(finger){x=state.touches[0].x;y=state.touches[0].y;}
-    else {auto style=padGetStyleSet(&pad);
-        auto stick=padGetStickPos(&pad,(style==HidNpadStyleTag_NpadJoyRight)?1:0);
-        auto step=std::min<int64_t>(60,now-lastMs)*0.000022f;
-        if(abs(stick.x)>5000)x=std::clamp(x+step*stick.x,0.f,1279.f);
-        if(abs(stick.y)>5000)y=std::clamp(y-step*stick.y,0.f,719.f);
+    static PadState pad;
+    static AppletHookCookie cookie{};
+    static std::atomic<bool> focusTransition{};
+    static bool init=false;
+    static unsigned samples=0;
+    if(!init){
+        padInitializeAny(&pad);
+        appletHook(&cookie,[](AppletHookType event,void*){
+            if(event==AppletHookType_OnFocusState)focusTransition.store(true);
+        },nullptr);
+        init=true;
     }
-    bool pressed=finger || (buttons&(HidNpadButton_A|HidNpadButton_ZR));
-    if(keyboardRelease){keyboardRelease=pressed || (buttons&HidNpadButton_Plus);pressed=false;}
-    if(pressed&&!previous)downMs=now;
-    if(pressed!=previous || (pressed && (oldX!=x||oldY!=y))){
-        auto& w=layer.window;nxInjectPointer({pressed?(previous?2:0):1,x*w.width/1280.f,y*w.height/720.f,downMs,now});
+    const bool running=appletMainLoop();
+    padUpdate(&pad);
+    const auto held=padGetButtons(&pad);
+    nxpad::Sample s;
+    s.ms=armTicksToNs(armGetSystemTick())/1000000;
+    s.connected=padIsConnected(&pad);
+    s.focused=running && !focusTransition.exchange(false) && appletGetFocusState()==AppletFocusState_InFocus;
+    s.typing=keyboardRelease || nxKeyboardPending();
+    const bool leave=s.focused && !s.typing && (padGetButtonsDown(&pad)&HidNpadButton_Plus);
+    if(leave)s.focused=false;
+    if(keyboardRelease)keyboardRelease=(held&HidNpadButton_Plus)!=0;
+    HidTouchScreenState state{};
+    s.touch=hidGetTouchScreenStates(&state,1)>0 && state.count;
+    if(s.touch){
+        s.x=state.touches[0].x;s.y=state.touches[0].y;s.finger=state.touches[0].finger_id;
     }
-    previous=pressed;lastMs=now;return true;
+    const auto l=padGetStickPos(&pad,0),r=padGetStickPos(&pad,1);
+    s.left=nxpad::stick(l.x,l.y);s.right=nxpad::stick(r.x,r.y,.20f);
+    static constexpr struct {u64 mask;unsigned bit;} map[]={
+        {HidNpadButton_A,nxpad::A},{HidNpadButton_B,nxpad::B},
+        {HidNpadButton_X,nxpad::X},{HidNpadButton_Y,nxpad::Y},
+        {HidNpadButton_L,nxpad::LB},{HidNpadButton_R,nxpad::RB},
+        {HidNpadButton_ZL,nxpad::ZL},{HidNpadButton_ZR,nxpad::ZR},
+        {HidNpadButton_StickL,nxpad::L3},{HidNpadButton_StickR,nxpad::R3},
+        {HidNpadButton_Minus,nxpad::Back},{HidNpadButton_Up,nxpad::Up},
+        {HidNpadButton_Down,nxpad::Down},{HidNpadButton_Left,nxpad::Left},
+        {HidNpadButton_Right,nxpad::Right}
+    };
+    for(auto button:map)if(held&button.mask)s.buttons|=button.bit;
+    bool attached=false;
+    if(++samples>30 && pinnedUnity && domainReady.load() && current){
+        static auto self=(void*(*)())padSymbol("il2cpp_thread_current");
+        attached=self && self();
+    }
+    nxpad::poll(s,attached?padSymbol:nullptr,layer.window.width,layer.window.height);
+    return running && !leave;
 }
 static void* resolve(const std::string& n){if(n=="__tls_get_addr")return (void*)&guestTlsAddress;void* p=shimResolve(n.c_str());return p?p:shimResolveFallback(n.c_str());}
 static std::vector<std::string> modules(){
