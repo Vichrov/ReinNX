@@ -71,6 +71,9 @@ func GrantPossession(user *UserState, possessionType model.PossessionType, posse
 	switch possessionType {
 	case model.PossessionTypeMaterial:
 		user.Materials[possessionId] += count
+		if count > 0 {
+			combinePieces(user, possessionId)
+		}
 	case model.PossessionTypeConsumableItem:
 		user.ConsumableItems[possessionId] += count
 	case model.PossessionTypePaidGem:

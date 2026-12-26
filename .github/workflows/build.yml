@@ -69,7 +69,7 @@ jobs:
           cache: false
       - name: Validate snapshots and upgrade transactions
         working-directory: bunker
-        run: go test -count=1 -v ./internal/store ./internal/masterdata ./internal/service -run '^TestNX'
+        run: go test -count=1 -v ./internal/store ./internal/masterdata ./internal/service ./internal/questflow -run '^(TestNX|TestJump)'
   windows:
     if: github.ref != 'refs/heads/fix/battle-allocator'
     runs-on: ubuntu-latest

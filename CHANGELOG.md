@@ -14,3 +14,9 @@ Based on 0.6.3-rc1, including its single Unity job worker and allocator watchdog
 ### Validation scope
 
 No new game resources, master data or Setup installation are required. Replace only switch/rein-nx/rein-nx.nro. Back up the existing save directory before testing. This is a candidate for real console validation. No complete campaign, sustained frame rate or parity with every upstream service is claimed.
+
+### Additional server changes
+
+- Apply the Bunker 2.12 Story Jump rules for switching the two Season 2 routes and keeping the completed branch in Season 3. No new in-game menu is exposed.
+- Normalize future stamina, arena, exploration and renewable pickup timers after a clock reversal. Skip weekly rewards for unclosed weeks.
+- Combine ten fragments into one item for the eight Bunker material pairs. Convert legacy balances once without replaying a popup. Include new conversions in IUserPossessionAutoConvert and the change set.

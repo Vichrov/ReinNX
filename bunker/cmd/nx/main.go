@@ -11,8 +11,10 @@ import (
 	"io"
 	"log"
 	"lunar-tear/server/internal/bunkertext"
+	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata/memorydb"
 	"lunar-tear/server/internal/runtime"
+	"lunar-tear/server/internal/store"
 	goruntime "runtime"
 	"runtime/debug"
 	"syscall"
@@ -71,6 +73,8 @@ func boot(v []byte) (*engine, error) {
 		return nil, err
 	}
 	e := makeEngine(db, h, persist)
+	store.CorrectFutureTimers(&db.u, gametime.NowMillis())
+	store.CombineAllPieces(&db.u)
 	goruntime.GC()
 	return e, nil
 }

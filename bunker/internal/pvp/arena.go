@@ -395,7 +395,7 @@ func (c *Catalog) PendingEarlierSeasons(p *store.PvpState) []SeasonRewards {
 func (c *Catalog) PendingWeekly(p *store.PvpState) []WeeklyRewards {
 	var out []WeeklyRewards
 	for _, w := range p.Weekly {
-		if w.WeekVersion <= p.RewardWeekVersion {
+		if w.WeekVersion <= p.RewardWeekVersion || (p.WeekVersion > 0 && w.WeekVersion >= p.WeekVersion) {
 			continue
 		}
 		season, ok := c.seasonById(w.SeasonId)

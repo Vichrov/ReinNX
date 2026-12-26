@@ -14,8 +14,8 @@ func TestNXExtIndependentChanges(t *testing.T) {
 	legacy.PanelPagesImported = map[int32]int64{2: 3}
 	legacy.LevelBonusKept = map[int32]int32{4: 5}
 	legacy.Pvp.OpponentDecks = map[int64]int32{3: 9}
-	legacy.Pvp.SeasonResult = &PvpWeeklyResult{Point: 70}
-	legacy.Pvp.EarlierSeasonResults = []PvpWeeklyResult{{Point: 2}}
+	legacy.Pvp.SeasonResult = &PvpWeeklyResult{FinalPoint: 70}
+	legacy.Pvp.EarlierSeasonResults = []PvpWeeklyResult{{FinalPoint: 2}}
 	for name, change := range map[string]func(*ExtState){
 		"box":        func(s *ExtState) { s.BoxMonth[7]++ },
 		"beginner":   func(s *ExtState) { s.Beginner.CampaignId++ },
@@ -24,8 +24,8 @@ func TestNXExtIndependentChanges(t *testing.T) {
 		"bonus":      func(s *ExtState) { s.LevelBonusKept[4]++ },
 		"pages":      func(s *ExtState) { s.PanelPagesImported[2]++ },
 		"deck":       func(s *ExtState) { s.Pvp.OpponentDecks[3]++ },
-		"season":     func(s *ExtState) { s.Pvp.SeasonResult.Point++ },
-		"earlier":    func(s *ExtState) { s.Pvp.EarlierSeasonResults[0].Point++ },
+		"season":     func(s *ExtState) { s.Pvp.SeasonResult.FinalPoint++ },
+		"earlier":    func(s *ExtState) { s.Pvp.EarlierSeasonResults[0].FinalPoint++ },
 	} {
 		copy := legacy.Clone()
 		if !copy.Equal(legacy) {

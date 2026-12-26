@@ -16,6 +16,24 @@ import (
 )
 
 func init() {
+	register("IUserPossessionAutoConvert", func(user store.UserState) string {
+		rows := make([]map[string]any, 0, len(user.Ext.AutoConverts))
+		for _, c := range user.Ext.AutoConverts {
+			rows = append(rows, map[string]any{
+				"userId":           user.UserId,
+				"possessionType":   c.PossessionType,
+				"possessionId":     c.PossessionId,
+				"fromCount":        c.FromCount,
+				"toPossessionType": c.ToPossessionType,
+				"toPossessionId":   c.ToPossessionId,
+				"toCount":          c.ToCount,
+				"convertDatetime":  c.ConvertDatetime,
+				"latestVersion":    c.LatestVersion,
+			})
+		}
+		s, _ := utils.EncodeJSONMaps(rows...)
+		return s
+	})
 	register("IUserLimitedOpen", func(user store.UserState) string {
 		// Limited-time offers: with everything open, for their sale periods
 		// (masterdata.LimitedOffers); with the Original calendar, each from its trigger.
@@ -269,6 +287,9 @@ func bunkerChangedTables(before, after *store.UserState) []string {
 	if !mapsEqualSimple(before.Ext.LimitedOpens, after.Ext.LimitedOpens) {
 		out = append(out, "IUserLimitedOpen")
 	}
+	if !slices.Equal(before.Ext.AutoConverts, after.Ext.AutoConverts) {
+		out = append(out, "IUserPossessionAutoConvert")
+	}
 	if before.Ext.Beginner != after.Ext.Beginner {
 		out = append(out, "IUserBeginnerCampaign")
 	}
@@ -317,6 +338,8 @@ func costumeLevelsEqual(before, after *store.UserState) bool {
 
 func bunkerKeyFields(table string) []string {
 	switch table {
+	case "IUserPossessionAutoConvert":
+		return []string{"userId", "possessionType", "possessionId"}
 	case "IUserMissionPassPoint":
 		return []string{"userId", "missionPassId"}
 	case "IUserEventQuestDailyGroupCompleteReward":
