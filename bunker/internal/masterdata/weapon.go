@@ -39,6 +39,9 @@ type WeaponCatalog struct {
 	EnhanceCostByWeaponByEnhanceId      map[int32]NumericalFunc
 	LimitBreakCostByWeaponByEnhanceId   map[int32]NumericalFunc
 	LimitBreakCostByMaterialByEnhanceId map[int32]NumericalFunc
+	LimitBreakMaterialsByRarity         map[int32][]EntityMWeaponRarityLimitBreakMaterialGroup
+	LimitBreakMaterialsByGroup          map[int32][]EntityMWeaponSpecificLimitBreakMaterialGroup
+	SeedWeaponIdByWeaponId              map[int32]int32
 	BaseExpByEnhanceId                  map[int32]int32
 	ReleaseConditionsByGroupId          map[int32][]EntityMWeaponStoryReleaseConditionGroup
 
@@ -64,6 +67,14 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 		return nil, fmt.Errorf("load weapon rarity table: %w", err)
 	}
 
+	rarityLimitBreakRows, err := utils.ReadTable[EntityMWeaponRarityLimitBreakMaterialGroup]("m_weapon_rarity_limit_break_material_group")
+	if err != nil {
+		return nil, fmt.Errorf("load weapon rarity limit break material table: %w", err)
+	}
+	specificLimitBreakRows, err := utils.ReadTable[EntityMWeaponSpecificLimitBreakMaterialGroup]("m_weapon_specific_limit_break_material_group")
+	if err != nil {
+		return nil, fmt.Errorf("load weapon specific limit break material table: %w", err)
+	}
 	paramMapRows, err := LoadParameterMap()
 	if err != nil {
 		return nil, err
@@ -141,6 +152,9 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 		EnhanceCostByWeaponByEnhanceId:      make(map[int32]NumericalFunc, len(enhanceRows)),
 		LimitBreakCostByWeaponByEnhanceId:   make(map[int32]NumericalFunc, len(enhanceRows)),
 		LimitBreakCostByMaterialByEnhanceId: make(map[int32]NumericalFunc, len(enhanceRows)),
+		LimitBreakMaterialsByRarity:         make(map[int32][]EntityMWeaponRarityLimitBreakMaterialGroup),
+		LimitBreakMaterialsByGroup:          make(map[int32][]EntityMWeaponSpecificLimitBreakMaterialGroup),
+		SeedWeaponIdByWeaponId:              make(map[int32]int32, len(weapons)),
 		BaseExpByEnhanceId:                  make(map[int32]int32, len(enhanceRows)),
 		ReleaseConditionsByGroupId:          make(map[int32][]EntityMWeaponStoryReleaseConditionGroup),
 
@@ -154,6 +168,13 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 		catalog.Weapons[w.WeaponId] = w
 	}
 
+	for _, row := range rarityLimitBreakRows {
+		catalog.LimitBreakMaterialsByRarity[row.RarityType] = append(catalog.LimitBreakMaterialsByRarity[row.RarityType], row)
+	}
+	for _, row := range specificLimitBreakRows {
+		gid := row.WeaponSpecificLimitBreakMaterialGroupId
+		catalog.LimitBreakMaterialsByGroup[gid] = append(catalog.LimitBreakMaterialsByGroup[gid], row)
+	}
 	for _, r := range enhanceRows {
 		if _, ok := catalog.ExpByEnhanceId[r.WeaponSpecificEnhanceId]; !ok {
 			catalog.ExpByEnhanceId[r.WeaponSpecificEnhanceId] = BuildExpThresholds(paramMapRows, r.RequiredExpForLevelUpNumericalParameterMapId)
@@ -360,6 +381,7 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 		}
 		rootEnhanceId := rootMaster.WeaponSpecificEnhanceId
 		for _, row := range rows {
+			catalog.SeedWeaponIdByWeaponId[row.WeaponId] = rootMaster.WeaponId
 			catalog.LevelingEnhanceIdByWeaponId[row.WeaponId] = rootEnhanceId
 		}
 	}
@@ -370,4 +392,40 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 	}
 
 	return catalog, nil
+}
+
+// SeedWeaponId resolves every evolved variant to the first weapon in its chain.
+func (c *WeaponCatalog) SeedWeaponId(weaponId int32) int32 {
+	if seedId, ok := c.SeedWeaponIdByWeaponId[weaponId]; ok {
+		return seedId
+	}
+	return weaponId
+}
+
+// LimitBreakMaterials returns the alternative material costs for one ascension.
+// Specific groups take precedence over the seed weapon's rarity group.
+func (c *WeaponCatalog) LimitBreakMaterials(weapon EntityMWeapon, limitBreakCount int32) map[int32]int32 {
+	accepted := make(map[int32]int32)
+	var lowerLimit int32 = -1
+	for _, row := range c.LimitBreakMaterialsByGroup[weapon.WeaponSpecificLimitBreakMaterialGroupId] {
+		if row.LimitBreakCountLowerLimit > limitBreakCount || row.LimitBreakCountLowerLimit < lowerLimit {
+			continue
+		}
+		if row.LimitBreakCountLowerLimit > lowerLimit {
+			clear(accepted)
+			lowerLimit = row.LimitBreakCountLowerLimit
+		}
+		accepted[row.MaterialId] = row.Count
+	}
+	if len(accepted) > 0 {
+		return accepted
+	}
+	seedRarity := weapon.RarityType
+	if seed, ok := c.Weapons[c.SeedWeaponId(weapon.WeaponId)]; ok {
+		seedRarity = seed.RarityType
+	}
+	for _, row := range c.LimitBreakMaterialsByRarity[seedRarity] {
+		accepted[row.MaterialId] = row.Count
+	}
+	return accepted
 }

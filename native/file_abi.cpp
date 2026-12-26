@@ -62,6 +62,15 @@ std::string path(const char* raw){
             nested=std::strstr(raw,"/sdmc:/rein-nx/save");
         }
     }
+    // Ordinary Octo requests cannot reference APK entries or the Bunker
+    // il2cpp override. Avoid constructing two APK paths per stat/open.
+    constexpr char octo[]="sdmc:/rein-nx/save/octo/v1";
+    if(under(raw,octo))return raw;
+    if(under(raw,androidData)){
+        const char* tail=raw+sizeof(androidData)-1;
+        if(under(tail,"/octo/v1") && !std::strpbrk(tail,":\\") && !std::strstr(tail,"/.."))
+            return std::string("sdmc:/rein-nx/save")+tail;
+    }
     std::string host;
     constexpr char content[]="sdmc:/rein-nx/content";
     constexpr char save[]="sdmc:/rein-nx/save";

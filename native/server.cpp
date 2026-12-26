@@ -3,6 +3,9 @@
 // Local bootstrap services. Protocol names and Octo routes follow Lunar Tear (MIT).
 #include "jni_text.hpp"
 #include "server.hpp"
+#ifdef __SWITCH__
+#include "diagnostics.hpp"
+#endif
 #include "loopback.hpp"
 #include <chrono>
 #include <cctype>
@@ -318,6 +321,9 @@ int frame(nghttp2_session* session,const nghttp2_frame* f,void* u){
     if((f->hd.type!=NGHTTP2_DATA && f->hd.type!=NGHTTP2_HEADERS) || !(f->hd.flags&NGHTTP2_FLAG_END_STREAM))return 0;
     auto& conn=*(Connection*)u;auto it=conn.streams.find(f->hd.stream_id);if(it==conn.streams.end())return 0;
     auto& r=it->second;Bytes body;auto t0=std::chrono::steady_clock::now();
+#ifdef __SWITCH__
+    startupdiag::rpc(r.path.c_str(),-1);
+#endif
     if(r.method!="POST" || r.mime.rfind("application/grpc",0)!=0 || r.excess || r.input.size()<5 || r.input[0] ||
        ((uint32_t(r.input[1])<<24)|(uint32_t(r.input[2])<<16)|(uint32_t(r.input[3])<<8)|r.input[4])!=r.input.size()-5)r.status=3;
     else if(r.path=="/grpc.health.v1.Health/Check" && r.input.size()==5)number(body,1,1);
@@ -329,6 +335,9 @@ int frame(nghttp2_session* session,const nghttp2_frame* f,void* u){
         else stringField(body,1,"20240404193219_"+std::to_string(int64_t(st.st_mtime)*1000));
     }else r.status=12;
     if(!r.status){r.output={0,uint8_t(body.size()>>24),uint8_t(body.size()>>16),uint8_t(body.size()>>8),uint8_t(body.size())};r.output.insert(r.output.end(),body.begin(),body.end());}
+#ifdef __SWITCH__
+    startupdiag::rpc(r.path.c_str(),r.status);
+#endif
     nxLog("gRPC "+logPath(r.path)+" grpc-status="+std::to_string(r.status)+
           " in="+std::to_string(r.input.size())+" out="+std::to_string(r.output.size())+" ms="+std::to_string(
               std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-t0).count()));

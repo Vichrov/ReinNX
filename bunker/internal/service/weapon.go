@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"log"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/gametime"
@@ -550,6 +553,7 @@ func (s *WeaponServiceServer) LimitBreakByMaterial(ctx context.Context, req *pb.
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	var applied bool
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
@@ -568,32 +572,25 @@ func (s *WeaponServiceServer) LimitBreakByMaterial(ctx context.Context, req *pb.
 			return
 		}
 
-		remaining := config.WeaponLimitBreakAvailableCount - weapon.LimitBreakCount
-
-		totalMaterialCount := int32(0)
-		for materialId, count := range req.Materials {
-			if totalMaterialCount >= remaining {
-				break
-			}
-			if count > remaining-totalMaterialCount {
-				count = remaining - totalMaterialCount
-			}
-			cur := user.Materials[materialId]
-			if cur < count {
-				log.Printf("[WeaponService] LimitBreakByMaterial: insufficient material id=%d have=%d need=%d", materialId, cur, count)
-				count = cur
-			}
-			user.Materials[materialId] = cur - count
-			totalMaterialCount += count
+		steps, paid := catalog.AscensionSteps(wm, weapon.LimitBreakCount, req.Materials)
+		if !paid || steps > int64(config.WeaponLimitBreakAvailableCount-weapon.LimitBreakCount) {
+			return
 		}
-
-		if costFunc, ok := catalog.LimitBreakCostByMaterialByEnhanceId[wm.WeaponSpecificEnhanceId]; ok && totalMaterialCount > 0 {
-			goldCost := costFunc.Evaluate(totalMaterialCount)
-			user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
-			log.Printf("[WeaponService] LimitBreakByMaterial: gold cost=%d", goldCost)
+		var gold int32
+		var total int64
+		for _, n := range req.Materials {
+			total += int64(n)
 		}
-
-		weapon.LimitBreakCount += totalMaterialCount
+		if total > 1<<31-1 {
+			return
+		}
+		if f, ok := catalog.LimitBreakCostByMaterialByEnhanceId[wm.WeaponSpecificEnhanceId]; ok {
+			gold = f.Evaluate(int32(total))
+		}
+		if !nxPayUpgrade(user.Materials, user.ConsumableItems, req.Materials, config.ConsumableItemIdForGold, gold) {
+			return
+		}
+		weapon.LimitBreakCount += int32(steps)
 		weapon.LatestVersion = nowMillis
 		user.Weapons[req.UserWeaponUuid] = weapon
 
@@ -605,11 +602,15 @@ func (s *WeaponServiceServer) LimitBreakByMaterial(ctx context.Context, req *pb.
 		}
 
 		log.Printf("[WeaponService] LimitBreakByMaterial: weaponId=%d limitBreak -> %d", weapon.WeaponId, weapon.LimitBreakCount)
+		applied = true
 	})
 	if err != nil {
 		return nil, fmt.Errorf("weapon limit break by material: %w", err)
 	}
 
+	if !applied {
+		return nil, status.Error(codes.FailedPrecondition, "LimitBreakByMaterial or selected payment is unavailable")
+	}
 	return &pb.LimitBreakByMaterialResponse{}, nil
 }
 
@@ -622,6 +623,7 @@ func (s *WeaponServiceServer) LimitBreakByWeapon(ctx context.Context, req *pb.Li
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	var applied bool
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
@@ -642,18 +644,32 @@ func (s *WeaponServiceServer) LimitBreakByWeapon(ctx context.Context, req *pb.Li
 
 		remaining := config.WeaponLimitBreakAvailableCount - weapon.LimitBreakCount
 
-		consumedCount := int32(0)
+		if len(req.MaterialUserWeaponUuids) == 0 {
+			return
+		}
+		seen := map[string]bool{}
+		seed := catalog.SeedWeaponId(weapon.WeaponId)
 		for _, uuid := range req.MaterialUserWeaponUuids {
-			if consumedCount >= remaining {
-				break
+			mat, ok := user.Weapons[uuid]
+			if !ok || uuid == req.UserWeaponUuid || seen[uuid] || catalog.SeedWeaponId(mat.WeaponId) != seed {
+				return
 			}
-
-			matWeapon, ok := user.Weapons[uuid]
-			if !ok {
-				log.Printf("[WeaponService] LimitBreakByWeapon: material weapon uuid=%s not found, skipping", uuid)
-				continue
+			if _, exists := catalog.Weapons[mat.WeaponId]; !exists {
+				return
 			}
-
+			seen[uuid] = true
+		}
+		consumed := req.MaterialUserWeaponUuids[:min(int(remaining), len(req.MaterialUserWeaponUuids))]
+		consumedCount := int32(len(consumed))
+		var gold int32
+		if f, ok := catalog.LimitBreakCostByWeaponByEnhanceId[wm.WeaponSpecificEnhanceId]; ok {
+			gold = f.Evaluate(consumedCount)
+		}
+		if !nxPayUpgrade(user.Materials, user.ConsumableItems, nil, config.ConsumableItemIdForGold, gold) {
+			return
+		}
+		for _, uuid := range consumed {
+			matWeapon := user.Weapons[uuid]
 			if medals, ok := catalog.MedalsByWeaponId[matWeapon.WeaponId]; ok {
 				for itemId, count := range medals {
 					user.ConsumableItems[itemId] += count
@@ -664,15 +680,8 @@ func (s *WeaponServiceServer) LimitBreakByWeapon(ctx context.Context, req *pb.Li
 			delete(user.WeaponSkills, uuid)
 			delete(user.WeaponAbilities, uuid)
 			delete(user.WeaponAwakens, uuid)
-			consumedCount++
-		}
 
-		if costFunc, ok := catalog.LimitBreakCostByWeaponByEnhanceId[wm.WeaponSpecificEnhanceId]; ok && consumedCount > 0 {
-			goldCost := costFunc.Evaluate(consumedCount)
-			user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
-			log.Printf("[WeaponService] LimitBreakByWeapon: gold cost=%d", goldCost)
 		}
-
 		weapon.LimitBreakCount += consumedCount
 		weapon.LatestVersion = nowMillis
 		user.Weapons[req.UserWeaponUuid] = weapon
@@ -685,11 +694,15 @@ func (s *WeaponServiceServer) LimitBreakByWeapon(ctx context.Context, req *pb.Li
 		}
 
 		log.Printf("[WeaponService] LimitBreakByWeapon: weaponId=%d limitBreak -> %d (consumed %d weapons)", weapon.WeaponId, weapon.LimitBreakCount, consumedCount)
+		applied = true
 	})
 	if err != nil {
 		return nil, fmt.Errorf("weapon limit break by weapon: %w", err)
 	}
 
+	if !applied {
+		return nil, status.Error(codes.FailedPrecondition, "LimitBreakByWeapon or selected payment is unavailable")
+	}
 	return &pb.LimitBreakByWeaponResponse{}, nil
 }
 
@@ -845,6 +858,7 @@ func (s *WeaponServiceServer) Awaken(ctx context.Context, req *pb.WeaponAwakenRe
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	var applied bool
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
@@ -864,21 +878,16 @@ func (s *WeaponServiceServer) Awaken(ctx context.Context, req *pb.WeaponAwakenRe
 		}
 
 		mats := catalog.AwakenMaterialsByGroupId[awakenRow.WeaponAwakenMaterialGroupId]
-		for _, mat := range mats {
-			cur := user.Materials[mat.MaterialId]
-			cost := mat.Count
-			if cur < cost {
-				log.Printf("[WeaponService] Awaken: insufficient material id=%d have=%d need=%d", mat.MaterialId, cur, cost)
-				cost = cur
+		cost := map[int32]int32{}
+		for _, row := range mats {
+			if row.Count <= 0 || row.Count > 1<<31-1-cost[row.MaterialId] {
+				return
 			}
-			user.Materials[mat.MaterialId] = cur - cost
+			cost[row.MaterialId] += row.Count
 		}
-
-		if awakenRow.ConsumeGold > 0 {
-			user.ConsumableItems[config.ConsumableItemIdForGold] -= awakenRow.ConsumeGold
-			log.Printf("[WeaponService] Awaken: gold cost=%d", awakenRow.ConsumeGold)
+		if !nxPayUpgrade(user.Materials, user.ConsumableItems, cost, config.ConsumableItemIdForGold, awakenRow.ConsumeGold) {
+			return
 		}
-
 		user.WeaponAwakens[req.UserWeaponUuid] = store.WeaponAwakenState{
 			UserWeaponUuid: req.UserWeaponUuid,
 			LatestVersion:  nowMillis,
@@ -887,11 +896,15 @@ func (s *WeaponServiceServer) Awaken(ctx context.Context, req *pb.WeaponAwakenRe
 		weapon.LatestVersion = nowMillis
 		user.Weapons[req.UserWeaponUuid] = weapon
 		log.Printf("[WeaponService] Awaken: weaponId=%d awakened", weapon.WeaponId)
+		applied = true
 	})
 	if err != nil {
 		return nil, fmt.Errorf("weapon awaken: %w", err)
 	}
 
+	if !applied {
+		return nil, status.Error(codes.FailedPrecondition, "Awaken or selected payment is unavailable")
+	}
 	return &pb.WeaponAwakenResponse{}, nil
 }
 

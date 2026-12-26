@@ -978,9 +978,11 @@ static int android_log_buf_print(int, int, const char* tag, const char* fmt, ...
 // looks like "locked by owner tag 0x8000" — sanitize before first use.
 static _LOCK_RECURSIVE_T* bnxMutex(void* m) {
     _LOCK_RECURSIVE_T* rl = (_LOCK_RECURSIVE_T*)m;
-    uint32_t v = rl->lock;
-    if ((v == 0x4000 || v == 0x8000 || v == 0xC000) && rl->counter == 0)
-        rl->lock = 0;
+    uint32_t v=__atomic_load_n(&rl->lock,__ATOMIC_ACQUIRE);
+    // Competing first users must not clear a newly acquired Horizon lock.
+    if ((v == 0x4000 || v == 0x8000 || v == 0xC000) &&
+        __atomic_load_n(&rl->counter,__ATOMIC_RELAXED)==0)
+        __atomic_compare_exchange_n(&rl->lock,&v,0,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
     return rl;
 }
 // Condattr clock tag. Bionic pthread_condattr_t is an int; bit 31 records
@@ -1006,31 +1008,20 @@ static int pt_cond_signal(void* c)               { __libc_cond_signal((_COND_T*)
 static int pt_cond_broadcast(void* c)            { __libc_cond_broadcast((_COND_T*)c); return 0; }
 static int pt_cond_wait(void* c, void* m) {
     startupdiag::Call tracing("pthread_cond_wait", c, __builtin_return_address(0));
-    __libc_cond_wait_recursive((_COND_T*)c, bnxMutex(m), UINT64_MAX);
-    return 0;
+    const int rc=__libc_cond_wait_recursive((_COND_T*)c, bnxMutex(m), UINT64_MAX);
+    return !rc ? 0 : rc==EBADF ? 22 : 5;
 }
 // Bionic timespec is ABSOLUTE; honor the clock recorded from the condattr
 // (CLOCK_MONOTONIC by request, CLOCK_REALTIME otherwise).
 static int pt_cond_timedwait(void* c, void* m, const struct timespec* abs) {
     startupdiag::Call tracing("pthread_cond_timedwait", c, __builtin_return_address(0));
-    uint64_t delta_ns = 10 * 1000 * 1000;  // fallback: 10 ms
-    if (abs) {
-        int64_t d;
-        if (((const uint32_t*)c)[10] & kCondMonotonic) {
-            timespec now{};
-            guestfutex::readClock(1, &now);
-            d = (int64_t)(abs->tv_sec - now.tv_sec) * 1000000000ll +
-                ((int64_t)abs->tv_nsec - (int64_t)now.tv_nsec);
-        } else {
-            struct timeval now;
-            gettimeofday(&now, nullptr);
-            d = (int64_t)(abs->tv_sec - now.tv_sec) * 1000000000ll +
-                ((int64_t)abs->tv_nsec - (int64_t)now.tv_usec * 1000ll);
-        }
-        delta_ns = d > 0 ? (uint64_t)d : 0;
-    }
-    int r = __libc_cond_wait_recursive((_COND_T*)c, bnxMutex(m), delta_ns);
-    return r ? 110 /* Bionic ETIMEDOUT */ : 0;
+    if(!abs || abs->tv_nsec<0 || abs->tv_nsec>=1000000000)return 22;
+    timespec now{};
+    if(guestfutex::readClock((((const uint32_t*)c)[10]&kCondMonotonic)?1:0,&now))return 5;
+    const __int128 dt=(__int128(abs->tv_sec)-now.tv_sec)*1000000000 + abs->tv_nsec-now.tv_nsec;
+    uint64_t delta_ns=dt<=0 ? 0 : dt>INT64_MAX ? INT64_MAX : uint64_t(dt);
+    int r=__libc_cond_wait_recursive((_COND_T*)c,bnxMutex(m),delta_ns);
+    return !r ? 0 : r==ETIMEDOUT ? 110 : r==EBADF ? 22 : 5;
 }
 static int pt_cond_destroy(void*)                { return 0; }
 
@@ -1312,8 +1303,17 @@ static EGLBoolean w_eglSwapBuffers(EGLDisplay d,EGLSurface s){
     if(swapCount%300==0)gldiagSummary(swapCount);
     return ok;
 }
+#include "nx_program_gl.hpp"
+static void w_glLinkProgram(GLuint program);
+static void w_glCompileShader(GLuint shader);
 static __eglMustCastToProperFunctionPointerType w_eglGetProcAddress(const char* name){
     if(!name)return nullptr;
+    if(!strcmp(name,"glLinkProgram"))return (__eglMustCastToProperFunctionPointerType)w_glLinkProgram;
+    if(!strcmp(name,"glCompileShader"))return (__eglMustCastToProperFunctionPointerType)w_glCompileShader;
+    if(!strcmp(name,"glCreateProgram"))return (__eglMustCastToProperFunctionPointerType)nxprogram::create;
+    if(!strcmp(name,"glBindAttribLocation"))return (__eglMustCastToProperFunctionPointerType)nxprogram::binding;
+    if(!strcmp(name,"glProgramParameteri"))return (__eglMustCastToProperFunctionPointerType)nxprogram::param;
+    if(!strcmp(name,"glTransformFeedbackVaryings"))return (__eglMustCastToProperFunctionPointerType)nxprogram::feedback;
     if(!strcmp(name,"eglQuerySurface"))return (__eglMustCastToProperFunctionPointerType)w_eglQuerySurface;
     if(!strcmp(name,"eglDestroySurface"))return (__eglMustCastToProperFunctionPointerType)w_eglDestroySurface;
     if(!strcmp(name,"eglSwapBuffers"))return (__eglMustCastToProperFunctionPointerType)w_eglSwapBuffers;
@@ -1745,7 +1745,7 @@ static void w_glCompileShader(GLuint shader){
 }
 static void w_glLinkProgram(GLuint program) {
     auto begin=armGetSystemTick();
-    glLinkProgram(program);
+    nxprogram::link(program);
     timing::link.add(begin);
     gldiag::stats.programs.fetch_add(1, std::memory_order_relaxed);
     GLint ok = GL_FALSE;
@@ -1764,6 +1764,7 @@ static GLenum w_glCheckFramebufferStatus(GLenum target) {
     return status;
 }
 static void gldiagSummary(unsigned frames) {
+    nxprogram::summary();
     auto& s = gldiag::stats;
     compatLogFmt("GLDIAG frames=%u drawArrays=%lu drawElements=%lu instanced=%lu programs=%lu linkFail=%lu fboBad=%lu",
         frames, s.drawArrays.load(), s.drawElements.load(), s.drawInstanced.load(),
@@ -2907,7 +2908,7 @@ static const ShimEntry g_shims[] = {
     // ── GLES 2 passthrough ────────────────────────────────────────────────────
     {"glActiveTexture",     (void*)glActiveTexture},
     {"glAttachShader",      (void*)glAttachShader},
-    {"glBindAttribLocation",(void*)glBindAttribLocation},
+    {"glBindAttribLocation",(void*)nxprogram::binding},
     {"glBindBuffer",        (void*)glBindBuffer},
     {"glBindFramebuffer",   (void*)glBindFramebuffer},
     {"glBindRenderbuffer",  (void*)glBindRenderbuffer},
@@ -2930,7 +2931,7 @@ static const ShimEntry g_shims[] = {
     {"glCompressedTexSubImage2D",(void*)glCompressedTexSubImage2D},
     {"glCopyTexImage2D",    (void*)glCopyTexImage2D},
     {"glCopyTexSubImage2D", (void*)glCopyTexSubImage2D},
-    {"glCreateProgram",     (void*)glCreateProgram},
+    {"glCreateProgram",     (void*)nxprogram::create},
     {"glCreateShader",      (void*)glCreateShader},
     {"glCullFace",          (void*)glCullFace},
     {"glDeleteBuffers",     (void*)glDeleteBuffers},
@@ -3152,7 +3153,7 @@ static const ShimEntry g_shims[] = {
     {"glTexStorage2D",         (void*)glTexStorage2D},
     {"glTexStorage3D",         (void*)glTexStorage3D},
     {"glTexSubImage3D",        (void*)glTexSubImage3D},
-    {"glTransformFeedbackVaryings",(void*)glTransformFeedbackVaryings},
+    {"glTransformFeedbackVaryings",(void*)nxprogram::feedback},
     {"glUniform1ui",           (void*)glUniform1ui},
     {"glUniform1uiv",          (void*)glUniform1uiv},
     {"glUniform2ui",           (void*)glUniform2ui},
@@ -3178,7 +3179,7 @@ static const ShimEntry g_shims[] = {
     {"glWaitSync",             (void*)glWaitSync},
     {"glClientWaitSync",       (void*)glClientWaitSync},
     {"glProgramBinary",        (void*)glProgramBinary},
-    {"glProgramParameteri",    (void*)glProgramParameteri},
+    {"glProgramParameteri",    (void*)nxprogram::param},
     {"glGetProgramBinary",     (void*)glGetProgramBinary},
     {"glGetBufferPointerv",    (void*)glGetBufferPointerv},
 

@@ -10,7 +10,10 @@ import (
 // stored as one JSON document per user (table user_bunker_ext), so new fields
 // need no migration.
 type ExtState struct {
-	MissionsVersion int32 `json:"missionsVersion,omitempty"`
+	PanelPagesImported map[int32]int64    `json:"panelPagesImported,omitempty"`
+	LevelBonusKept     map[int32]int32    `json:"levelBonusKept,omitempty"`
+	AutoConverts       []AutoConvertState `json:"autoConverts,omitempty"`
+	MissionsVersion    int32              `json:"missionsVersion,omitempty"`
 	// Rules differing from the legacy Global ID-only mission rules. This
 	// prevents stale regional completions from paying after an update/import.
 	MissionRuleRevisions map[int32]string `json:"missionRuleRevisions,omitempty"`
@@ -139,6 +142,12 @@ type GachaExecState struct {
 
 func (p PvpState) Clone() PvpState {
 	out := p
+	out.OpponentDecks = maps.Clone(p.OpponentDecks)
+	out.EarlierSeasonResults = slices.Clone(p.EarlierSeasonResults)
+	if p.SeasonResult != nil {
+		result := *p.SeasonResult
+		out.SeasonResult = &result
+	}
 	out.Matching = slices.Clone(p.Matching)
 	out.AttackLog = slices.Clone(p.AttackLog)
 	out.DefenseLog = slices.Clone(p.DefenseLog)
@@ -213,6 +222,18 @@ type LoginClockState struct {
 	LoopStart int64 `json:"loopStart"`
 }
 
+// AutoConvertState is one conversion the game made of an item the player held.
+type AutoConvertState struct {
+	PossessionType   int32 `json:"possessionType"`
+	PossessionId     int32 `json:"possessionId"`
+	FromCount        int32 `json:"fromCount"`
+	ToPossessionType int32 `json:"toPossessionType"`
+	ToPossessionId   int32 `json:"toPossessionId"`
+	ToCount          int32 `json:"toCount"`
+	ConvertDatetime  int64 `json:"convertDatetime"`
+	LatestVersion    int64 `json:"latestVersion"`
+}
+
 // LimitedOpenState is one limited-time offer's window for a player.
 type LimitedOpenState struct {
 	Open  int64 `json:"open"`
@@ -221,6 +242,9 @@ type LimitedOpenState struct {
 
 func (e ExtState) Clone() ExtState {
 	out := e
+	out.AutoConverts = slices.Clone(e.AutoConverts)
+	out.PanelPagesImported = maps.Clone(e.PanelPagesImported)
+	out.LevelBonusKept = maps.Clone(e.LevelBonusKept)
 	out.LimitedOpens = maps.Clone(e.LimitedOpens)
 	out.MissionRuleRevisions = maps.Clone(e.MissionRuleRevisions)
 	out.MissionPass = maps.Clone(e.MissionPass)
@@ -253,6 +277,9 @@ func (e ExtState) Equal(o ExtState) bool {
 		maps.Equal(e.SceneChoiceHistory, o.SceneChoiceHistory) &&
 		maps.Equal(e.LevelBonusConfirmed, o.LevelBonusConfirmed) &&
 		maps.Equal(e.CharacterViewerFields, o.CharacterViewerFields) &&
+		maps.Equal(e.BoxMonth, o.BoxMonth) && slices.Equal(e.AutoConverts, o.AutoConverts) &&
+		maps.Equal(e.LevelBonusKept, o.LevelBonusKept) && maps.Equal(e.PanelPagesImported, o.PanelPagesImported) &&
+		e.Beginner == o.Beginner && e.Comeback == o.Comeback &&
 		maps.Equal(e.History, o.History) &&
 		maps.Equal(e.EventLoginBonuses, o.EventLoginBonuses) && e.LoginClock == o.LoginClock &&
 		e.Pvp.Equal(o.Pvp) && e.Quest.Equal(o.Quest) &&

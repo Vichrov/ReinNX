@@ -131,7 +131,7 @@ func (s *CostumeServiceServer) Awaken(ctx context.Context, req *pb.AwakenRequest
 		}
 		nextStep := costume.AwakenCount + 1
 		gold, options, available := catalog.AwakeningCost(costume.CostumeId, nextStep)
-		if !available || user.ConsumableItems[goldID] < gold {
+		if !available || gold < 0 || user.ConsumableItems[goldID] < gold {
 			return
 		}
 		for id, count := range req.Materials {
@@ -265,6 +265,7 @@ func (s *CostumeServiceServer) LimitBreak(ctx context.Context, req *pb.LimitBrea
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	var applied bool
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
@@ -283,32 +284,34 @@ func (s *CostumeServiceServer) LimitBreak(ctx context.Context, req *pb.LimitBrea
 			return
 		}
 
-		totalMaterialCount := int32(0)
-		for materialId, count := range req.Materials {
-			cur := user.Materials[materialId]
-			if cur < count {
-				log.Printf("[CostumeService] LimitBreak: insufficient material id=%d have=%d need=%d", materialId, cur, count)
-				count = cur
+		if len(req.Materials) != 1 {
+			return
+		}
+		var gold int32
+		for id, count := range req.Materials {
+			if !catalog.MatchesLimitBreakMaterial(cm, id, count) {
+				return
 			}
-			user.Materials[materialId] = cur - count
-			totalMaterialCount += count
+			if f, ok := catalog.LimitBreakCostByRarity[cm.RarityType]; ok {
+				gold = f.Evaluate(count)
+			}
 		}
-
-		if costFunc, ok := catalog.LimitBreakCostByRarity[cm.RarityType]; ok && totalMaterialCount > 0 {
-			goldCost := costFunc.Evaluate(totalMaterialCount)
-			user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
-			log.Printf("[CostumeService] LimitBreak: gold cost=%d", goldCost)
+		if !nxPayUpgrade(user.Materials, user.ConsumableItems, req.Materials, config.ConsumableItemIdForGold, gold) {
+			return
 		}
-
 		costume.LimitBreakCount++
 		costume.LatestVersion = nowMillis
 		user.Costumes[req.UserCostumeUuid] = costume
 		log.Printf("[CostumeService] LimitBreak: costumeId=%d limitBreak -> %d", costume.CostumeId, costume.LimitBreakCount)
+		applied = true
 	})
 	if err != nil {
 		return nil, fmt.Errorf("costume limit break: %w", err)
 	}
 
+	if !applied {
+		return nil, status.Error(codes.FailedPrecondition, "LimitBreak or selected payment is unavailable")
+	}
 	return &pb.LimitBreakResponse{}, nil
 }
 

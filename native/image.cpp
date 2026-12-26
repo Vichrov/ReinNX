@@ -1,6 +1,7 @@
 // ELF64 dynamic linker for prepared AArch64 game libraries. File-backed reads
 // use program headers only. Map every module before resolving cross-library imports.
 #include "image.hpp"
+#include "liveness_storage.hpp"
 #include <elf.h>
 #include <algorithm>
 #include <atomic>
@@ -604,6 +605,7 @@ bool Group::link(const std::vector<std::string>& roots) {
 #ifdef __SWITCH__
         for(auto* m:pending)if(m->name=="libil2cpp.so" && !m->low && m->memory.size>=0x6ad8000){
             for(auto& h:m->headers)if(h.p_type==PT_LOAD && !h.p_vaddr && (h.p_flags&PF_X) && h.p_filesz==h.p_memsz){
+                log(nxlive::install(m->memory.write,h.p_memsz) ? "LIVENESS storage enabled (8+2 MiB)" : "LIVENESS original (layout mismatch)");
                 unsigned n=nxTraceTitle(m->memory.write,m->base(),h.p_memsz);
                 log("TITLE trace sites="+std::to_string(n));
             }

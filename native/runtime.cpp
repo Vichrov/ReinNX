@@ -1,6 +1,7 @@
 #include "platform.hpp"
 #include "ram_files.hpp"
 #include "timing.hpp"
+#include "unity_scheduling.hpp"
 #include "jni_text.hpp"
 #include "journal_queue.hpp"
 #include "bunker_profile.hpp"
@@ -8,6 +9,7 @@
 #include "process_stat.hpp"
 #include "guest_keys.hpp"
 #include "gc_threads.hpp"
+#include "liveness_storage.hpp"
 #include "diagnostics.hpp"
 #include "sparse_vm.hpp"
 #include "input_bridge.hpp"
@@ -61,6 +63,14 @@ static void stageEnd(const char* label,uint64_t& start){
     compatLogFmt("STAGE %s ms=%.2f",label,elapsedMs(start));start=armGetSystemTick();
 }
 static void reportTiming(){
+    const auto gc=gcthreads::snapshot();
+    if(gc.startTick){
+        compatLogFmt("GC_WINDOW epoch=%llu begin_tick=%llu end_tick=%llu max_us=%llu paused=%llu retries=%llu retry_limit=%llu live_pool=%zu live_heap=%zu live_peak=%zu live_oom=%zu",
+            (unsigned long long)gc.epoch,(unsigned long long)gc.startTick,(unsigned long long)gc.endTick,
+            (unsigned long long)(armTicksToNs(gc.peakTicks)/1000),(unsigned long long)gc.active,
+            (unsigned long long)gc.retries,(unsigned long long)gc.overdue,nxlive::stats.pooled.load(),
+            nxlive::stats.overflow.load(),nxlive::stats.peakUsed.load(),nxlive::stats.failures.load());
+    }
     using namespace timing;
     auto ms=[](Metric& m){return double(m.ns.load())*1e-6;};
     compatLogFmt("TOTAL verifyRead=%.1fms/%lluMiB SHA256=%.1fms assets=%u/%.1fms zipRead=%.1fms RAM=%lluKiB glCompile=%u/%.1fms glLink=%u/%.1fms invokeSamples=%u/%.1fms connect=%u/%.1fms sent=%llu recv=%llu pathStat=%u/%.1fms",
@@ -294,10 +304,9 @@ static void* traceManagedInvoke(const void* method,void* object,void** args,void
     static auto objectClass=(Class)current->symbol("libil2cpp.so","il2cpp_object_get_class");
     // IL2CPP method metadata is stable for the lifetime of this player.
     // Cache only ordinary methods. Never retain managed objects or exceptions.
-    static thread_local const void* ordinary[32]{};
+    static thread_local playerperf::MethodCache ordinary{};
     static thread_local unsigned sample;
-    const auto slot=(reinterpret_cast<uintptr_t>(method)>>4)&31;
-    const bool fast=ordinary[slot]==method && (++sample&127)!=0;
+    const bool fast=ordinary.contains(method) && (++sample&127)!=0;
     void* value=nullptr;
     if(fast){
         value=managedInvoke(method,object,args,exception);
@@ -318,7 +327,7 @@ static void* traceManagedInvoke(const void* method,void* object,void** args,void
     if(important)compatLogFmt("COMPONENT enter %s.%s.%s thread=%p",space?space:"",c,m,(void*)threadGetSelf());
     const auto t=armGetSystemTick();
     if(!fast){
-        if(!lifecycle && m)ordinary[slot]=method;
+        if(!lifecycle && m)ordinary.insert(method);
         value=managedInvoke(method,object,args,exception);
         timing::managed.add(t);
     }
@@ -358,8 +367,8 @@ static void* traceManagedInvoke(const void* method,void* object,void** args,void
     }
     return value;
 }
-// Read-only samples on the same thread that has just returned from nativeRender.
-// No binary clock patch or forced scene transition is needed for observation.
+// Unity and IL2CPP access stays on the attached nativeRender thread. Sample
+// transitions separately from the less frequent pacing and telemetry checks.
 static void samplePlayer(unsigned idx){
     if(!pinnedUnity || !domainReady.load() || !current || idx<30)return;
     using Resolve=void*(*)(const char*);
@@ -379,14 +388,49 @@ static void samplePlayer(unsigned idx){
     static auto active=(Active)resolve("UnityEngine.SceneManagement.SceneManager::GetActiveScene_Injected");
     static auto index=(Index)resolve("UnityEngine.SceneManagement.Scene::GetBuildIndexInternal");
     static auto loaded=(Loaded)resolve("UnityEngine.SceneManagement.Scene::GetIsLoadedInternal");
+    using SceneAt=void(*)(int,int*);
+    static auto at=(SceneAt)resolve("UnityEngine.SceneManagement.SceneManager::GetSceneAt_Injected");
+    static auto target=(Count)resolve("UnityEngine.Application::get_targetFrameRate");
     int n=count?count():-1,scene=0;
     if(n>0 && active)active(&scene);
     int build=scene && index?index(scene):-1,ready=scene && loaded?int(loaded(scene)):-1;
-    auto d=delta?delta():-1.f,u=unscaled?unscaled():-1.f,s=scale?scale():-1.f;
+    static playerperf::SceneWatch watch;
+    if(at && loaded && n>=0 && n<=watch.capacity){
+        int handles[watch.capacity]{};
+        bool states[watch.capacity]{};
+        for(int i=0;i<n;++i){
+            at(i,&handles[i]);
+            states[i]=handles[i] && loaded(handles[i]);
+        }
+        watch.observe(handles,states,n,armGetSystemTick(),[idx](const char* event,int handle,uint64_t ticks){
+            compatLogFmt("SCENE_LOAD event=%s handle=%d frame=%u observed_ms=%.2f",event,handle,idx,armTicksToNs(ticks)*1e-6);
+        });
+    }
     static int prior=0,previousN=-1,previousReady=-1;
-    if(idx<180 || idx%300==59 || prior!=scene || n!=previousN || ready!=previousReady){
-        compatLogFmt("SCENE frame=%u count=%d handle=%d build=%d loaded=%d resourceStart=%d deltaTime=%.7f unscaled=%.7f timeScale=%.4f",
-                     idx,n,scene,build,ready,resourceReady.load(),double(d),double(u),double(s));
+    const bool changed=prior!=scene || n!=previousN || ready!=previousReady;
+    if(!changed && idx%60!=59)return;
+    auto d=delta?delta():-1.f,u=unscaled?unscaled():-1.f,s=scale?scale():-1.f;
+    const int fps=target?target():-1,resources=resourceReady.load();
+    static playerperf::RenderInterval pacing;
+    static bool attempted=false;
+    const bool playing=resources==1 && ready==1 && n>1 && s>0.f;
+    if(!attempted && playing){
+        attempted=true;
+        pacing.disabled=!pacing.bind([](const char* key){return current->symbol("libil2cpp.so",key);});
+        if(pacing.disabled)compatLog("PACING metadata unavailable or ABI mismatch; preserving game settings");
+    }
+    int interval;
+    using Action=playerperf::RenderInterval::Action;
+    const auto action=pacing.sample(limit,fps,playing,interval);
+    static unsigned repairs=0;
+    if(action==Action::failed)compatLog("PACING setter failed or readback mismatch; no more adjustments");
+    if(action==Action::repaired && ++repairs<=8)
+        compatLogFmt("PACING frame=%u target=%d interval=3->1 verified adjustments=%u",idx,fps,repairs);
+    static int prevTarget=-1,prevInterval=-1;
+    if(idx<180 || idx%300==59 || changed || prevTarget!=fps || prevInterval!=interval){
+        compatLogFmt("SCENE frame=%u count=%d handle=%d build=%d loaded=%d resourceStart=%d deltaTime=%.7f unscaled=%.7f timeScale=%.4f targetFPS=%d interval=%d",
+                     idx,n,scene,build,ready,resources,double(d),double(u),double(s),fps,interval);
+        prevTarget=fps;prevInterval=interval;
         prior=scene;previousN=n;previousReady=ready;
         reportTiming();
     }
@@ -519,6 +563,7 @@ void nxUnityFrame(uint64_t begin,unsigned idx){
         compatLogFlush();
     }
     startupdiag::progress("nativeRender");
+    if(idx%15==14)samplePlayer(idx);
     static u64 prevCpu=0,prevWall=0;
     static uint64_t capNs=0;
     uint64_t elapsed=armTicksToNs(armGetSystemTick()-begin);
@@ -538,7 +583,7 @@ void nxUnityFrame(uint64_t begin,unsigned idx){
                     100.0*(cpu-prevCpu)/(now-prevWall),armTicksToNs(cpu-prevCpu)/(1e6*frames),capNs/(1e6*frames));
             prevWall=now;prevCpu=cpu;
         }else if(!prevWall){compatLogFmt("PERF thread tick unavailable rc=%08x",rc);prevWall=now;}
-        samplePlayer(idx);nxMemory("nativeRender");frames=0;frameMax=0;}
+        nxMemory("nativeRender");frames=0;frameMax=0;}
 }
 bool nxContinueUnity(){
     static PadState pad;static bool init=false;if(!init){padInitializeAny(&pad);init=true;}

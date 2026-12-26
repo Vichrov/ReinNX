@@ -3,6 +3,7 @@
 #include "gc_threads.hpp"
 #include "guest_sem.hpp"
 #include <atomic>
+#include <malloc.h>
 #include <cstddef>
 #include <cstring>
 
@@ -41,11 +42,13 @@ Member* members{};
 Mutex gate{};
 std::atomic<uintptr_t> image{0};
 bool haveServices{};
+std::atomic<uintptr_t> allocator{0};
 struct Counters {
     std::atomic<const char*> phase{"idle"};
     std::atomic<uint64_t> epoch{}, parks{}, starts{}, active{};
     std::atomic<uintptr_t> target{}, pc{}, sp{}, low{}, high{}, scanHigh{};
     std::atomic<Result> kernel{};
+    std::atomic<uint64_t> startTick{}, endTick{}, peakTicks{}, retries{}, overdue{};
 } stats;
 
 template<class T> T* at(uintptr_t offset) { return reinterpret_cast<T*>(image.load(std::memory_order_relaxed)+offset); }
@@ -97,15 +100,41 @@ int stop(Member& m, Record& record, uint64_t epoch) {
     stats.low.store(lo); stats.high.store(hi); stats.scanHigh.store(top);
     if (!lo || hi<=lo || top<=lo || top>hi) return failure("GC stack end outside native stack");
 
-    stats.phase.store("pausing");
-    Result rc=threadPause(m.thread);
-    if (R_FAILED(rc)) return failure("pause failed",rc);
-    m.paused=true; ++stats.active;
-    m.record=&record; m.previousSp=record.stackPointer; m.previousEpoch=record.lastStop; m.epoch=epoch;
-    stats.phase.store("reading registers");
+    if(!stats.active.load()){
+        stats.startTick.store(armGetSystemTick());
+        stats.endTick.store(0);
+    }
+    // A suspended owner cannot service Unity allocation requests. Observe
+    // ownership *after* pausing. Only use the known, lifetime-mapped lock,
+    // never a sampled stack address or a global guest mutex count.
+    // Retry before touching the interrupted stack or sending an acknowledgement.
+    const auto* lock=reinterpret_cast<const uint32_t*>(allocator.load(std::memory_order_acquire));
     ThreadContext ctx{};
-    rc=threadDumpContext(&ctx,m.thread);
-    if (R_FAILED(rc)) return failure("context failed",rc);
+    uint64_t first=0;
+    Result rc;
+    for(;;){
+        stats.phase.store("pausing");
+        // libnx uses newlib's recursive malloc lock. No heap operation may
+        // straddle the capture. Drop it before retries, stack copying or GC.
+        __malloc_lock(nullptr);
+        rc=threadPause(m.thread);
+        const Result dump=R_SUCCEEDED(rc)?threadDumpContext(&ctx,m.thread):0;
+        __malloc_unlock(nullptr);
+        if(R_FAILED(rc))return failure("pause failed",rc);
+        m.paused=true; ++stats.active;
+        m.record=&record; m.previousSp=record.stackPointer; m.previousEpoch=record.lastStop; m.epoch=epoch;
+        if(R_FAILED(dump))return failure("context failed",dump);
+        if(!lock || !m.thread->handle ||
+           (__atomic_load_n(lock,__ATOMIC_ACQUIRE)&~0x40000000u)!=m.thread->handle)break;
+        const auto now=armGetSystemTick();
+        if(!first)first=now;
+        if(armTicksToNs(now-first)>=50000000){++stats.overdue;break;}
+        stats.phase.store("retry Unity allocator owner");
+        if(!release(m))return 5;
+        m.record=nullptr;
+        ++stats.retries;
+        svcSleepThread(50000);
+    }
     m.interruptedPc=ctx.pc.x; m.interruptedSp=ctx.sp; m.scanHigh=top;
     stats.pc.store(ctx.pc.x); stats.sp.store(ctx.sp);
     if (ctx.sp<lo || ctx.sp-lo<sizeof(ctx) || ctx.sp>top || (ctx.sp&15) || !ctx.pc.x)
@@ -145,6 +174,12 @@ int restart(Member& m, Record& record, uint64_t epoch) {
         if (!guestsem::addToken(at<guestsem::Sem>(ackOffset))) return failure("restart acknowledgement overflow");
     }
     ++stats.starts;
+    if(!stats.active.load()){
+        const auto end=armGetSystemTick();
+        stats.endTick.store(end);
+        const auto elapsed=end-stats.startTick.load();
+        if(elapsed>stats.peakTicks.load())stats.peakTicks.store(elapsed);
+    }
     stats.phase.store(stats.active.load() ? "restarting workers" : "resumed");
     return 0;
 }
@@ -154,6 +189,7 @@ void configure(uintptr_t il2cppInit) {
     haveServices=envIsSyscallHinted(0x32) && envIsSyscallHinted(0x33);
     image.store(il2cppInit>initRva ? il2cppInit-initRva : 0,std::memory_order_release);
 }
+void watchAllocator(uintptr_t address){allocator.store(address,std::memory_order_release);}
 void attachCurrent() {
     if (local.thread) return;
     mutexLock(&gate);
@@ -211,6 +247,7 @@ bool beginWatchdogSample(Thread* thread) {
 void endWatchdogSample() { mutexUnlock(&gate); }
 Snapshot snapshot() {
     return {stats.phase.load(),stats.epoch.load(),stats.parks.load(),stats.starts.load(),stats.active.load(),
-        stats.target.load(),stats.pc.load(),stats.sp.load(),stats.low.load(),stats.high.load(),stats.scanHigh.load(),stats.kernel.load()};
+        stats.target.load(),stats.pc.load(),stats.sp.load(),stats.low.load(),stats.high.load(),stats.scanHigh.load(),stats.kernel.load(),
+        stats.startTick.load(),stats.endTick.load(),stats.peakTicks.load(),stats.retries.load(),stats.overdue.load()};
 }
 }

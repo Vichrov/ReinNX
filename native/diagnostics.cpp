@@ -1,6 +1,7 @@
 #include "diagnostics.hpp"
 #include "guest_keys.hpp"
 #include "gc_threads.hpp"
+#include "liveness_storage.hpp"
 #include "sparse_vm.hpp"
 #include <atomic>
 #include <cstdio>
@@ -10,6 +11,12 @@ extern void journalWatchdog(const char*,size_t);
 namespace {
 std::atomic<uintptr_t> allocatorAddress{0};
 bool mirrorStall=false;
+// One gRPC event loop writes the method and result. The crash writer never
+// acquires its locks, loops on a stopped writer, or copies request payloads.
+std::atomic<unsigned> rpcSerial{0};
+std::atomic<char> rpcMethod[112]{};
+std::atomic<int> rpcStatus{-1};
+std::atomic<u64> rpcTick{};
 // This file has one writer after startup. The faulting thread never takes the
 // normal journal's lock or calls the C runtime to format a crash report.
 FsFile report;
@@ -28,6 +35,7 @@ bool hasIncident = false;
 struct ActiveCall {
     std::atomic<uintptr_t> thread{0}, object{0}, caller{0};
     std::atomic<const char*> operation{nullptr};
+    std::atomic<u64> since{0};
 };
 ActiveCall calls[64];
 thread_local int mySlot = -1;
@@ -63,6 +71,24 @@ struct Line {
             hex(" worker_pc=",gc.pc); hex(" worker_sp=",gc.sp);
             hex(" stack_lo=",gc.low); hex(" stack_hi=",gc.high); hex(" scan_end=",gc.scanHigh);
             hex(" gc_rc=",gc.kernel);
+            add(" gc_begin_tick=");integer(gc.startTick);add(" gc_end_tick=");integer(gc.endTick);
+            add(" gc_max_us=");integer(armTicksToNs(gc.peakTicks)/1000);
+            add(" gc_retries=");integer(gc.retries);add(" gc_retry_limit=");integer(gc.overdue);
+        }
+        add(" live_pool=");integer(nxlive::stats.pooled.load());
+        add(" live_req=");integer(nxlive::stats.requested.load());
+        add(" live_peak=");integer(nxlive::stats.peakUsed.load());
+        add(" live_heap=");integer(nxlive::stats.overflow.load());
+        add(" live_oom=");integer(nxlive::stats.failures.load());
+        const auto serial=rpcSerial.load();
+        if(serial && !(serial&1)){
+            const auto prior=size;
+            add(" rpc=");
+            for(auto& c:rpcMethod){char x=c.load();if(!x)break;put(x);}
+            const auto status=rpcStatus.load();
+            if(status<0)add(" pending");else{add(" status=");integer(status);}
+            add(" rpc_age_ms=");integer(armTicksToNs(armGetSystemTick()-rpcTick.load())/1000000);
+            if(rpcSerial.load()!=serial)size=prior;
         }
         put('\n');
     }
@@ -79,6 +105,8 @@ void reportCalls() {
         auto op = c.operation.load(std::memory_order_acquire);
         if (!id || !op) continue;
         Line l; l.hex("THREAD id=", id); l.add(" call="); l.add(op);
+        auto since=c.since.load();
+        if(since){l.add(" wait_ms=");l.integer(armTicksToNs(armGetSystemTick()-since)/1000000);}
         l.hex(" object=", c.object.load()); l.hex(" guest_lr=", c.caller.load()); l.put('\n');
         if (c.thread.load() == id && c.operation.load() == op) append(l);
     }
@@ -233,6 +261,7 @@ Call::Call(const char* operation, const void* object, const void* caller) {
     }
     auto& c = calls[slot];
     previous = c.operation.exchange(nullptr);
+    previousTick = c.since.exchange(armGetSystemTick());
     previousObject = c.object.exchange(reinterpret_cast<uintptr_t>(object));
     previousCaller = c.caller.exchange(reinterpret_cast<uintptr_t>(caller));
     c.operation.store(operation, std::memory_order_release);
@@ -242,7 +271,7 @@ Call::~Call() {
     auto& c = calls[slot];
     c.operation.store(nullptr);
     if (previous) {
-        c.object.store(previousObject); c.caller.store(previousCaller);
+        c.since.store(previousTick); c.object.store(previousObject); c.caller.store(previousCaller);
         c.operation.store(previous, std::memory_order_release);
     } else { mySlot = -1; c.thread.store(0, std::memory_order_release); }
 }
@@ -276,7 +305,23 @@ void watchAllocator(uintptr_t address){
     if(!(address&3) && R_SUCCEEDED(svcQueryMemory(&region,&page,address)) &&
        (region.perm&Perm_Rw)==Perm_Rw && region.size>=8 && address>=region.addr &&
        address-region.addr<=region.size-8)
+    {
         allocatorAddress.store(address,std::memory_order_release);
+        gcthreads::watchAllocator(address);
+    }
+}
+void rpc(const char* path,int status){
+    ++rpcSerial;
+    unsigned i=0;
+    for(;i+1<sizeof(rpcMethod)/sizeof(*rpcMethod) && path[i];++i){
+        auto x=path[i];
+        if(x<' ' || x>'~' || x=='?')break;
+        rpcMethod[i].store(x,std::memory_order_relaxed);
+    }
+    rpcMethod[i].store(0);
+    rpcStatus.store(status);
+    rpcTick.store(armGetSystemTick());
+    ++rpcSerial;
 }
 void beginAttempt() {
     if (!running.load(std::memory_order_acquire)) return;

@@ -25,6 +25,10 @@ jobs:
           bash tests/test_boot.sh
           c++ -std=c++17 -O2 -Inative tests/test_octo_stat.cpp -o /tmp/stat-test && /tmp/stat-test
           c++ -O2 -Inative tests/test_apb_poll.cpp -o /tmp/test-poll && /tmp/test-poll
+          c++ -std=c++17 -O2 -pthread -Inative tests/test_liveness.cpp -o /tmp/live && /tmp/live
+          c++ -std=c++17 -O2 -pthread -Inative tests/test_waits_nx.cpp native/futex.cpp -o /tmp/waits && /tmp/waits
+          c++ -std=c++17 -O2 -Inative tests/unity_scheduling.cpp -o /tmp/player && /tmp/player
+          c++ -std=c++17 -O2 -Inative tests/test_program_cache.cpp -lz -o /tmp/glcache && /tmp/glcache
           python3 bunker/audit.py
           git diff --exit-code -- docs/ReinNX-0.5.0-API.csv bunker/test/routes.txt
       - name: Package Switch build
@@ -52,6 +56,20 @@ jobs:
             dist/THIRD_PARTY.md
             dist/SOURCE.txt
           if-no-files-found: error
+  server-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.8'
+          cache: false
+      - name: Validate snapshots and upgrade transactions
+        working-directory: bunker
+        run: go test -count=1 -v ./internal/store ./internal/masterdata ./internal/service -run '^TestNX'
   windows:
     if: github.ref != 'refs/heads/fix/battle-allocator'
     runs-on: ubuntu-latest
