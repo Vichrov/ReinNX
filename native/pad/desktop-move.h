@@ -51,11 +51,16 @@ static int mode(){
     }();
     return variable>=0 ? variable : configured.load(std::memory_order_relaxed);
 }
+static bool activeObject(P object);
 static int count(const char *ns,const char *name,P &first){
     first=nullptr;
     P items=objects(ns,name);
     int n=items?int(invoke("il2cpp_array_length",items)):0;
-    if(n)std::memcpy(&first,static_cast<const char *>(items)+il2cpp_array_object_header_size(),sizeof(first));
+    for(int i=0;i<n;++i){
+        P candidate=nullptr;
+        std::memcpy(&candidate,static_cast<const char *>(items)+il2cpp_array_object_header_size()+i*sizeof(P),sizeof(P));
+        if(activeObject(candidate)){first=candidate;break;}
+    }
     return n;
 }
 static bool activeObject(P object){

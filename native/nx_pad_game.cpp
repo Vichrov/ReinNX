@@ -64,7 +64,14 @@ struct CameraPan {
            !call(classOf(c),c,"OnRecognizingEvent",{d}))stop();
     }
     static bool available(P c){
-        return desktop_move::activeObject(c) && desktop_move::activeObject(screenObjectField(c,"_gesture"));
+        if(!desktop_move::activeObject(c) || !desktop_move::activeObject(screenObjectField(c,"_gesture")))return false;
+        // An enabled extension may belong to another virtual camera in the
+        // scene. Only send the gesture to a camera Cinemachine considers live.
+        static P core=type("Cinemachine","CinemachineCore");
+        P instance=nullptr,vcam=get(c,"get_VirtualCamera");
+        bool live=false;
+        return vcam && call(core,nullptr,"get_Instance",{},&instance) &&
+               value(get(instance,"IsLive",{vcam}),live) && live;
     }
     bool reported=false,started=false;
 };

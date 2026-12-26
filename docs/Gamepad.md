@@ -25,6 +25,6 @@ The camera uses the game's own spring-back gesture. Fixed cameras and cutscenes 
 
 ## Reproduce
 
-Run `bash tests/test_gamepad.sh` on a host with a C11 and C++17 compiler. The tests exercise the real routing and directional ranking with a simulated game port. To check a local Global 3.7.1 client, run `python3 tests/check_pad_metadata.py /path/to/global-metadata.dat`. This validates metadata signatures without executing Unity.
+Run `bash tests/test_gamepad.sh` on a host with a C11 and C++17 compiler. The tests exercise real routing and directional ranking with a simulated game port. They also feed a mock EventSystem into Bunker and check the movement, camera and battle calls at a simulated IL2CPP boundary. To check a local Global 3.7.1 client, run `python3 tests/check_pad_metadata.py /path/to/global-metadata.dat`. This validates metadata signatures without executing Unity.
 
 On Switch test title, movement at two tilts, a door, Yes/No, a scrolled menu, story advance, ally selection and skills. Try touch during motion and HOME while holding a direction. The newest `/rein-nx/logs/run-*.log` contains PAD entries for the resolved game classes, screen changes and actions. Report the screen and button with the log if anything fails.

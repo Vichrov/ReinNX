@@ -124,6 +124,17 @@ static void interruption(){
     t.s.left={};t.frame();t.s.left={1,0};t.frame();t.p.available=false;t.frame();
     assert(!t.p.motion);
 }
+static void promptToPointer(){
+    Test t;t.p.ctx.screen=Menus;t.p.ctx.state.confirm=true;
+    t.key(A);assert(t.p.actions.size()==1 && t.p.actions.front()==PAD_BTN_A);
+    t.s.right={.5f,0};t.frame();assert(t.p.touch.empty());
+    auto m=t.key(0);assert(m.show && m.manual);
+    t.key(A);assert(t.p.touch.size()==1 && t.p.touch.back().action==0);
+    t.s.right={};t.key(0);assert(t.p.touch.back().action==1);
+    m=t.key(Down);assert(m.show && !m.manual);
+    t.key(0);t.pulse(A);assert(t.p.decisions==1 && t.p.actions.size()==1);
+    t.p.ctx.state.popover=1;t.pulse(B);assert(t.p.actions.back()==PAD_BTN_B);
+}
 static void realRanking(){
     using namespace pad_native_game::desktop_focus;
     items={{nullptr,Tap,50,80},{nullptr,Click,90,52},{nullptr,Gesture,53,120},
@@ -132,6 +143,6 @@ static void realRanking(){
     items.clear();
 }
 int main(){
-    analog();menus();actionEdges();ownership();interruption();realRanking();
+    analog();menus();actionEdges();ownership();interruption();promptToPointer();realRanking();
     puts("PASS Switch controls: sticks, UI repeat, Bunker routes, pointer ownership, interruption, focus geometry");
 }

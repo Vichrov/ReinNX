@@ -84,12 +84,22 @@ void bunker_pad_state(BunkerPadState *out) {
     out->confirm = (int)(bits >> 4 & 1); out->popover = (int)(bits >> 5 & 1);
     memcpy(&out->park_x, &x, sizeof x); memcpy(&out->park_y, &y, sizeof y);
 }
+// Single render thread and one pinned IL2CPP domain. Cache metadata only.
+// All callers use static type names. Do not retain instances or misses.
 static void *klass(const char *ns, const char *name) {
+    typedef struct { const char *ns, *name; void *klass; } Entry;
+    static Entry slots[96];
+    static unsigned used;
+    for (unsigned i=0; i<used; ++i)
+        if (slots[i].name==name && slots[i].ns==ns) return slots[i].klass;
     size_t count = 0;
     void **assemblies = api.domain_get_assemblies(api.domain_get(), &count);
     for (size_t i = 0; i < count; ++i) {
         void *k = api.class_from_name(api.assembly_get_image(assemblies[i]), ns, name);
-        if (k) return k;
+        if (k) {
+            if (used < 96) slots[used++] = (Entry){ns,name,k};
+            return k;
+        }
     }
     return NULL;
 }
@@ -909,6 +919,7 @@ static void frame(void *self, int covered) {
     if (atomic_exchange(&clear_requested, 0)) {
         atomic_store(&taken, atomic_load(&written));
         now.walking = 0; now.selected = -1; now.target = 0; now.park = 0;
+        now.scanned_at = 0;
         apply_walk(0);
         publish();
     }
@@ -1018,6 +1029,8 @@ void *bunker_pad_begin(int refresh, BunkerPadState *out) {
     void *self = NULL;
     if (!invoke(systems, NULL, "get_current", 0, NULL, &self) || !self || typing(self)) return NULL;
     atomic_store(&ready, 1);
+    // Publish the actual screen on the very first controller frame too.
+    now.direct = 1;
     uint64_t time = milliseconds();
     if (refresh && now.scanned_at && time - now.scanned_at < 250) {
         int previous = now.screen;

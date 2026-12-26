@@ -32,6 +32,8 @@ requirements = {
     'Dark.Variable.HeadUpDisplay.Access.AccessIconParameter': 'get_AccessIconObjectId:0 get_OnDisableTouch:0',
     'Dark.View.UserInterface.OutGameAndroidBackKey': 'OnBackKeyClicked:0',
     'Dark.View.UserInterface.InGameAndroidBackKey': 'OnBackKeyClicked:0',
+    'Cinemachine.CinemachineExtension':'get_VirtualCamera:0',
+    'Cinemachine.CinemachineCore':'get_Instance:0 IsLive:1',
     'System.Type': '',
 }
 fields = {

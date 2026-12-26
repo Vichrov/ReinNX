@@ -16,10 +16,18 @@ static P screenObjectField(P object,const char *name){
 // cannot turn the shortcut into a click on an underlying button.
 namespace desktop_skip {
 static P type(const char *ns,const char *name){
+    struct Entry { const char *ns,*name;P cls; };
+    static Entry slots[80];
+    static unsigned used;
+    for(unsigned i=0;i<used;++i)
+        if(slots[i].name==name && slots[i].ns==ns)return slots[i].cls;
     size_t count=0;
     auto assemblies=static_cast<P *>(il2cpp_domain_get_assemblies(il2cpp_domain_get(),&count));
     for(size_t i=0;i<count;++i)
-        if(auto cls=il2cpp_class_from_name(il2cpp_assembly_get_image(assemblies[i]),ns,name))return cls;
+        if(auto cls=il2cpp_class_from_name(il2cpp_assembly_get_image(assemblies[i]),ns,name)){
+            if(used<80)slots[used++]={ns,name,cls};
+            return cls;
+        }
     return nullptr;
 }
 static P classOf(P object){

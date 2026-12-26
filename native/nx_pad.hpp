@@ -146,8 +146,10 @@ public:
             point.send(p,0,s,0,0,true);
         }
         bool ui=ready && ctx.ui();
-        if(ui && s.right && !focusVisible && !p.holding())aim=true;
-        if(ui && s.right && focusVisible && !p.holding()){
+        // A held for an earlier interaction cannot start a second pointer.
+        bool canAim=!(s.buttons&A) || (down&A);
+        if(ui && s.right && canAim && !focusVisible && !p.holding())aim=true;
+        if(ui && s.right && canAim && focusVisible && !p.holding()){
             p.clearFocus();router.reset();focusVisible=false;aim=true;
         }
         if(!ui)aim=false;
@@ -197,6 +199,8 @@ public:
         // Screen detection precedes this frame. No desktop reconnect delay after idle.
         game.moving=nullptr;
         if(!ui)game.focus=nullptr;
+        if(ctx.state.confirm && !focusVisible && !p.holding() && (down&A))
+            input.buttons&=~A;
         if(ctx.state.popover)game.focus=nullptr;
         if(ui && (s.buttons&(ZL|ZR)) && !(s.buttons&A)){
             float delta=float(bool(s.buttons&ZR))-float(bool(s.buttons&ZL));
