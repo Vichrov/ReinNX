@@ -99,7 +99,7 @@ func TestEveryFourStarIsFeatured(t *testing.T) {
 	featuredWeapon := masterdata.GachaPoolItem{PossessionType: int32(model.PossessionTypeWeapon), PossessionId: 2002, RarityType: model.RaritySSRare}
 	bp.Featured = append(bp.Featured, featuredWeapon)
 	items := []DrawnItem{drawn(ssrCostumeA), drawn(srWeapon), drawn(ssrWeapon), drawn(ssrCostumeB)}
-	featureEveryFourStar(items, bp)
+	featureEveryFourStar(items, bp, false)
 	want := []DrawnItem{drawn(ssrCostumeB), drawn(srWeapon), drawn(featuredWeapon), drawn(ssrCostumeB)}
 	for i := range want {
 		if items[i] != want[i] {
@@ -108,12 +108,36 @@ func TestEveryFourStarIsFeatured(t *testing.T) {
 	}
 }
 
-func TestEveryFourStarWithoutFeaturedWeaponsKeepsWeapons(t *testing.T) {
+// Japan's paid draws on summon 11 featured ★4 weapons only: a ★4 character
+// stays as drawn, through applyGuarantee's Feat4W.
+func TestPaidDrawFeaturesFourStarWeaponsOnly(t *testing.T) {
+	bp, pool := guaranteePool()
+	featuredWeapon := masterdata.GachaPoolItem{PossessionType: int32(model.PossessionTypeWeapon), PossessionId: 2002, RarityType: model.RaritySSRare}
+	bp.Featured = append(bp.Featured, featuredWeapon)
+	items := []DrawnItem{drawn(ssrCostumeA), drawn(srWeapon), drawn(ssrWeapon)}
+	applyGuarantee(items, bp, pool, masterdata.PhaseRule{Guar: "r3w", Feat4W: true}, 1)
+	want := []DrawnItem{drawn(ssrCostumeA), drawn(srWeapon), drawn(featuredWeapon)}
+	for i := range want {
+		if items[i] != want[i] {
+			t.Fatalf("slot %d: %+v, want %+v", i, items[i], want[i])
+		}
+	}
+}
+
+// Characters are their weapons: with only characters featured, a ★4 weapon
+// drawn on a paid-only summon becomes a featured character (who brings
+// their weapon). Japan's weapons-only rule leaves it a weapon.
+func TestEveryFourStarWithoutFeaturedWeaponsGivesAFeaturedCharacter(t *testing.T) {
 	bp, _ := guaranteePool() // featured: one costume, no weapons
 	items := []DrawnItem{drawn(ssrWeapon)}
-	featureEveryFourStar(items, bp)
-	if items[0] != drawn(ssrWeapon) {
-		t.Fatalf("a ★4 weapon was replaced with nothing to replace it by: %+v", items[0])
+	featureEveryFourStar(items, bp, false)
+	if items[0].PossessionType != int32(model.PossessionTypeCostume) || items[0].RarityType < model.RaritySSRare {
+		t.Fatalf("a ★4 weapon stayed %+v, want the featured character", items[0])
+	}
+	kept := []DrawnItem{drawn(ssrWeapon)}
+	featureEveryFourStar(kept, bp, true)
+	if kept[0] != drawn(ssrWeapon) {
+		t.Fatalf("weapons only: a ★4 weapon became %+v", kept[0])
 	}
 }
 
@@ -135,5 +159,29 @@ func TestEveryFourStarFromTheSet(t *testing.T) {
 	applyGuarantee(items, bp, pool, masterdata.PhaseRule{Guar: "r4:celebratory-1.5", Set: []int32{1002}}, 1)
 	if items[0] != drawn(ssrCostumeB) || items[1] != drawn(srWeapon) || items[2] != drawn(ssrCostumeB) {
 		t.Fatalf("r4 with a set gave %+v", items)
+	}
+}
+
+// "r4any" keeps what the slot rolled, a weapon alone or with its character,
+// so an element's guaranteed ★4 splits 40/60 like any other.
+func TestGuaranteedWeaponWithOrWithoutCharacter(t *testing.T) {
+	item := func(kind model.PossessionType, id int32) masterdata.GachaPoolItem {
+		return masterdata.GachaPoolItem{PossessionType: int32(kind), PossessionId: id, RarityType: model.RaritySSRare}
+	}
+	costume, weapon := item(model.PossessionTypeCostume, 1001), item(model.PossessionTypeWeapon, 2002)
+	bp, pool := guaranteePool()
+	bp.FixedWeapons = []masterdata.GachaPoolItem{costume, weapon}
+	rule := masterdata.PhaseRule{Guar: "r4any"}
+	if len(GuaranteeCandidates(bp, pool, rule)) != 2 || !KeepsKind(rule) || KeepsKind(masterdata.PhaseRule{Guar: "r4:fire"}) {
+		t.Fatal("wrong candidates")
+	}
+	for _, c := range []struct{ from, want masterdata.GachaPoolItem }{{ssrCostumeB, costume}, {ssrWeapon, weapon}, {costume, costume}, {weapon, weapon}} {
+		for range 20 {
+			items := []DrawnItem{drawn(c.from)}
+			applyGuarantee(items, bp, pool, rule, 1)
+			if items[0].PossessionId != c.want.PossessionId || items[0].PossessionType != c.want.PossessionType {
+				t.Fatalf("%d became %+v", c.from.PossessionId, items[0])
+			}
+		}
 	}
 }

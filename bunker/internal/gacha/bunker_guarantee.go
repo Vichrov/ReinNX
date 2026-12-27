@@ -8,6 +8,26 @@ import (
 	"lunar-tear/server/internal/model"
 )
 
+// FeaturedShare is shared by the picker and Rates. The March 2022 JP
+// Arena table shows 0.25% per character and 0.30% per standalone weapon
+// in ordinary slots (bBwgrQHIBAw, 1:53–2:12). The six and five pickups
+// also occur in the regular roll. Account for that second chance when
+// targeting 75% of the character tier and 50% of the weapon tier.
+// A player's explicit featured-rate adjustment still takes precedence.
+func FeaturedShare(bp *masterdata.BannerPool, tier RateTier, picks int, configured float64) float64 {
+	if !bp.ArenaPickups || tier.RarityType != model.RaritySSRare || configured != DefaultRates.FeaturedPercent {
+		return configured
+	}
+	target, count := 50.0, len(bp.WeaponsByRarity[tier.RarityType])
+	if tier.PossessionType == int32(model.PossessionTypeCostume) {
+		target, count = 75, len(bp.CostumesByRarity[tier.RarityType])
+	}
+	if count <= picks {
+		return configured
+	}
+	return max(0, (target*float64(count)-100*float64(picks))/float64(count-picks))
+}
+
 // ruleRate is a draw's ★4 rate multiplier: its rule's (none if the rule has
 // no rate-up), or the step-up boost for summons without rules.
 func ruleRate(rule masterdata.PhaseRule, ruled bool, fallback float64) float64 {
@@ -26,8 +46,8 @@ func ruleRate(rule masterdata.PhaseRule, ruled bool, fallback float64) float64 {
 // again from what the rule allows. Rarity-only rules (r3w, r4) are left to
 // the slot's minimum rarity.
 func applyGuarantee(items []DrawnItem, bp *masterdata.BannerPool, pool *masterdata.GachaCatalog, rule masterdata.PhaseRule, fixedCount int) {
-	if rule.Feat4 {
-		featureEveryFourStar(items, bp)
+	if rule.Feat4 || rule.Feat4W {
+		featureEveryFourStar(items, bp, rule.Feat4W)
 	}
 	if strings.HasPrefix(rule.Guar, "r4:") {
 		everyFourStarFromSet(items, pool, rule.Set)
@@ -41,16 +61,53 @@ func applyGuarantee(items []DrawnItem, bp *masterdata.BannerPool, pool *masterda
 		in[a.PossessionId] = true
 	}
 	for i := max(len(items)-fixedCount, 0); i < len(items); i++ {
-		if in[items[i].PossessionId] {
+		// The limited inclusion is exclusive to slot ten. Draw uniformly
+		// from its own pool, including when the regular roll was a costume.
+		if rule.Guar != "r4c:jumpstart" && rule.Guar != "set_unowned_equal" && in[items[i].PossessionId] {
 			continue
 		}
-		pick := allowed[rand.Intn(len(allowed))]
+		from := allowed
+		if KeepsKind(rule) {
+			if same := ofKind(allowed, items[i].PossessionType); len(same) > 0 {
+				from = same
+			}
+		}
+		pick := from[rand.Intn(len(from))]
 		items[i] = DrawnItem{PossessionType: pick.PossessionType, PossessionId: pick.PossessionId, RarityType: pick.RarityType, CharacterId: pick.CharacterId}
 	}
 }
 
+// KeepsKind reports an "r4any" guarantee: a ★4 weapon, alone or with its
+// character. Japan's Rates pages split that slot 40/60, the same as every
+// other ★4 (WkSXFrs3HQY 0:06, 1Ql2mY8PbDU 0:03). A replaced slot therefore
+// keeps the kind it rolled. Plain "r4" needs no replacement.
+func KeepsKind(rule masterdata.PhaseRule) bool {
+	return strings.HasPrefix(rule.Guar, "r4any")
+}
+
+func ofKind(items []masterdata.GachaPoolItem, kind int32) []masterdata.GachaPoolItem {
+	var out []masterdata.GachaPoolItem
+	for _, it := range items {
+		if it.PossessionType == kind {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
 func guaranteeCandidates(bp *masterdata.BannerPool, pool *masterdata.GachaCatalog, rule masterdata.PhaseRule) []masterdata.GachaPoolItem {
 	g := rule.Guar
+	if g == "r4c:jumpstart" {
+		return masterdata.JumpstartLineup(bp, pool, rule)
+	}
+	if len(bp.FixedWeapons) > 0 && (strings.HasPrefix(g, "r4w") || strings.HasPrefix(g, "r4any")) {
+		if _, name, ok := strings.Cut(g, ":"); ok {
+			if elem, ok := masterdata.ElementByName(name); ok {
+				return ofElement(bp.FixedWeapons, elem)
+			}
+		}
+		return bp.FixedWeapons
+	}
 	ssrCostumes := bp.CostumesByRarity[model.RaritySSRare]
 	var featured []masterdata.GachaPoolItem
 	for _, f := range bp.Featured {
@@ -79,17 +136,17 @@ func guaranteeCandidates(bp *masterdata.BannerPool, pool *masterdata.GachaCatalo
 	if kind, elem, ok := strings.Cut(g, ":"); ok {
 		if e, isElement := masterdata.ElementByName(strings.ToLower(elem)); isElement {
 			var out []masterdata.GachaPoolItem
-			if kind == "r4" || kind == "r4c" {
+			if kind == "r4" || kind == "r4any" || kind == "r4c" {
 				out = append(out, ofElement(ssrCostumes, e)...)
 			}
-			if kind == "r4" || kind == "r4w" {
+			if kind == "r4" || kind == "r4any" || kind == "r4w" {
 				out = append(out, ofElement(bp.WeaponsByRarity[model.RaritySSRare], e)...)
 			}
 			return out // none of that element: the rarity roll decides
 		}
 	}
 	switch {
-	case g == "" || g == "none" || strings.HasPrefix(g, "r3") || g == "r4" || strings.HasPrefix(g, "r4:"):
+	case g == "" || g == "none" || strings.HasPrefix(g, "r3") || g == "r4" || strings.HasPrefix(g, "r4:") || strings.HasPrefix(g, "r4any"):
 		return nil
 	case strings.HasPrefix(g, "r4w"):
 		return bp.WeaponsByRarity[model.RaritySSRare]
@@ -110,8 +167,14 @@ func guaranteeCandidates(bp *masterdata.BannerPool, pool *masterdata.GachaCatalo
 // featureEveryFourStar makes every ★4 drawn a featured one, as the paid-only
 // summons promised ("all ★★★★ weapons that appear are guaranteed to be
 // featured weapons"): a ★4 character becomes a featured character, a ★4
-// weapon a featured weapon. A kind with nothing featured stays as drawn.
-func featureEveryFourStar(items []DrawnItem, bp *masterdata.BannerPool) {
+// weapon a featured weapon. A character's weapon only comes with the
+// character, so where no weapon is featured on its own a ★4 weapon becomes
+// a featured character (who brings their weapon). With nothing featured a
+// draw stays as drawn.
+// weaponsOnly leaves ★4 characters as drawn, as Japan's paid draws on the
+// 形而上の少女 summons did ("有償ジェムで引くと★4武器出現時に必ずピックアップ
+// 対象の武器が排出されます", Dengeki Online, 20 April 2021).
+func featureEveryFourStar(items []DrawnItem, bp *masterdata.BannerPool, weaponsOnly bool) {
 	byType := map[int32][]masterdata.GachaPoolItem{}
 	in := map[int32]bool{}
 	for _, f := range bp.Featured {
@@ -121,7 +184,13 @@ func featureEveryFourStar(items []DrawnItem, bp *masterdata.BannerPool) {
 		}
 	}
 	for i, it := range items {
+		if weaponsOnly && it.PossessionType != int32(model.PossessionTypeWeapon) {
+			continue
+		}
 		pool := byType[it.PossessionType]
+		if len(pool) == 0 && !weaponsOnly && it.PossessionType == int32(model.PossessionTypeWeapon) {
+			pool = byType[int32(model.PossessionTypeCostume)]
+		}
 		if it.RarityType < model.RaritySSRare || in[it.PossessionId] || len(pool) == 0 {
 			continue
 		}

@@ -16,3 +16,25 @@ func TestNoTableIsNull(t *testing.T) {
 		}
 	}
 }
+
+// Replay-flow rewards paid and the game's past conversions are sent as the game kept them.
+func TestReplayRewardAndConversionTables(t *testing.T) {
+	before := store.SeedUserState(7, "u", 0, model.DefaultPlatform)
+	if got := projectTable("IUserQuestReplayFlowRewardGroup", *before) + projectTable("IUserPossessionAutoConvert", *before); got != "[][]" {
+		t.Fatalf("a new player has %s", got)
+	}
+	after := store.CloneUserState(*before)
+	after.QuestReplayFlowRewardGroups = map[int32]store.QuestReplayFlowRewardGroup{30002: {ReceiveDatetime: 2000, LatestVersion: 2000}, 30001: {ReceiveDatetime: 1000, LatestVersion: 1000}}
+	after.Ext.AutoConverts = []store.AutoConvertState{{PossessionType: 5, PossessionId: 501001, FromCount: 10,
+		ToPossessionType: 5, ToPossessionId: 322002, ToCount: 1, ConvertDatetime: 3000, LatestVersion: 91}}
+	want := `[{"latestVersion":1000,"questReplayFlowRewardGroupId":30001,"receiveDatetime":1000,"userId":7},` +
+		`{"latestVersion":2000,"questReplayFlowRewardGroupId":30002,"receiveDatetime":2000,"userId":7}]`
+	if got := projectTable("IUserQuestReplayFlowRewardGroup", after); got != want {
+		t.Errorf("replay rewards: %s", got)
+	}
+	want = `[{"convertDatetime":3000,"fromCount":10,"latestVersion":91,"possessionId":501001,"possessionType":5,` +
+		`"toCount":1,"toPossessionId":322002,"toPossessionType":5,"userId":7}]`
+	if got := projectTable("IUserPossessionAutoConvert", after); got != want {
+		t.Errorf("conversions: %s", got)
+	}
+}

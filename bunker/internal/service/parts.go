@@ -1,16 +1,19 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
 	"math/rand"
+	"slices"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/partslottery"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 )
@@ -34,7 +37,7 @@ func (s *PartsServiceServer) Protect(ctx context.Context, req *pb.PartsProtectRe
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		for _, uuid := range req.UserPartsUuid {
 			part, ok := user.Parts[uuid]
 			if !ok {
@@ -46,6 +49,9 @@ func (s *PartsServiceServer) Protect(ctx context.Context, req *pb.PartsProtectRe
 			user.Parts[uuid] = part
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("parts protect: %w", err)
+	}
 
 	return &pb.PartsProtectResponse{}, nil
 }
@@ -56,7 +62,7 @@ func (s *PartsServiceServer) Unprotect(ctx context.Context, req *pb.PartsUnprote
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		for _, uuid := range req.UserPartsUuid {
 			part, ok := user.Parts[uuid]
 			if !ok {
@@ -68,6 +74,9 @@ func (s *PartsServiceServer) Unprotect(ctx context.Context, req *pb.PartsUnprote
 			user.Parts[uuid] = part
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("parts unprotect: %w", err)
+	}
 
 	return &pb.PartsUnprotectResponse{}, nil
 }
@@ -138,6 +147,7 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 	nowMillis := gametime.NowMillis()
 
 	isSuccess := false
+	rejected := false
 
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		part, ok := user.Parts[req.UserPartsUuid]
@@ -168,9 +178,9 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 			goldCost = prices[part.Level]
 		}
 
-		currentGold := user.ConsumableItems[config.ConsumableItemIdForGold]
-		if currentGold < goldCost {
-			log.Printf("[PartsService] Enhance: insufficient gold have=%d need=%d", currentGold, goldCost)
+		if !store.HasPossession(user, model.PossessionTypeConsumableItem, config.ConsumableItemIdForGold, goldCost) {
+			log.Printf("[PartsService] Enhance: insufficient gold need=%d", goldCost)
+			rejected = true
 			return
 		}
 
@@ -187,7 +197,7 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 			PartsId:      part.PartsId,
 			PartsGroupId: partDef.PartsGroupId,
 			Rarity:       model.RarityType(partDef.RarityType),
-		}, campaign.FilterFor(user, nowMillis)).Apply(baseRate)
+		}, cat.Campaign.FilterFor(user, nowMillis)).Apply(baseRate)
 
 		if rand.Intn(1000) < int(successRate) {
 			part.Level++
@@ -195,7 +205,8 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 			log.Printf("[PartsService] Enhance: SUCCESS partsId=%d level %d -> %d (rate=%d‰ base=%d‰, cost=%d gold)",
 				part.PartsId, part.Level-1, part.Level, successRate, baseRate, goldCost)
 
-			grantPartsSubStatuses(catalog, user, req.UserPartsUuid, part, partDef, nowMillis)
+			grantPartsSubStatus(user, req.UserPartsUuid, part.Level, partDef, nowMillis)
+			store.AddPlayHistory(user, model.PlayHistoryTypeMemoirsEnhanced, 1, nowMillis)
 		} else {
 			log.Printf("[PartsService] Enhance: FAIL partsId=%d stays level %d (rate=%d‰ base=%d‰, cost=%d gold)",
 				part.PartsId, part.Level, successRate, baseRate, goldCost)
@@ -207,101 +218,77 @@ func (s *PartsServiceServer) Enhance(ctx context.Context, req *pb.PartsEnhanceRe
 	if err != nil {
 		return nil, fmt.Errorf("parts enhance: %w", err)
 	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+	}
 
 	return &pb.PartsEnhanceResponse{
 		IsSuccess: isSuccess,
 	}, nil
 }
 
-func grantPartsSubStatuses(catalog *masterdata.PartsCatalog, user *store.UserState, uuid string, part store.PartsState, partDef masterdata.EntityMParts, nowMillis int64) {
-	unlockLevels := catalog.SubStatusUnlockLvls[partDef.RarityType]
-	pool := catalog.SubStatusPool[partDef.PartsStatusSubLotteryGroupId]
-	if len(pool) == 0 {
+func grantPartsSubStatus(user *store.UserState, uuid string, level int32, partDef masterdata.EntityMParts, nowMillis int64) {
+	openSlot, raise := partslottery.SubStatusActionOf(level, func(slot int32) bool {
+		_, exists := user.PartsStatusSubs[store.PartsStatusSubKey{UserPartsUuid: uuid, StatusIndex: slot}]
+		return exists
+	})
+	if raise {
+		raisePartsSubStatus(user, uuid, partDef, nowMillis)
+		return
+	}
+	if openSlot == 0 {
 		return
 	}
 
-	previousLevel := int32(1)
-	for slotIdx, lvl := range unlockLevels {
-		if lvl < part.Level {
-			previousLevel = lvl
+	var taken []partslottery.Stat
+	for k, sub := range user.PartsStatusSubs {
+		if k.UserPartsUuid == uuid {
+			taken = append(taken, partslottery.Stat{
+				Kind:        model.StatusKindType(sub.StatusKindType),
+				Calculation: model.StatusCalculationType(sub.StatusCalculationType),
+			})
 		}
-		if part.Level != lvl {
-			continue
-		}
-		statusIndex := int32(slotIdx + 1)
-		key := store.PartsStatusSubKey{UserPartsUuid: uuid, StatusIndex: statusIndex}
-		if _, exists := user.PartsStatusSubs[key]; exists {
-			strengthenPartsSubStatus(catalog, user, uuid, pool, previousLevel, part.Level, nowMillis)
-			return
-		}
+	}
 
-		pick := pool[rand.Intn(len(pool))]
-		def, ok := catalog.PartsStatusMainById[pick]
-		if !ok {
-			continue
-		}
-
-		statusValue := def.StatusChangeInitialValue
-		if f, ok := catalog.FuncResolver.Resolve(def.StatusNumericalFunctionId); ok {
-			statusValue = f.Evaluate(part.Level)
-		}
-
-		user.PartsStatusSubs[key] = store.PartsStatusSubState{
-			UserPartsUuid:           uuid,
-			StatusIndex:             statusIndex,
-			PartsStatusSubLotteryId: pick,
-			Level:                   part.Level,
-			StatusKindType:          def.StatusKindType,
-			StatusCalculationType:   def.StatusCalculationType,
-			StatusChangeValue:       statusValue,
-			LatestVersion:           nowMillis,
-		}
-		log.Printf("[PartsService] Enhance: granted sub-status slot=%d lotteryId=%d kind=%d calc=%d val=%d",
-			statusIndex, pick, def.StatusKindType, def.StatusCalculationType, statusValue)
+	sub, ok := partslottery.RollSubStatus(partDef.PartsStatusSubLotteryGroupId, taken)
+	if !ok {
 		return
 	}
-	if part.Level == partsMaxLevel {
-		strengthenPartsSubStatus(catalog, user, uuid, pool, previousLevel, part.Level, nowMillis)
-	}
+
+	user.PartsStatusSubs[store.PartsStatusSubKey{UserPartsUuid: uuid, StatusIndex: openSlot}] = store.NewPartsStatusSub(uuid, openSlot, sub, nowMillis)
+	log.Printf("[PartsService] Enhance: opened sub-status slot=%d lotteryId=%d kind=%d calc=%d val=%d",
+		openSlot, sub.LotteryId, sub.Stat.Kind, sub.Stat.Calculation, sub.Value)
 }
 
-// Apply the catalog's growth between milestones to the saved roll. Imported
-// memoirs can carry a different lottery ID for the same kind and calculation.
-func strengthenPartsSubStatus(catalog *masterdata.PartsCatalog, user *store.UserState, uuid string, pool []int32, previousLevel, level int32, nowMillis int64) {
-	type candidate struct {
-		key  store.PartsStatusSubKey
-		gain int32
-	}
-	var eligible []candidate
-	for index := int32(1); index <= 4; index++ {
-		key := store.PartsStatusSubKey{UserPartsUuid: uuid, StatusIndex: index}
-		sub, ok := user.PartsStatusSubs[key]
-		if !ok {
-			continue
-		}
-		for _, id := range pool {
-			def := catalog.PartsStatusMainById[id]
-			if def.StatusKindType != sub.StatusKindType || def.StatusCalculationType != sub.StatusCalculationType {
-				continue
-			}
-			if curve, ok := catalog.FuncResolver.Resolve(def.StatusNumericalFunctionId); ok {
-				gain := curve.Evaluate(level) - curve.Evaluate(previousLevel)
-				if gain > 0 {
-					eligible = append(eligible, candidate{key, gain})
-				}
-			}
-			break
+func raisePartsSubStatus(user *store.UserState, uuid string, partDef masterdata.EntityMParts, nowMillis int64) {
+	var keys []store.PartsStatusSubKey
+	for k := range user.PartsStatusSubs {
+		if k.UserPartsUuid == uuid {
+			keys = append(keys, k)
 		}
 	}
-	if len(eligible) == 0 {
+	if len(keys) == 0 {
 		return
 	}
-	pick := eligible[rand.Intn(len(eligible))]
-	sub := user.PartsStatusSubs[pick.key]
-	sub.StatusChangeValue += pick.gain
-	sub.Level = max(sub.Level, level)
+
+	slices.SortFunc(keys, func(a, b store.PartsStatusSubKey) int { return cmp.Compare(a.StatusIndex, b.StatusIndex) })
+	key := keys[rand.Intn(len(keys))]
+	sub := user.PartsStatusSubs[key]
+
+	added, ok := partslottery.RollSubStatusRaise(partDef.PartsStatusSubLotteryGroupId, partslottery.Stat{
+		Kind:        model.StatusKindType(sub.StatusKindType),
+		Calculation: model.StatusCalculationType(sub.StatusCalculationType),
+	})
+	if !ok {
+		return
+	}
+
+	sub.StatusChangeValue += added
+	sub.Level++
 	sub.LatestVersion = nowMillis
-	user.PartsStatusSubs[pick.key] = sub
+	user.PartsStatusSubs[key] = sub
+	log.Printf("[PartsService] Enhance: raised sub-status slot=%d kind=%d calc=%d added=%d val=%d",
+		key.StatusIndex, sub.StatusKindType, sub.StatusCalculationType, added, sub.StatusChangeValue)
 }
 
 func (s *PartsServiceServer) ReplacePreset(ctx context.Context, req *pb.PartsReplacePresetRequest) (*pb.PartsReplacePresetResponse, error) {

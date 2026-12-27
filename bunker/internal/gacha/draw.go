@@ -33,7 +33,7 @@ var premiumRates = []RateTier{
 
 func DrawPremium(bp *masterdata.BannerPool, count int, fixedRarityMin int32, fixedCount int, rateMultiplier float64) []DrawnItem {
 	result := make([]DrawnItem, 0, count)
-	rates := adjustRates(Rates().Tiers(), rateMultiplier)
+	rates := BannerTiers(bp, rateMultiplier)
 	totalWeight := 0
 	for _, r := range rates {
 		totalWeight += r.Weight
@@ -102,6 +102,21 @@ type BoxItem struct {
 	IsTarget       bool
 }
 
+// BannerTiers is shared by actual draws and the per-phase details page.
+// Transfer the character share instead of rolling from an empty tier.
+func BannerTiers(bp *masterdata.BannerPool, multiplier float64) []RateTier {
+	tiers := adjustRates(Rates().Tiers(), multiplier)
+	for i := range tiers {
+		if bp.CostumesOnlyFour && tiers[i].RarityType == model.RaritySSRare {
+			tiers[i].PossessionType = int32(model.PossessionTypeCostume)
+		} else if (bp.WeaponsOnlyFour && tiers[i].RarityType == model.RaritySSRare) ||
+			(bp.WeaponsOnlyThree && tiers[i].RarityType == model.RaritySRare) {
+			tiers[i].PossessionType = int32(model.PossessionTypeWeapon)
+		}
+	}
+	return tiers
+}
+
 func adjustRates(base []RateTier, multiplier float64) []RateTier {
 	if multiplier == 1.0 || multiplier == 0 {
 		return base
@@ -162,7 +177,7 @@ func tryFeaturedRateUp(bp *masterdata.BannerPool, tier RateTier) (DrawnItem, boo
 	if len(matches) == 0 {
 		return DrawnItem{}, false
 	}
-	if rand.Float64()*100 >= Rates().FeaturedPercent {
+	if rand.Float64()*100 >= FeaturedShare(bp, tier, len(matches), Rates().FeaturedPercent) {
 		return DrawnItem{}, false
 	}
 	f := matches[rand.Intn(len(matches))]

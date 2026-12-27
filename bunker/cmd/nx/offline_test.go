@@ -1,0 +1,344 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
+	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/masterdata/memorydb"
+	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/runtime"
+	"lunar-tear/server/internal/store"
+)
+
+type sessionTest struct {
+	t *testing.T
+	*engine
+	last   []byte
+	writes int
+	fail   bool
+}
+
+func fixture(t *testing.T) *sessionTest {
+	t.Helper()
+	path := os.Getenv("REIN_TEST_MASTER")
+	if path == "" {
+		t.Skip("requires test/fixture.py")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	info, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = memorydb.InitSource(f, info.Size()); err != nil {
+		t.Fatal(err)
+	}
+	h, err := runtime.NewEmbeddedHolder()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := store.SeedUserState(1, "nx-local", 1700000000000, model.DefaultPlatform)
+	u.EnsureMaps()
+	s := &sessionTest{t: t}
+	s.engine = makeEngine(&repo{u: *u}, h, s.commit)
+	return s
+}
+func (s *sessionTest) commit(raw []byte) error {
+	if s.fail {
+		return errors.New("injected full card")
+	}
+	s.writes++
+	s.last = bytes.Clone(raw)
+	return nil
+}
+func (s *sessionTest) reload() {
+	s.t.Helper()
+	u, err := restore(s.last, 1)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.engine = makeEngine(&repo{u: u}, s.holder, s.commit)
+}
+func (s *sessionTest) send(method string, in, out proto.Message, want codes.Code) string {
+	s.t.Helper()
+	name := ""
+	for path := range s.api {
+		if strings.HasSuffix(path, "."+method) {
+			if name != "" {
+				s.t.Fatal("ambiguous", method)
+			}
+			name = path
+		}
+	}
+	if name == "" {
+		s.t.Fatal("absent", method)
+	}
+	b, err := proto.Marshal(in)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	before := store.CloneUserState(s.db.u)
+	writes := s.writes
+	data, names, err := s.call(name, b)
+	if status.Code(err) != want {
+		s.t.Fatalf("%s expected %s, got %v", name, want, err)
+	}
+	if err != nil {
+		if s.writes != writes || len(data) > 0 || names != "" || !reflect.DeepEqual(before, s.db.u) {
+			for i := 0; i < reflect.TypeOf(before).NumField(); i++ {
+				if !reflect.DeepEqual(reflect.ValueOf(before).Field(i).Interface(), reflect.ValueOf(s.db.u).Field(i).Interface()) {
+					s.t.Log("field", reflect.TypeOf(before).Field(i).Name)
+				}
+			}
+			s.t.Fatalf("%s mutated state on failure", name)
+		}
+	} else if out != nil {
+		if err := proto.Unmarshal(data, out); err != nil {
+			s.t.Fatal(name, err)
+		}
+	}
+	return names
+}
+func (s *sessionTest) ok(method string, in, out proto.Message) string {
+	s.t.Helper()
+	return s.send(method, in, out, codes.OK)
+}
+func TestNXBranchingAndReplay(t *testing.T) {
+	s := fixture(t)
+	s.send("QuestService/SetRoute", &pb.SetRouteRequest{MainQuestRouteId: 999}, nil, codes.NotFound)
+	for _, id := range []int32{1, 2, 3, 2, 4} {
+		s.ok("QuestService/SetRoute", &pb.SetRouteRequest{MainQuestRouteId: id}, nil)
+		s.reload()
+		if s.db.u.MainQuest.CurrentMainQuestRouteId != id || s.db.u.MainQuest.MainQuestSeasonId != map[int32]int32{1: 1, 2: 2, 3: 2, 4: 3}[id] {
+			t.Fatal("route or season dropped", id)
+		}
+	}
+	s.send("QuestService/UpdateReplayFlowSceneProgress", &pb.UpdateReplayFlowSceneProgressRequest{QuestSceneId: 44}, nil, codes.NotFound)
+	q := &pb.SetQuestSceneChoiceRequest{QuestSceneId: 2, QuestFlowType: 1, ChoiceNumber: 1}
+	var reply pb.SetQuestSceneChoiceResponse
+	s.ok("QuestService/SetQuestSceneChoice", q, &reply)
+	if reply.DiffUserData["IUserQuestSceneChoice"] == nil || reply.DiffUserData["IUserQuestSceneChoiceHistory"] == nil {
+		t.Fatal("missing choice diff", reply.String())
+	}
+	s.reload()
+	q.ChoiceNumber = 2
+	s.ok("QuestService/SetQuestSceneChoice", q, &reply)
+	s.reload()
+	if s.db.u.QuestSceneChoices[55].QuestSceneChoiceEffectId != 102 || len(s.db.u.QuestSceneChoiceHistories) != 2 {
+		t.Fatal("choice state")
+	}
+	q.ChoiceNumber = 3
+	s.send("QuestService/SetQuestSceneChoice", q, nil, codes.FailedPrecondition)
+	s.ok("QuestService/UpdateReplayFlowSceneProgress", &pb.UpdateReplayFlowSceneProgressRequest{QuestSceneId: 4}, nil)
+}
+func TestNXWaveQuestAndRetry(t *testing.T) {
+	s := fixture(t)
+	begin := &pb.StartMainQuestRequest{QuestId: 1, IsMainFlow: true}
+	s.ok("QuestService/StartMainQuest", begin, nil)
+	s.ok("BattleService/StartWave", &pb.StartWaveRequest{}, nil)
+	finish := &pb.FinishWaveRequest{ElapsedFrameCount: 120, BattleDetail: &pb.BattleDetail{MaxDamage: 960, ComboCount: 7, PlayerWeaponActiveSkillUsedCount: 2, CostumeBattleInfo: []*pb.CostumeBattleInfo{{IsAlive: true, MaxHp: 100, RemainingHp: 65}}}}
+	s.ok("BattleService/FinishWave", finish, nil)
+	s.reload()
+	n := s.writes
+	finish.Vt = "retry-token"
+	s.ok("BattleService/FinishWave", finish, nil)
+	facts := s.db.u.QuestBattle
+	if n != s.writes || facts.WaveCount != 1 || facts.MaxDamage != 960 || facts.MinHpPercent != 65 || facts.WeaponSkillUseCount != 2 || s.db.u.Battle.FinishCount != 1 {
+		t.Fatal("wave", facts)
+	}
+	finish.ElapsedFrameCount = -1
+	s.send("BattleService/FinishWave", finish, nil, codes.InvalidArgument)
+	finish.ElapsedFrameCount = 99
+	s.send("BattleService/FinishWave", finish, nil, codes.FailedPrecondition)
+	end := &pb.FinishMainQuestRequest{QuestId: 1, IsMainFlow: true}
+	before := s.db.u.Gem.FreeGem
+	s.fail = true
+	s.send("QuestService/FinishMainQuest", end, nil, codes.Internal)
+	s.fail = false
+	var out, again pb.FinishMainQuestResponse
+	names := s.ok("QuestService/FinishMainQuest", end, &out)
+	if s.db.u.Quests[1].ClearCount != 1 || s.db.u.Gem.FreeGem != before+10 || len(out.FirstClearReward) == 0 || out.DiffUserData["IUserGem"] == nil || out.DiffUserData["IUserQuest"] == nil {
+		t.Fatalf("clear: %d %d %s", before, s.db.u.Gem.FreeGem, out.String())
+	}
+	s.reload()
+	n = s.writes
+	if names != s.ok("QuestService/FinishMainQuest", end, &again) || !proto.Equal(&out, &again) || n != s.writes {
+		t.Fatal("retry changed result or saved twice")
+	}
+	s.ok("ShopService/Buy", &pb.BuyRequest{ShopId: 1, ShopItems: map[int32]int32{8: 1}}, nil)
+	s.reload()
+	s.ok("QuestService/FinishMainQuest", end, &again)
+	if len(again.DiffUserData) != 0 || s.db.u.Gem.FreeGem != before+5 || s.db.u.ConsumableItems[23] < 2 {
+		t.Fatal("replayed stale diff")
+	}
+	s.ok("QuestService/StartMainQuest", begin, nil)
+	s.ok("QuestService/FinishMainQuest", end, &again)
+	if s.db.u.Quests[1].ClearCount != 2 || len(again.FirstClearReward) > 0 {
+		t.Fatal("new run was dropped or paid twice")
+	}
+}
+func TestNXExtraAndEvent(t *testing.T) {
+	s := fixture(t)
+	s.ok("QuestService/StartExtraQuest", &pb.StartExtraQuestRequest{QuestId: 3, UserDeckNumber: 1}, nil)
+	s.ok("QuestService/UpdateExtraQuestSceneProgress", &pb.UpdateExtraQuestSceneProgressRequest{QuestSceneId: 7}, nil)
+	s.ok("QuestService/FinishExtraQuest", &pb.FinishExtraQuestRequest{QuestId: 3, IsRetired: true}, nil)
+	if s.db.u.Quests[3].ClearCount != 0 {
+		t.Fatal("retirement counted as clear")
+	}
+	s.ok("QuestService/StartEventQuest", &pb.StartEventQuestRequest{EventQuestChapterId: 1, QuestId: 4, UserDeckNumber: 1}, nil)
+	s.ok("QuestService/UpdateEventQuestSceneProgress", &pb.UpdateEventQuestSceneProgressRequest{QuestSceneId: 9}, nil)
+	q := &pb.FinishEventQuestRequest{EventQuestChapterId: 1, QuestId: 4}
+	s.ok("QuestService/FinishEventQuest", q, nil)
+	s.reload()
+	n := s.writes
+	s.ok("QuestService/FinishEventQuest", q, nil)
+	if s.writes != n || s.db.u.Quests[4].ClearCount != 1 {
+		t.Fatal("event retry")
+	}
+	s.send("QuestService/SkipQuestBulk", &pb.SkipQuestBulkRequest{SkipQuestInfo: []*pb.SkipQuestInfo{{QuestId: 4, SkipCount: 1}, {QuestId: 999, SkipCount: 1}}}, nil, codes.NotFound)
+}
+func TestNXShopAndInventory(t *testing.T) {
+	s := fixture(t)
+	s.db.u.Gem.FreeGem = 15
+	for _, basket := range []map[int32]int32{{8: 1, 9: 1}, {8: -1}, {8: 2147483647}, {8: 4}} {
+		s.send("ShopService/Buy", &pb.BuyRequest{ShopItems: basket}, nil, codes.FailedPrecondition)
+	}
+	pending := &pb.CreatePurchaseTransactionRequest{ShopId: 1, ShopItemId: 8}
+	var a, b pb.CreatePurchaseTransactionResponse
+	s.ok("ShopService/CreatePurchaseTransaction", pending, &a)
+	s.reload()
+	n := s.writes
+	s.ok("ShopService/CreatePurchaseTransaction", pending, &b)
+	if !proto.Equal(&a, &b) || a.PurchaseTransactionId == "" || s.writes != n || s.db.u.Gem.FreeGem != 10 {
+		t.Fatal("pack double charged")
+	}
+	confirm := &pb.PurchaseGooglePlayStoreProductRequest{PurchaseTransactionId: a.PurchaseTransactionId}
+	s.ok("ShopService/PurchaseGooglePlayStoreProduct", confirm, nil)
+	s.reload()
+	s.ok("ShopService/PurchaseGooglePlayStoreProduct", confirm, nil)
+	if s.db.u.Gem.FreeGem != 10 || s.db.u.NXPurchasePending != "" {
+		t.Fatal("pack confirmation")
+	}
+	s.db.u.Weapons["w"] = store.WeaponState{UserWeaponUuid: "w", WeaponId: 901}
+	s.holder.Get().Weapon.Weapons[901] = masterdata.EntityMWeapon{WeaponId: 901}
+	s.send("WeaponService/Protect", &pb.ProtectRequest{UserWeaponUuid: []string{"w", "absent"}}, nil, codes.NotFound)
+	s.ok("WeaponService/Protect", &pb.ProtectRequest{UserWeaponUuid: []string{"w"}}, nil)
+	s.reload()
+	s.send("WeaponService/Sell", &pb.SellRequest{UserWeaponUuid: []string{"w"}}, nil, codes.FailedPrecondition)
+	s.send("WeaponService/EnhanceByMaterial", &pb.EnhanceByMaterialRequest{UserWeaponUuid: "w", Materials: map[int32]int32{1: -1}}, nil, codes.InvalidArgument)
+	s.send("CostumeService/Enhance", &pb.EnhanceRequest{UserCostumeUuid: "missing", Materials: map[int32]int32{1: 1}}, nil, codes.FailedPrecondition)
+	s.send("WeaponService/EnhanceByWeapon", &pb.EnhanceByWeaponRequest{UserWeaponUuid: "w", MaterialUserWeaponUuids: []string{"w"}}, nil, codes.InvalidArgument)
+}
+func TestNXDrawLimits(t *testing.T) {
+	s := fixture(t)
+	s.db.u.Gem.FreeGem = 30
+	cat := s.holder.Get()
+	cat.GachaEntries = append(cat.GachaEntries, store.GachaCatalogEntry{
+		GachaId: 66000111, GachaLabelType: model.GachaLabelChapter, IsUserGachaUnlock: true,
+		PricePhases: []store.GachaPricePhaseEntry{{PhaseId: 665599, PriceType: model.PriceTypeGem, Price: 5, DrawCount: 1, LimitExecCount: 1}},
+		BoxContents: []store.GachaBoxContent{{PossessionType: 5, PossessionId: 231, Count: 2}}})
+	req := &pb.DrawRequest{GachaId: 66000111, GachaPricePhaseId: 777, ExecCount: 1}
+	s.send("GachaService/Draw", req, nil, codes.FailedPrecondition)
+	req.GachaPricePhaseId = 665599
+	var out pb.DrawResponse
+	s.ok("GachaService/Draw", req, &out)
+	s.reload()
+	if len(out.GachaResult) != 1 || s.db.u.Materials[231] == 0 || s.db.u.Gem.FreeGem != 25 || out.DiffUserData["IUserMaterial"] == nil {
+		t.Fatal("draw", out.String())
+	}
+	s.send("GachaService/Draw", req, nil, codes.FailedPrecondition)
+}
+
+func TestNXLegacyRoundTrip(t *testing.T) {
+	path := os.Getenv("REIN_TEST_RC1")
+	if path == "" {
+		t.Skip("requires rc1 test/compat/legacy.go output")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := fixture(t)
+	for i := 0; i < 2; i++ {
+		u, err := restore(raw, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prepareProfile(&u, s.holder, 1800000000000)
+		if u.Profile.Name != "Тест" || u.MainQuest.CurrentMainQuestRouteId != 3 || u.Quests[2].ClearCount != 7 || u.Materials[23] != 12 || u.NXPurchasePending != "local-test" || u.Weapons["test"].Level != 29 || !u.Weapons["test"].IsProtected {
+			t.Fatalf("profile changed on pass %d", i)
+		}
+		if u.QuestSceneChoices[55].QuestSceneChoiceEffectId != 101 || u.QuestSceneChoiceHistories[101].ChoiceDatetime != 1700000000123 || u.CostumeLevelBonusSeenLevels[445] != 40 || u.Ext.LevelBonusKept[445] != 3 || u.Ext.BoxMonth[123] == 0 || u.DailyGroupReward.LastRewardReceiveEventQuestDailyGroupId != 101 {
+			t.Fatalf("lost progression on pass %d", i)
+		}
+		if u.Ext.Pvp.OpponentDecks[15] != 1234 || u.Ext.Pvp.SeasonResult.FinalPoint != 300 || u.BeginnerCampaign.BeginnerCampaignId != 37 || u.ComebackCampaign.ComebackCampaignId != 79 {
+			t.Fatal("lost season or campaign")
+		}
+		if u.ConsumableItems[1205] != 3 || u.ConsumableItems[1210] != 0 || u.Decks[store.DeckKey{DeckType: 1, UserDeckNumber: 1}].UserDeckCharacterUuid01 != "oldSlot" {
+			t.Fatal("sign-in repairs")
+		}
+		raw, err = saveBytes(&u)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestNXPortalAndGift(t *testing.T) {
+	s := fixture(t)
+	s.db.u.PortalCageStatus.DropItemStartDatetime = 1700000000000
+	fruit := s.holder.Get().PortalCageFruit
+	fruit.Drops = []masterdata.FruitDrop{{PossessionType: model.PossessionTypeMaterial, PossessionId: 991, Count: 1}}
+	var drops pb.GetDropItemResponse
+	s.ok("PortalCageService/GetDropItem", nil, &drops)
+	if len(drops.PortalCageDropItem) != 3 || s.db.u.Materials[991] != 3 || drops.DiffUserData["IUserMaterial"] == nil {
+		t.Fatalf("room reward %v", drops.String())
+	}
+	s.reload()
+	s.ok("PortalCageService/GetDropItem", nil, &drops)
+	if len(drops.PortalCageDropItem) != 0 || s.db.u.Materials[991] != 3 {
+		t.Fatal("fruit duplicated")
+	}
+	s.db.u.Gifts.NotReceived = []store.NotReceivedGiftState{{UserGiftUuid: "one", GiftCommon: store.GiftCommonState{PossessionType: 5, PossessionId: 991, Count: 4, GrantDatetime: 1700000000000}}}
+	req := &pb.ReceiveGiftRequest{UserGiftUuid: []string{"one", "one"}}
+	var gift pb.ReceiveGiftResponse
+	s.ok("GiftService/ReceiveGift", req, &gift)
+	if len(gift.ReceivedGiftUuid) != 1 || s.db.u.Materials[991] != 7 || gift.DiffUserData["IUserMaterial"] == nil {
+		t.Fatalf("gift %v", gift.String())
+	}
+	s.reload()
+	s.ok("GiftService/ReceiveGift", req, &gift)
+	if len(gift.ReceivedGiftUuid) != 0 || s.db.u.Materials[991] != 7 {
+		t.Fatal("gift duplicated after reload")
+	}
+}
+
+func TestNXSequenceOnce(t *testing.T) {
+	s := fixture(t)
+	req := &pb.UpdateSequenceRequest{GimmickSequenceScheduleId: 7, GimmickSequenceId: 11}
+	var reply pb.UpdateSequenceResponse
+	s.ok("GimmickService/UpdateSequence", req, &reply)
+	if reply.DiffUserData["IUserGimmickSequence"] == nil {
+		t.Fatal("missing sequence delta")
+	}
+	s.reload()
+	n := s.writes
+	s.ok("GimmickService/UpdateSequence", req, &reply)
+	if len(reply.DiffUserData) != 0 || n != s.writes {
+		t.Fatal("duplicate sequence write")
+	}
+	req.GimmickSequenceId = 0
+	s.send("GimmickService/UpdateSequence", req, nil, codes.InvalidArgument)
+}

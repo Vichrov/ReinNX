@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"slices"
 
@@ -37,7 +38,7 @@ func (s *GimmickServiceServer) UpdateSequence(ctx context.Context, req *pb.Updat
 	}
 	diff, err := ensureGimmickSequence(s.users, userId, key)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("gimmick update sequence: %w", err)
 	}
 	return &pb.UpdateSequenceResponse{DiffUserData: diff}, nil
 }
@@ -97,7 +98,13 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
 
 	var ornamentRewards []*pb.GimmickReward
 	var sequenceCleared bool
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		// Unlock starts tracking a report. A tap can pay it only once all
+		// its conditions hold, before changing even the ornament's bit.
+		if !cat.Gimmick.CanClaimStory(user, req.GimmickSequenceScheduleId, req.GimmickSequenceId,
+			req.GimmickId, req.GimmickOrnamentIndex, gametime.NowMillis()) {
+			return
+		}
 		// The game offers a gimmick only once its own release condition holds
 		// (the 28 Lost Archives, released by finding another), so a claim is
 		// granted. Refusing when this server's reading of the condition
@@ -106,6 +113,18 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
 			log.Printf("[GimmickService] UpdateGimmickProgress: gimmick %d claimed before its release condition holds here; granted, as the game offered it", req.GimmickId)
 		}
 		nowMillis := gametime.NowMillis()
+		if req.GimmickId == masterdata.RoomDropID {
+			key := masterdata.RoomDropKey
+			if req.GimmickSequenceScheduleId != key.GimmickSequenceScheduleId || req.GimmickSequenceId != key.GimmickSequenceId ||
+				req.GimmickOrnamentIndex != key.GimmickOrnamentIndex || cat.PortalCageFruit == nil {
+				return
+			}
+			if n := cat.PortalCageFruit.Stock(*user, nowMillis); n > 0 {
+				ornamentRewards = lostItemDraws(user, cat.QuestHandler.Granter, cat.Gimmick.GimmickType(req.GimmickId), n, nowMillis)
+				masterdata.CollectRoomDrop(user, nowMillis)
+			}
+			return
+		}
 		progressKey := store.GimmickKey{
 			GimmickSequenceScheduleId: req.GimmickSequenceScheduleId,
 			GimmickSequenceId:         req.GimmickSequenceId,
@@ -121,7 +140,8 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
 			GimmickId:                 req.GimmickId,
 			GimmickOrnamentIndex:      req.GimmickOrnamentIndex,
 		}
-		ornament := user.Gimmick.OrnamentProgress[ornamentKey]
+		ornament, tapped := user.Gimmick.OrnamentProgress[ornamentKey]
+		before := ornament // Bunker: the pile's last tap (bunker_lost_items.go)
 		ornament.Key = ornamentKey
 		ornament.ProgressValueBit = req.ProgressValueBit
 		ornament.BaseDatetime = nowMillis
@@ -150,12 +170,16 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
 					req.GimmickId, req.GimmickOrnamentIndex)
 				break
 			}
-			cat.QuestHandler.Granter.GrantFull(user, model.PossessionType(r.PossessionType), r.PossessionId, r.Count, nowMillis)
-			ornamentRewards = append(ornamentRewards, &pb.GimmickReward{
-				PossessionType: r.PossessionType,
-				PossessionId:   r.PossessionId,
-				Count:          r.Count,
-			})
+			// Each hidden Black Bird pays once: a repeated tap of a found one
+			// only re-marks it (Lunar Tear 3bea489).
+			if !tapped {
+				cat.QuestHandler.Granter.GrantFull(user, model.PossessionType(r.PossessionType), r.PossessionId, r.Count, nowMillis)
+				ornamentRewards = append(ornamentRewards, &pb.GimmickReward{
+					PossessionType: r.PossessionType,
+					PossessionId:   r.PossessionId,
+					Count:          r.Count,
+				})
+			}
 			progress.IsGimmickCleared = true
 			sequenceCleared = markSequenceClearedOnce(user, cat, req.GimmickSequenceScheduleId, req.GimmickSequenceId, nowMillis)
 
@@ -184,16 +208,16 @@ func (s *GimmickServiceServer) UpdateGimmickProgress(ctx context.Context, req *p
 			//   * type 2 — "Lost Items" in the cage
 			//   * type 8 — Lost Items (map variant)
 			// cageDrop draws from the Cage's ornament rewards instead.
-			dropType, dropId, dropCount := lostItemDrop(cat.Gimmick.GimmickType(req.GimmickId))
-			cat.QuestHandler.Granter.GrantFull(user, dropType, dropId, dropCount, nowMillis)
-			ornamentRewards = append(ornamentRewards, &pb.GimmickReward{
-				PossessionType: int32(dropType),
-				PossessionId:   dropId,
-				Count:          dropCount,
-			})
+			// Bunker: a Lost Items pile pays each item it holds (bunker_lost_items.go).
+			interval, piled := gimmickIntervals()[req.GimmickId]
+			draws := lostItemPile(interval, piled, before, tapped, nowMillis)
+			ornamentRewards = append(ornamentRewards, lostItemDraws(user, cat.QuestHandler.Granter, cat.Gimmick.GimmickType(req.GimmickId), draws, nowMillis)...)
 		}
 		user.Gimmick.Progress[progressKey] = progress
 	})
+	if err != nil {
+		return nil, fmt.Errorf("gimmick update gimmick progress: %w", err)
+	}
 
 	var clearReward []*pb.GimmickReward
 	if sequenceCleared {
@@ -236,46 +260,24 @@ func (s *GimmickServiceServer) InitSequenceSchedule(ctx context.Context, _ *empt
 	log.Printf("[GimmickService] InitSequenceSchedule")
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	now := gametime.NowMillis()
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		eligible := s.holder.Get().Gimmick.ActiveScheduleKeys(*user, now)
-		eligibleSet := make(map[store.GimmickSequenceKey]struct{}, len(eligible))
-		for _, key := range eligible {
-			eligibleSet[key] = struct{}{}
-		}
-		pruned := 0
-		for key, entry := range user.Gimmick.Sequences {
-			if _, ok := eligibleSet[key]; ok {
-				continue
-			}
-			if entry.IsGimmickSequenceCleared {
-				continue
-			}
-			delete(user.Gimmick.Sequences, key)
-			pruned++
-		}
-
-		added := 0
-		for _, key := range eligible {
-			if len(user.Gimmick.Sequences) >= masterdata.MaxUserGimmickRows {
-				break
-			}
-			if _, exists := user.Gimmick.Sequences[key]; !exists {
-				user.Gimmick.Sequences[key] = store.GimmickSequenceState{Key: key}
-				added++
-			}
-		}
+		pruned, added := syncSequenceSchedules(user, eligible)
 		if pruned > 0 || added > 0 {
 			log.Printf("[GimmickService] InitSequenceSchedule: pruned %d stale, added %d sequences (total %d, eligible %d, cap %d)",
 				pruned, added, len(user.Gimmick.Sequences), len(eligible), masterdata.MaxUserGimmickRows)
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("gimmick init sequence schedule: %w", err)
+	}
 	return &pb.InitSequenceScheduleResponse{}, nil
 }
 
 func (s *GimmickServiceServer) Unlock(ctx context.Context, req *pb.UnlockRequest) (*pb.UnlockResponse, error) {
 	log.Printf("[GimmickService] Unlock: gimmickKeys=%d", len(req.GimmickKey))
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		for _, item := range req.GimmickKey {
 			key := store.GimmickKey{
 				GimmickSequenceScheduleId: item.GimmickSequenceScheduleId,
@@ -288,5 +290,55 @@ func (s *GimmickServiceServer) Unlock(ctx context.Context, req *pb.UnlockRequest
 			user.Gimmick.Unlocks[key] = unlock
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("gimmick unlock: %w", err)
+	}
 	return &pb.UnlockResponse{}, nil
+}
+
+// syncSequenceSchedules gives each eligible schedule its first sequence when
+// the save has none of the schedule's sequences, and drops the uncleared rows
+// of schedules no longer eligible. Bunker: a schedule is one row at the step
+// the player has reached, as the live game kept it (an official dump has one
+// row per schedule, a Hidden Story at its last, cleared step). Matching the
+// first step exactly re-added it beside the cleared step and reopened every
+// Hidden Story on cleared maps (tester report, re[in]comp 1.6); a schedule's
+// later, uncleared step was dropped as not eligible.
+func syncSequenceSchedules(user *store.UserState, eligible []store.GimmickSequenceKey) (pruned, added int) {
+	first := make(map[int32]int32, len(eligible))
+	for _, key := range eligible {
+		first[key.GimmickSequenceScheduleId] = key.GimmickSequenceId
+	}
+	later := map[int32]bool{} // schedules with a row past their first step
+	for key := range user.Gimmick.Sequences {
+		if f, ok := first[key.GimmickSequenceScheduleId]; ok && key.GimmickSequenceId != f {
+			later[key.GimmickSequenceScheduleId] = true
+		}
+	}
+	for key, entry := range user.Gimmick.Sequences {
+		if entry.IsGimmickSequenceCleared {
+			continue
+		}
+		f, ok := first[key.GimmickSequenceScheduleId]
+		if ok && (key.GimmickSequenceId != f || !later[key.GimmickSequenceScheduleId]) {
+			continue
+		}
+		delete(user.Gimmick.Sequences, key)
+		pruned++
+	}
+	have := make(map[int32]bool, len(user.Gimmick.Sequences))
+	for key := range user.Gimmick.Sequences {
+		have[key.GimmickSequenceScheduleId] = true
+	}
+	for _, key := range eligible {
+		if len(user.Gimmick.Sequences) >= masterdata.MaxUserGimmickRows {
+			break
+		}
+		if !have[key.GimmickSequenceScheduleId] {
+			user.Gimmick.Sequences[key] = store.GimmickSequenceState{Key: key}
+			have[key.GimmickSequenceScheduleId] = true
+			added++
+		}
+	}
+	return pruned, added
 }

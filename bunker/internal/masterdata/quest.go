@@ -5,6 +5,7 @@ import (
 	"log"
 	"sort"
 
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -13,12 +14,20 @@ type BattleDropInfo struct {
 	BattleDropCategoryId int32
 }
 
+type SceneChoiceKey struct {
+	QuestSceneId  int32
+	QuestFlowType model.QuestFlowType
+	ChoiceNumber  int32
+}
+
 type QuestCatalog struct {
 	BossCountByQuestId                 map[int32]int64
 	SceneById                          map[int32]EntityMQuestScene
 	MissionById                        map[int32]EntityMQuestMission
 	QuestById                          map[int32]EntityMQuest
 	MissionIdsByQuestId                map[int32][]int32
+	InvisibleMissionIdsByQuestId       map[int32][]int32
+	MissionConditionValuesByGroupId    map[int32][]int32
 	RouteIdByQuestId                   map[int32]int32
 	SceneIdsByQuestId                  map[int32][]int32
 	OrderedQuestIds                    []int32
@@ -29,10 +38,16 @@ type QuestCatalog struct {
 	ReleaseConditionsByGroupId         map[int32][]EntityMWeaponStoryReleaseConditionGroup
 	SceneGrantsBySceneId               map[int32][]EntityMUserQuestSceneGrantPossession
 	BattleDropRewardById               map[int32]EntityMBattleDropReward
+	PartsRunByDropRewardId             map[int32][]int32 // memoir drop row -> the parts ids its run picks among
+	DungeonFloorByQuestId              map[int32]int32
+	DropInitialLotteryByRarity         map[int32][]PartsLotteryWeight // memoir rarity -> how often drop rows carry each rank
 	PickupRewardIdsByGroupId           map[int32][]int32
 	BattleDropsByQuestId               map[int32][]BattleDropInfo
 	ReplayFlowRewardsByGroupId         map[int32][]EntityMQuestReplayFlowRewardGroup
+	SceneChoiceEffectIdByKey           map[SceneChoiceKey]int32
+	SceneChoiceGroupingIdByEffectId    map[int32]int32
 	RentalQuestIds                     map[int32]bool
+	RentalDeckPowerByQuestId           map[int32]int32
 	TutorialUnlockConditions           []EntityMTutorialUnlockCondition
 	ChapterLastSceneByQuestId          map[int32]int32
 	SeasonIdByRouteId                  map[int32]int32
@@ -40,9 +55,12 @@ type QuestCatalog struct {
 	RouteCompletionQuestId             map[int32]int32
 	BattleOnlyTargetSceneByQuestId     map[int32]int32
 	MainQuestChapterIdByQuestId        map[int32]int32
+	MainQuestDifficultyByQuestId       map[int32]int32
 	EventQuestTypeByChapterId          map[int32]int32
-	MissionConditionValues             map[int32][]int32 // QuestMissionConditionValueGroupId -> values by SortOrder
 	QuestBonus                         *QuestBonusCatalog
+	GuerrillaFreeOpens                 []EntityMEventQuestGuerrillaFreeOpen
+	DailyQuests                        *DailyQuestCatalog
+	MissionConditionValues             map[int32][]int32 // Bunker's name for MissionConditionValuesByGroupId (values by SortOrder)
 	ImportantItemEffects               *ImportantItemEffectCatalog
 	LimitContent                       *LimitContentCatalog
 
@@ -52,8 +70,10 @@ type QuestCatalog struct {
 	CostumeMaxLevelByRarity map[int32]NumericalFunc
 	MaxStaminaByLevel       map[int32]int32
 
-	CostumeById map[int32]EntityMCostume
-	WeaponById  map[int32]EntityMWeapon
+	CostumeById           map[int32]EntityMCostume
+	WeaponById            map[int32]EntityMWeapon
+	CostumeEnhancedById   map[int32]EntityMCostumeEnhanced
+	CompanionEnhancedById map[int32]EntityMCompanionEnhanced
 
 	WeaponSkillSlots   map[int32][]int32
 	WeaponAbilitySlots map[int32][]int32
@@ -80,6 +100,17 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load quest mission table: %w", err)
 	}
+
+	missionValueRows, err := utils.ReadTable[EntityMQuestMissionConditionValueGroup]("m_quest_mission_condition_value_group")
+	if err != nil {
+		return nil, fmt.Errorf("load quest mission condition value group table: %w", err)
+	}
+	sort.Slice(missionValueRows, func(i, j int) bool {
+		if missionValueRows[i].QuestMissionConditionValueGroupId != missionValueRows[j].QuestMissionConditionValueGroupId {
+			return missionValueRows[i].QuestMissionConditionValueGroupId < missionValueRows[j].QuestMissionConditionValueGroupId
+		}
+		return missionValueRows[i].SortOrder < missionValueRows[j].SortOrder
+	})
 
 	quests, err := utils.ReadTable[EntityMQuest]("m_quest")
 	if err != nil {
@@ -203,6 +234,28 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		return replayFlowRewards[i].SortOrder < replayFlowRewards[j].SortOrder
 	})
 
+	sceneChoices, err := utils.ReadTable[EntityMQuestSceneChoice]("m_quest_scene_choice")
+	if err != nil {
+		return nil, fmt.Errorf("load quest scene choice table: %w", err)
+	}
+	sceneChoiceEffectIdByKey := make(map[SceneChoiceKey]int32, len(sceneChoices))
+	for _, choice := range sceneChoices {
+		sceneChoiceEffectIdByKey[SceneChoiceKey{
+			QuestSceneId:  choice.MainFlowQuestSceneId,
+			QuestFlowType: model.QuestFlowType(choice.QuestFlowType),
+			ChoiceNumber:  choice.ChoiceNumber,
+		}] = choice.QuestSceneChoiceEffectId
+	}
+
+	sceneChoiceEffects, err := utils.ReadTable[EntityMQuestSceneChoiceEffect]("m_quest_scene_choice_effect")
+	if err != nil {
+		return nil, fmt.Errorf("load quest scene choice effect table: %w", err)
+	}
+	sceneChoiceGroupingIdByEffectId := make(map[int32]int32, len(sceneChoiceEffects))
+	for _, effect := range sceneChoiceEffects {
+		sceneChoiceGroupingIdByEffectId[effect.QuestSceneChoiceEffectId] = effect.QuestSceneChoiceGroupingId
+	}
+
 	missionRewards, err := utils.ReadTable[EntityMQuestMissionReward]("m_quest_mission_reward")
 	if err != nil {
 		return nil, fmt.Errorf("load quest mission reward table: %w", err)
@@ -223,9 +276,9 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		return nil, fmt.Errorf("load weapon ability group table: %w", err)
 	}
 
-	releaseConditions, err := utils.ReadTable[EntityMWeaponStoryReleaseConditionGroup]("m_weapon_story_release_condition_group")
+	releaseConditions, err := readWeaponStoryReleaseConditions()
 	if err != nil {
-		return nil, fmt.Errorf("load weapon story release condition table: %w", err)
+		return nil, err
 	}
 	releaseConditions = withWeaponStoryOperations(releaseConditions)
 
@@ -341,6 +394,24 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		costumeById[cm.CostumeId] = cm
 	}
 
+	costumeEnhancedRows, err := utils.ReadTable[EntityMCostumeEnhanced]("m_costume_enhanced")
+	if err != nil {
+		return nil, fmt.Errorf("load costume enhanced table: %w", err)
+	}
+	costumeEnhancedById := make(map[int32]EntityMCostumeEnhanced, len(costumeEnhancedRows))
+	for _, r := range costumeEnhancedRows {
+		costumeEnhancedById[r.CostumeEnhancedId] = r
+	}
+
+	companionEnhancedRows, err := utils.ReadTable[EntityMCompanionEnhanced]("m_companion_enhanced")
+	if err != nil {
+		return nil, fmt.Errorf("load companion enhanced table: %w", err)
+	}
+	companionEnhancedById := make(map[int32]EntityMCompanionEnhanced, len(companionEnhancedRows))
+	for _, r := range companionEnhancedRows {
+		companionEnhancedById[r.CompanionEnhancedId] = r
+	}
+
 	weaponById := make(map[int32]EntityMWeapon, len(weapons))
 	for _, w := range weapons {
 		weaponById[w.WeaponId] = w
@@ -367,6 +438,12 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		missionById[mission.QuestMissionId] = mission
 	}
 
+	missionConditionValuesByGroupId := make(map[int32][]int32)
+	for _, row := range missionValueRows {
+		missionConditionValuesByGroupId[row.QuestMissionConditionValueGroupId] = append(
+			missionConditionValuesByGroupId[row.QuestMissionConditionValueGroupId], row.ConditionValue)
+	}
+
 	questById := make(map[int32]EntityMQuest, len(quests))
 	for _, quest := range quests {
 		questById[quest.QuestId] = quest
@@ -378,12 +455,14 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 			missionIdsByGroupId[mg.QuestMissionGroupId], mg.QuestMissionId)
 	}
 	missionIdsByQuestId := make(map[int32][]int32)
+	invisibleMissionIdsByQuestId := make(map[int32][]int32)
 	for questId, quest := range questById {
-		missionIds := missionIdsByGroupId[quest.QuestMissionGroupId]
-		if len(missionIds) == 0 {
-			continue
+		if missionIds := missionIdsByGroupId[quest.QuestMissionGroupId]; len(missionIds) > 0 {
+			missionIdsByQuestId[questId] = append([]int32(nil), missionIds...)
 		}
-		missionIdsByQuestId[questId] = append([]int32(nil), missionIds...)
+		if missionIds := missionIdsByGroupId[quest.InvisibleQuestMissionGroupId]; len(missionIds) > 0 {
+			invisibleMissionIdsByQuestId[questId] = append([]int32(nil), missionIds...)
+		}
 	}
 
 	chapterBySequenceId := make(map[int32]EntityMMainQuestChapter, len(chapters))
@@ -391,11 +470,32 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		chapterBySequenceId[chapter.MainQuestSequenceGroupId] = chapter
 	}
 	routeIdByQuestId := make(map[int32]int32)
-	mainQuestChapterIdByQuestId := make(map[int32]int32)
 	for _, sequence := range sequences {
 		if chapter, ok := chapterBySequenceId[sequence.MainQuestSequenceId]; ok {
 			routeIdByQuestId[sequence.QuestId] = chapter.MainQuestRouteId
-			mainQuestChapterIdByQuestId[sequence.QuestId] = chapter.MainQuestChapterId
+		}
+	}
+
+	sequenceGroups, err := utils.ReadTable[EntityMMainQuestSequenceGroup]("m_main_quest_sequence_group")
+	if err != nil {
+		return nil, fmt.Errorf("load main quest sequence group table: %w", err)
+	}
+	questIdsBySequenceId := make(map[int32][]int32)
+	for _, sequence := range sequences {
+		questIdsBySequenceId[sequence.MainQuestSequenceId] = append(questIdsBySequenceId[sequence.MainQuestSequenceId], sequence.QuestId)
+	}
+	sequenceGroupsByGroupId := make(map[int32][]EntityMMainQuestSequenceGroup)
+	for _, row := range sequenceGroups {
+		sequenceGroupsByGroupId[row.MainQuestSequenceGroupId] = append(sequenceGroupsByGroupId[row.MainQuestSequenceGroupId], row)
+	}
+	mainQuestChapterIdByQuestId := make(map[int32]int32)
+	mainQuestDifficultyByQuestId := make(map[int32]int32)
+	for _, chapter := range chapters {
+		for _, row := range sequenceGroupsByGroupId[chapter.MainQuestSequenceGroupId] {
+			for _, questId := range questIdsBySequenceId[row.MainQuestSequenceId] {
+				mainQuestChapterIdByQuestId[questId] = chapter.MainQuestChapterId
+				mainQuestDifficultyByQuestId[questId] = row.DifficultyType
+			}
 		}
 	}
 
@@ -406,6 +506,34 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 	eventQuestTypeByChapterId := make(map[int32]int32, len(eventChapters))
 	for _, ec := range eventChapters {
 		eventQuestTypeByChapterId[ec.EventQuestChapterId] = ec.EventQuestType
+	}
+
+	eventSequenceGroups, err := utils.ReadTable[EntityMEventQuestSequenceGroup]("m_event_quest_sequence_group")
+	if err != nil {
+		return nil, fmt.Errorf("load event quest sequence group table: %w", err)
+	}
+	eventSequences, err := utils.ReadTable[EntityMEventQuestSequence]("m_event_quest_sequence")
+	if err != nil {
+		return nil, fmt.Errorf("load event quest sequence table: %w", err)
+	}
+	eventSequenceIdsByGroupId := make(map[int32][]int32, len(eventSequenceGroups))
+	for _, g := range eventSequenceGroups {
+		eventSequenceIdsByGroupId[g.EventQuestSequenceGroupId] = append(eventSequenceIdsByGroupId[g.EventQuestSequenceGroupId], g.EventQuestSequenceId)
+	}
+	eventSequencesById := make(map[int32][]EntityMEventQuestSequence, len(eventSequences))
+	for _, seq := range eventSequences {
+		eventSequencesById[seq.EventQuestSequenceId] = append(eventSequencesById[seq.EventQuestSequenceId], seq)
+	}
+	dungeonFloorByQuestId := make(map[int32]int32)
+	for _, ec := range eventChapters {
+		if model.EventQuestType(ec.EventQuestType) != model.EventQuestTypeDungeon {
+			continue
+		}
+		for _, sequenceId := range eventSequenceIdsByGroupId[ec.EventQuestSequenceGroupId] {
+			for _, seq := range eventSequencesById[sequenceId] {
+				dungeonFloorByQuestId[seq.QuestId] = seq.SortOrder
+			}
+		}
 	}
 
 	sortedChapters := make([]EntityMMainQuestChapter, len(chapters))
@@ -488,6 +616,9 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 	for _, bdr := range battleDropRewards {
 		battleDropRewardById[bdr.BattleDropRewardId] = bdr
 	}
+
+	partsRunByDropRewardId := buildPartsRuns(battleDropRewards, partsCatalog)
+	dropInitialLotteryByRarity := buildDropInitialLotteries(battleDropRewards, partsCatalog)
 
 	pickupRewardIdsByGroupId := make(map[int32][]int32)
 	for _, pg := range pickupRewardGroups {
@@ -574,34 +705,30 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 	for _, rd := range rentalDecks {
 		rentalBattleGroups[rd.BattleGroupId] = true
 	}
-	rentalQuestIds := make(map[int32]bool)
-	for questId := range questById {
-		for _, sceneId := range sceneIdsByQuestId[questId] {
-			if groupId, ok := battleGroupBySceneId[sceneId]; ok && rentalBattleGroups[groupId] {
-				rentalQuestIds[questId] = true
-				break
-			}
-		}
+	rentalQuestIds := rentalQuestIdsByFirstFieldScene(scenes, battleGroupBySceneId, rentalBattleGroups)
+	// The result screen's deck is the first field scene's rental deck; its
+	// power is the one a big win is measured against.
+	rentalPowerByGroup := make(map[int32]int32, len(rentalDecks))
+	for _, rd := range rentalDecks {
+		rentalPowerByGroup[rd.BattleGroupId] = npcDeckByKey[npcDeckKey{rd.BattleNpcId, rd.DeckType, rd.BattleNpcDeckNumber}].Power
 	}
+	rentalDeckPowerByQuestId := rentalDeckPowerByFirstFieldScene(scenes, battleGroupBySceneId, rentalPowerByGroup)
 
-	missionValueRows, err := utils.ReadTable[EntityMQuestMissionConditionValueGroup]("m_quest_mission_condition_value_group")
-	if err != nil {
-		return nil, fmt.Errorf("load quest mission condition value group table: %w", err)
-	}
-	sort.Slice(missionValueRows, func(i, j int) bool {
-		if missionValueRows[i].QuestMissionConditionValueGroupId != missionValueRows[j].QuestMissionConditionValueGroupId {
-			return missionValueRows[i].QuestMissionConditionValueGroupId < missionValueRows[j].QuestMissionConditionValueGroupId
-		}
-		return missionValueRows[i].SortOrder < missionValueRows[j].SortOrder
-	})
-	missionConditionValues := make(map[int32][]int32)
-	for _, r := range missionValueRows {
-		missionConditionValues[r.QuestMissionConditionValueGroupId] = append(missionConditionValues[r.QuestMissionConditionValueGroupId], r.ConditionValue)
-	}
 	questBonus, err := LoadQuestBonusCatalog()
 	if err != nil {
 		return nil, err
 	}
+
+	guerrillaFreeOpens, err := utils.ReadTable[EntityMEventQuestGuerrillaFreeOpen]("m_event_quest_guerrilla_free_open")
+	if err != nil {
+		return nil, fmt.Errorf("load guerrilla free open table: %w", err)
+	}
+
+	dailyQuests, err := loadDailyQuestCatalog()
+	if err != nil {
+		return nil, err
+	}
+
 	importantItemEffects, err := LoadImportantItemEffectCatalog()
 	if err != nil {
 		return nil, err
@@ -612,10 +739,14 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 	}
 
 	return &QuestCatalog{
+		GuerrillaFreeOpens:                 guerrillaFreeOpens,
+		DailyQuests:                        dailyQuests,
 		SceneById:                          sceneById,
 		MissionById:                        missionById,
 		QuestById:                          questById,
 		MissionIdsByQuestId:                missionIdsByQuestId,
+		InvisibleMissionIdsByQuestId:       invisibleMissionIdsByQuestId,
+		MissionConditionValuesByGroupId:    missionConditionValuesByGroupId,
 		RouteIdByQuestId:                   routeIdByQuestId,
 		SceneIdsByQuestId:                  sceneIdsByQuestId,
 		OrderedQuestIds:                    orderedQuestIds,
@@ -626,10 +757,16 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		ReleaseConditionsByGroupId:         releaseConditionsByGroupId,
 		SceneGrantsBySceneId:               sceneGrantsBySceneId,
 		BattleDropRewardById:               battleDropRewardById,
+		PartsRunByDropRewardId:             partsRunByDropRewardId,
+		DungeonFloorByQuestId:              dungeonFloorByQuestId,
+		DropInitialLotteryByRarity:         dropInitialLotteryByRarity,
 		PickupRewardIdsByGroupId:           pickupRewardIdsByGroupId,
 		BattleDropsByQuestId:               battleDropsByQuestId,
 		ReplayFlowRewardsByGroupId:         replayFlowRewardsByGroupId,
+		SceneChoiceEffectIdByKey:           sceneChoiceEffectIdByKey,
+		SceneChoiceGroupingIdByEffectId:    sceneChoiceGroupingIdByEffectId,
 		RentalQuestIds:                     rentalQuestIds,
+		RentalDeckPowerByQuestId:           rentalDeckPowerByQuestId,
 		TutorialUnlockConditions:           tutorialUnlockConds,
 		ChapterLastSceneByQuestId:          chapterLastSceneByQuestId,
 		SeasonIdByRouteId:                  seasonIdByRouteId,
@@ -637,8 +774,9 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		RouteCompletionQuestId:             routeCompletionQuestId,
 		BattleOnlyTargetSceneByQuestId:     battleOnlyTargetSceneByQuestId,
 		MainQuestChapterIdByQuestId:        mainQuestChapterIdByQuestId,
+		MainQuestDifficultyByQuestId:       mainQuestDifficultyByQuestId,
 		EventQuestTypeByChapterId:          eventQuestTypeByChapterId,
-		MissionConditionValues:             missionConditionValues,
+		MissionConditionValues:             missionConditionValuesByGroupId,
 		QuestBonus:                         questBonus,
 		ImportantItemEffects:               importantItemEffects,
 		LimitContent:                       limitContent,
@@ -649,8 +787,10 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 		CostumeMaxLevelByRarity: costumeMaxLevelByRarity,
 		MaxStaminaByLevel:       maxStaminaByLevel,
 
-		CostumeById: costumeById,
-		WeaponById:  weaponById,
+		CostumeById:           costumeById,
+		WeaponById:            weaponById,
+		CostumeEnhancedById:   costumeEnhancedById,
+		CompanionEnhancedById: companionEnhancedById,
 
 		WeaponSkillSlots:   skillSlots,
 		WeaponAbilitySlots: abilitySlots,
@@ -663,6 +803,64 @@ func LoadQuestCatalog(partsCatalog *PartsCatalog) (*QuestCatalog, error) {
 func (q *QuestCatalog) BattleOnlyTargetSceneIdFor(questId int32) (int32, bool) {
 	v, ok := q.BattleOnlyTargetSceneByQuestId[questId]
 	return v, ok
+}
+
+// buildPartsRuns is in bunker_parts_drops.go (Bunker's port of the same upstream a2fc5a1 code).
+
+func (c *QuestCatalog) GuerrillaFreeOpenAt(nowMillis int64) (EntityMEventQuestGuerrillaFreeOpen, bool) {
+	for _, row := range c.GuerrillaFreeOpens {
+		if nowMillis >= row.StartDatetime && nowMillis < row.EndDatetime {
+			return row, true
+		}
+	}
+
+	return EntityMEventQuestGuerrillaFreeOpen{}, false
+}
+
+// The client's IsRentalDeck looks only at the quest's first field scene (lowest scene id); a later battle with an NPC deck does not lock the deck screen.
+func rentalQuestIdsByFirstFieldScene(scenes []EntityMQuestScene, battleGroupBySceneId map[int32]int32, rentalBattleGroups map[int32]bool) map[int32]bool {
+	firstFieldSceneId := make(map[int32]int32)
+	for _, scene := range scenes {
+		if model.QuestSceneType(scene.QuestSceneType) != model.QuestSceneTypeField {
+			continue
+		}
+
+		if first, ok := firstFieldSceneId[scene.QuestId]; !ok || scene.QuestSceneId < first {
+			firstFieldSceneId[scene.QuestId] = scene.QuestSceneId
+		}
+	}
+
+	rentalQuestIds := make(map[int32]bool)
+	for questId, sceneId := range firstFieldSceneId {
+		if groupId, ok := battleGroupBySceneId[sceneId]; ok && rentalBattleGroups[groupId] {
+			rentalQuestIds[questId] = true
+		}
+	}
+
+	return rentalQuestIds
+}
+
+// rentalDeckPowerByFirstFieldScene gives the power of the rental deck in each
+// quest's first field scene, the scene rentalQuestIdsByFirstFieldScene looks at.
+func rentalDeckPowerByFirstFieldScene(scenes []EntityMQuestScene, battleGroupBySceneId map[int32]int32, powerByGroup map[int32]int32) map[int32]int32 {
+	firstFieldSceneId := make(map[int32]int32)
+	for _, scene := range scenes {
+		if model.QuestSceneType(scene.QuestSceneType) != model.QuestSceneTypeField {
+			continue
+		}
+		if first, ok := firstFieldSceneId[scene.QuestId]; !ok || scene.QuestSceneId < first {
+			firstFieldSceneId[scene.QuestId] = scene.QuestSceneId
+		}
+	}
+	powers := make(map[int32]int32)
+	for questId, sceneId := range firstFieldSceneId {
+		if groupId, ok := battleGroupBySceneId[sceneId]; ok {
+			if power, rental := powerByGroup[groupId]; rental {
+				powers[questId] = power
+			}
+		}
+	}
+	return powers
 }
 
 // countQuestBosses indexes the boss enemies in each quest for mission progress.

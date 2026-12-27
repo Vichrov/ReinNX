@@ -21,8 +21,8 @@ import (
 // from the game's web API. summon_events.json holds each level's main prizes
 // as an event guide lists them where it does, else the event's weapons and
 // Advanced Handbooks, and filler and odds after the one box on record (the
-// JP Variation: Aurora Dynast, 2021). All of an event's ticket tiers draw from
-// one box.
+// JP Variation: Aurora Dynast, 2021). Calendar and Content masters with
+// first-run quests use the dated levels and independent ticket tiers.
 //
 //go:embed summon_events.json
 var eventSummonsJSON []byte
@@ -32,12 +32,18 @@ var eventSummonsJSON []byte
 // is a main prize (shown on the level's page) and a target (drawing every
 // target lets the player level up).
 type BoxPrize struct {
-	Type   int32 `json:"t"`
-	Id     int32 `json:"id"`
-	Count  int32 `json:"n"`
-	Stock  int32 `json:"stock"`
-	Target bool  `json:"target"`
-	Main   bool  `json:"main"`
+	// SavedSlot is the old stock index plus one, for restored boxes whose
+	// contents changed. Zero keeps the normal position in Items.
+	SavedSlot int32 `json:"-"`
+	// Previous records the old stack sizes when a pickup replaces one
+	// or more estimated rows. Only the current level carries progress.
+	Previous []StockCredit `json:"-"`
+	Type     int32         `json:"t"`
+	Id       int32         `json:"id"`
+	Count    int32         `json:"n"`
+	Stock    int32         `json:"stock"`
+	Target   bool          `json:"target"`
+	Main     bool          `json:"main"`
 	// Weight is an unlimited prize's share of the unlimited draws; 0 counts as
 	// 10, a common material's (chapterBoxCounts), so the shared pool is drawn
 	// alike as before and a level's own rarer prizes come up less often.
@@ -48,8 +54,10 @@ type BoxPrize struct {
 // probability Chance (every remaining one alike), else an unlimited prize
 // (the shared pool's or the level's own).
 type EventLevel struct {
-	Chance float64    `json:"chance"`
-	Items  []BoxPrize `json:"items"`
+	// Early boxes could be replenished after collecting all marked prizes.
+	ReplenishOnTargets bool       `json:"-"`
+	Chance             float64    `json:"chance"`
+	Items              []BoxPrize `json:"items"`
 	// Unlimited is the level's own unlimited prizes, drawn alike with the
 	// shared pool: the materials the game lists for the level
 	// (withListedPrizes), which the reconstructed box lacks.
@@ -61,6 +69,9 @@ type EventLevel struct {
 // rerun brought its own (Run), and the Vol. 2 and Vol. 3 summons added
 // partway through a run (OpensDays).
 type EventSummon struct {
+	// OwnPool restricts a restored box to the items listed for that level.
+	OwnPool bool  `json:"-"`
+	Notice  int32 `json:"-"`
 	Chapter int32 `json:"chapter"`
 	// Chapters are further quest chapters the summon is open with, as with
 	// Chapter (the once-per-day quests that drop one ticket).
@@ -68,12 +79,12 @@ type EventSummon struct {
 	// Run is the run (1 for the first) the summon is open in; 0: every run.
 	Run int32 `json:"run,omitempty"`
 	// OpensDays is the days into a run the summon opens.
-	OpensDays int32 `json:"opens_days,omitempty"`
-	Base    int32        `json:"base"`
-	Assets  []string     `json:"assets"`
-	Tickets []int32      `json:"tickets"`
-	Levels  []EventLevel `json:"levels"`
-	Src     string       `json:"src"`
+	OpensDays int32        `json:"opens_days,omitempty"`
+	Base      int32        `json:"base"`
+	Assets    []string     `json:"assets"`
+	Tickets   []int32      `json:"tickets"`
+	Levels    []EventLevel `json:"levels"`
+	Src       string       `json:"src"`
 }
 
 type eventSummonsFile struct {
@@ -192,8 +203,19 @@ func eventRuns(chapters map[int32]EntityMEventQuestChapter, chapter int32) (runs
 		}
 		ok = true
 	}
-	sort.Slice(runs, func(i, j int) bool { return runs[i].start < runs[j].start })
+	sortEventRuns(runs)
 	return runs, start, end, ok
+}
+
+// Content mode opens the original and rerun together. Map iteration order
+// must never decide which run receives the first set of tickets.
+func sortEventRuns(runs []eventRun) {
+	sort.Slice(runs, func(i, j int) bool {
+		if runs[i].start == runs[j].start {
+			return runs[i].chapter < runs[j].chapter
+		}
+		return runs[i].start < runs[j].start
+	})
 }
 
 // summonRuns is the runs an event summon is open in: its chapters' runs, only
@@ -204,7 +226,7 @@ func summonRuns(chapters map[int32]EntityMEventQuestChapter, ev EventSummon) (ru
 		more, _, _, _ := eventRuns(chapters, chapter)
 		runs = append(runs, more...)
 	}
-	sort.Slice(runs, func(i, j int) bool { return runs[i].start < runs[j].start })
+	sortEventRuns(runs)
 	if ev.Run > 0 {
 		if int(ev.Run) > len(runs) {
 			return nil, 0, 0, false
@@ -243,7 +265,17 @@ func AddEventSummons(entries []store.GachaCatalogEntry) []store.GachaCatalogEntr
 	for _, c := range rows {
 		chapters[c.EventQuestChapterId] = c
 	}
-	f = withListedPrizes(f, eventSummonListed(), materialRarity())
+	rarity := materialRarity()
+	f = withListedPrizes(f, eventSummonListed(), rarity)
+	if chapters[300].EventQuestLinkId == 5 && chapters[300+chapterRunStep].EventQuestLinkId == 100 {
+		routes, err := utils.ReadTable[EntityMPossessionAcquisitionRoute]("m_possession_acquisition_route")
+		if err != nil {
+			log.Printf("Variation summon routes: %v", err)
+		} else {
+			f = withVariationBoxes(f, routes, rarity)
+		}
+	}
+	f = withFeaturedLastLevels(f)
 	setEventSummons(f)
 	before := len(entries)
 	entries = addEventSummons(entries, f, chapters)
@@ -273,6 +305,7 @@ func addEventSummons(entries []store.GachaCatalogEntry, f eventSummonsFile, chap
 		allRuns[ev.Base] = runs
 		e := store.GachaCatalogEntry{
 			GachaId:             ev.Base,
+			InformationId:       ev.Notice,
 			GachaLabelType:      model.GachaLabelEvent,
 			GachaModeType:       model.GachaModeBox,
 			GachaAutoResetType:  model.GachaAutoResetNone,
@@ -289,14 +322,31 @@ func addEventSummons(entries []store.GachaCatalogEntry, f eventSummonsFile, chap
 			RelatedEventQuestChapterId: ev.Chapter,
 		}
 		phase := int32(1)
+		cost := int32(1)
+		if ev.OwnPool {
+			// Prices belong to the summon set, including its tier. Chapter
+			// 317 also has a later run with different tickets (set 324).
+			switch ev.Base / 1000 {
+			case 312, 313, 314, 315, 316, 317, 318, 319, 321:
+				cost = 5
+			case 322, 323, 324, 325, 327, 328, 329, 330, 331:
+				// Global players reported five tickets a draw from Blazing
+				// Daemon (May 2022) and still during 329 and 330 (July 2023),
+				// and nobody a return to one before the merged tickets (332).
+				// The Japanese price of these sets is unknown.
+				if !isJapaneseMaster() {
+					cost = 5
+				}
+			}
+		}
 		for _, ticket := range ev.Tickets {
 			for _, draws := range []int32{1, 10} {
 				e.PricePhases = append(e.PricePhases, store.GachaPricePhaseEntry{
 					PhaseId:      ev.Base*model.PhaseIdMultiplier + phase,
 					PriceType:    model.PriceTypeConsumableItem,
 					PriceId:      ticket,
-					Price:        draws,
-					RegularPrice: draws,
+					Price:        draws * cost,
+					RegularPrice: draws * cost,
 					DrawCount:    draws,
 				})
 				phase++

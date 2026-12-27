@@ -1,6 +1,8 @@
 package userdata
 
 import (
+	"maps"
+	"slices"
 	"sort"
 
 	"lunar-tear/server/internal/model"
@@ -16,8 +18,8 @@ func sortedQuestRecords(user store.UserState) []map[string]any {
 	sort.Ints(ids)
 
 	var replayQuestId int32
-	if user.MainQuest.SavedContext.Active && questHandler != nil {
-		if scene, ok := questHandler.SceneById[user.MainQuest.ProgressQuestSceneId]; ok {
+	if user.MainQuest.SavedContext.Active && masterRefs().questHandler != nil {
+		if scene, ok := masterRefs().questHandler.SceneById[user.MainQuest.ProgressQuestSceneId]; ok {
 			replayQuestId = scene.QuestId
 		}
 	}
@@ -51,26 +53,8 @@ func sortedQuestRecords(user store.UserState) []map[string]any {
 }
 
 func sortedQuestMissionRecords(user store.UserState) []map[string]any {
-	questMissions := make(map[store.QuestMissionKey]store.UserQuestMissionState, len(user.QuestMissions))
-	for key, qm := range user.QuestMissions {
-		questMissions[key] = qm
-	}
-	// Force-clear hidden-story quest-missions so their report gimmicks unlock.
-	for _, key := range hiddenStoryRequirements().QuestMissions {
-		if existing, ok := questMissions[key]; ok && existing.IsClear {
-			continue
-		}
-		questMissions[key] = store.UserQuestMissionState{
-			QuestId:             key.QuestId,
-			QuestMissionId:      key.QuestMissionId,
-			IsClear:             true,
-			LatestClearDatetime: user.GameStartDatetime,
-			LatestVersion:       user.GameStartDatetime,
-		}
-	}
-
-	keys := make([]store.QuestMissionKey, 0, len(questMissions))
-	for key := range questMissions {
+	keys := make([]store.QuestMissionKey, 0, len(user.QuestMissions))
+	for key := range user.QuestMissions {
 		keys = append(keys, key)
 	}
 	sort.Slice(keys, func(i, j int) bool {
@@ -81,7 +65,7 @@ func sortedQuestMissionRecords(user store.UserState) []map[string]any {
 	})
 	records := make([]map[string]any, 0, len(keys))
 	for _, key := range keys {
-		row := questMissions[key]
+		row := user.QuestMissions[key]
 		records = append(records, map[string]any{
 			"userId":              user.UserId,
 			"questId":             row.QuestId,
@@ -134,10 +118,10 @@ func init() {
 		return s
 	})
 	register("IUserMainQuestSeasonRoute", func(user store.UserState) string {
-		if questHandler == nil {
+		if masterRefs().questHandler == nil {
 			return "[]"
 		}
-		pairs := questHandler.SeasonRoutesFor(&user)
+		pairs := masterRefs().questHandler.SeasonRoutesFor(&user)
 		if len(pairs) == 0 {
 			return "[]"
 		}
@@ -287,10 +271,60 @@ func init() {
 		})
 		return out
 	})
-	registerStatic(
-		"IUserEventQuestDailyGroupCompleteReward",
-		"IUserQuestReplayFlowRewardGroup",
-		"IUserQuestSceneChoice",
-		"IUserQuestSceneChoiceHistory",
-	)
+	register("IUserQuestReplayFlowRewardGroup", func(user store.UserState) string {
+		records := make([]map[string]any, 0, len(user.QuestReplayFlowRewardGroups))
+		for _, id := range slices.Sorted(maps.Keys(user.QuestReplayFlowRewardGroups)) {
+			row := user.QuestReplayFlowRewardGroups[id]
+			records = append(records, map[string]any{
+				"userId":                       user.UserId,
+				"questReplayFlowRewardGroupId": id,
+				"receiveDatetime":              row.ReceiveDatetime,
+				"latestVersion":                row.LatestVersion,
+			})
+		}
+		s, _ := utils.EncodeJSONMaps(records...)
+		return s
+	})
+	register("IUserQuestSceneChoice", func(user store.UserState) string {
+		records := make([]map[string]any, 0, len(user.QuestSceneChoices))
+		for _, id := range slices.Sorted(maps.Keys(user.QuestSceneChoices)) {
+			row := user.QuestSceneChoices[id]
+			records = append(records, map[string]any{
+				"userId":                     user.UserId,
+				"questSceneChoiceGroupingId": id,
+				"questSceneChoiceEffectId":   row.QuestSceneChoiceEffectId,
+				"latestVersion":              row.LatestVersion,
+			})
+		}
+		s, _ := utils.EncodeJSONMaps(records...)
+		return s
+	})
+	register("IUserQuestSceneChoiceHistory", func(user store.UserState) string {
+		records := make([]map[string]any, 0, len(user.QuestSceneChoiceHistories))
+		for _, id := range slices.Sorted(maps.Keys(user.QuestSceneChoiceHistories)) {
+			row := user.QuestSceneChoiceHistories[id]
+			records = append(records, map[string]any{
+				"userId":                   user.UserId,
+				"questSceneChoiceEffectId": id,
+				"choiceDatetime":           row.ChoiceDatetime,
+				"latestVersion":            row.LatestVersion,
+			})
+		}
+		s, _ := utils.EncodeJSONMaps(records...)
+		return s
+	})
+	register("IUserEventQuestDailyGroupCompleteReward", func(user store.UserState) string {
+		if user.DailyGroupReward.LastRewardReceiveEventQuestDailyGroupId == 0 {
+			return "[]"
+		}
+
+		s, _ := utils.EncodeJSONMaps(map[string]any{
+			"userId": user.UserId,
+			"lastRewardReceiveEventQuestDailyGroupId": user.DailyGroupReward.LastRewardReceiveEventQuestDailyGroupId,
+			"lastRewardReceiveDatetime":               user.DailyGroupReward.LastRewardReceiveDatetime,
+			"latestVersion":                           user.DailyGroupReward.LatestVersion,
+		})
+
+		return s
+	})
 }

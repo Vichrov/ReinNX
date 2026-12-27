@@ -57,7 +57,7 @@ const (
 )
 
 func IsMaterialBanner(labelType int32) bool {
-	return labelType == GachaLabelChapter || labelType == GachaLabelRecycle || labelType == GachaLabelPortalCage
+	return labelType == GachaLabelChapter || labelType == GachaLabelRecycle
 }
 
 const MomBannerDomainGacha int32 = 1
@@ -107,6 +107,13 @@ type DupExchangeEntry struct {
 const DefaultDailyDrawLimit int32 = 5
 
 const (
+	DailyGachaBannerAssetName       = "daily_1"
+	DailyGachaDrawCount       int32 = 5
+	DailyGachaFunctionIndexId int32 = 1
+	DailyGachaFunctionPhaseId int32 = 2
+)
+
+const (
 	BoxPoolMaxItems    int   = 50
 	BoxPoolMinItems    int   = 5
 	BoxItemDefaultMax  int32 = 10
@@ -123,4 +130,11 @@ const (
 	LegacyChapterGachaIdBase int32 = 200000
 )
 
+// Bunker's summon rules still price ticket options with this id; upstream
+// reads it from GameConfig.ConsumableItemIdForPremiumGachaTicket.
 const ConsumableIdPremiumTicket int32 = 1002 // m_config CONSUMABLE_ITEM_ID_FOR_PREMIUM_GACHA_TICKET
+
+// Bunker: Premium Summon Ticket x10, one ticket for a ten-draw.
+const ConsumableIdPremiumTicketTen int32 = 1003
+
+const ConsumableIdChapterTicket int32 = 2

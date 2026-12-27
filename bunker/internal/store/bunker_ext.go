@@ -10,10 +10,7 @@ import (
 // stored as one JSON document per user (table user_bunker_ext), so new fields
 // need no migration.
 type ExtState struct {
-	PanelPagesImported map[int32]int64    `json:"panelPagesImported,omitempty"`
-	LevelBonusKept     map[int32]int32    `json:"levelBonusKept,omitempty"`
-	AutoConverts       []AutoConvertState `json:"autoConverts,omitempty"`
-	MissionsVersion    int32              `json:"missionsVersion,omitempty"`
+	MissionsVersion int32 `json:"missionsVersion,omitempty"`
 	// Rules differing from the legacy Global ID-only mission rules. This
 	// prevents stale regional completions from paying after an update/import.
 	MissionRuleRevisions map[int32]string `json:"missionRuleRevisions,omitempty"`
@@ -54,10 +51,42 @@ type ExtState struct {
 	// PanelMissions are the Anecdotes' panel sheets, by web panel mission
 	// (one per run: the Original calendar's copies have ids of their own).
 	PanelMissions map[int32]PanelMissionState `json:"panelMissions,omitempty"`
+	// PanelPagesImported are the Anecdote story pages a save made from an
+	// official dump had completed (page id -> time; internal/userdump). The dump
+	// names the pages, not the sheets behind them, so they are kept as they came
+	// and never change afterwards.
+	PanelPagesImported map[int32]int64 `json:"panelPagesImported,omitempty"`
+	// ReplayFlowRewards are the replay-flow reward groups the player has been
+	// paid (QuestReplayFlowRewardGroupId -> when): each pays once
+	// (questflow/bunker_replay_rewards.go).
+	ReplayFlowRewards map[int32]int64 `json:"replayFlowRewards,omitempty"`
+	// OfficialMissions marks a save made from an official dump whose missions
+	// the server has not tracked yet: the game counted them, so the first
+	// request recounts nothing and starts the play history from them
+	// (missions.Track).
+	OfficialMissions bool `json:"officialMissions,omitempty"`
+	// ImportedBigHunt and ImportedLabyrinths mark a save made from an official
+	// dump whose Subjugation scores and Fate Board climbs (by event chapter)
+	// still belong to the schedule, week and seasons the account was last
+	// played in. The first request moves the scores to the ones open now
+	// (missions.Track); opening a Fate Board joins its open season with the
+	// climb as it was (service's joinLabyrinthSeason).
+	ImportedBigHunt    bool           `json:"importedBigHunt,omitempty"`
+	ImportedLabyrinths map[int32]bool `json:"importedLabyrinths,omitempty"`
+	// LevelBonusKept are level bonuses of costumes the player no longer has,
+	// from an official dump (CostumeId -> highest bonus level released): the
+	// game went on counting them for the character.
+	LevelBonusKept map[int32]int32 `json:"levelBonusKept,omitempty"`
+	// AutoConverts are the latest conversion of each item the game converted
+	// for the player (IUserPossessionAutoConvert): from an official dump, then
+	// the pieces that make whole items (bunker_pieces.go).
+	AutoConverts []AutoConvertState `json:"autoConverts,omitempty"`
 	// LimitedOpens are the limited-time offers opened for the player with the
 	// Original calendar, by shop item cell: when each opened and closes
 	// (service/bunker_limited_offers.go).
 	LimitedOpens map[int32]LimitedOpenState `json:"limitedOpens,omitempty"`
+	// AllInOne is what the player chose to summon in Bunker's All in One.
+	AllInOne AllInOneChoice `json:"allInOne,omitzero"`
 	// GrantOverflow is what this request's grants sent to the gift box
 	// (see PossessionGranter.GrantFullAs); never saved.
 	GrantOverflow []GrantOverflow `json:"-"`
@@ -79,6 +108,13 @@ type PvpState struct {
 	DefenseChecked     int64   `json:"defenseChecked,omitempty"` // defense battles are simulated up to here
 	Matching           []int64 `json:"matching,omitempty"`       // computer players offered
 	Opponent           int64   `json:"opponent,omitempty"`       // battle started, not finished
+	// BattleStarted is when the battle against Opponent started (0 on older
+	// saves): one finished in a later week is void.
+	BattleStarted int64 `json:"battleStarted,omitempty"`
+	// StartPoint is the points the season started with (0 on older saves and
+	// imported accounts): a week or season counts as played once Point moved
+	// from it or the player battled.
+	StartPoint int32 `json:"startPoint,omitempty"`
 
 	// BattleDeck records the opponent at the start of the current battle.
 	BattleDeck PvpBattleDeck `json:"battleDeck,omitzero"`
@@ -95,6 +131,9 @@ type PvpState struct {
 	// Seasons that ended before SeasonResult's and are not paid yet either, oldest first.
 	EarlierSeasonResults []PvpWeeklyResult `json:"earlierSeasonResults,omitempty"`
 	LatestVersion        int64             `json:"latestVersion,omitempty"`
+	// Upgraded is when this state moved to upstream's Arena tables
+	// (service/bunker_arena_upgrade.go); only DefenseChecked is used after.
+	Upgraded int64 `json:"upgraded,omitempty"`
 }
 
 type PvpBattleDeck struct {
@@ -137,21 +176,22 @@ type CampaignJoinState struct {
 
 type GachaExecState struct {
 	Count int32 `json:"count"`
-	Day   int64 `json:"day,omitempty"` // game day the count is for, for daily options
+	Day   int64 `json:"day,omitempty"`   // game day the count is for, for daily options
+	Total bool  `json:"total,omitempty"` // counted over the whole run (masterdata.TotalLimit)
 }
 
 func (p PvpState) Clone() PvpState {
 	out := p
+	out.Matching = slices.Clone(p.Matching)
+	out.AttackLog = slices.Clone(p.AttackLog)
+	out.DefenseLog = slices.Clone(p.DefenseLog)
+	out.Weekly = slices.Clone(p.Weekly)
 	out.OpponentDecks = maps.Clone(p.OpponentDecks)
 	out.EarlierSeasonResults = slices.Clone(p.EarlierSeasonResults)
 	if p.SeasonResult != nil {
 		result := *p.SeasonResult
 		out.SeasonResult = &result
 	}
-	out.Matching = slices.Clone(p.Matching)
-	out.AttackLog = slices.Clone(p.AttackLog)
-	out.DefenseLog = slices.Clone(p.DefenseLog)
-	out.Weekly = slices.Clone(p.Weekly)
 	return out
 }
 
@@ -242,10 +282,9 @@ type LimitedOpenState struct {
 
 func (e ExtState) Clone() ExtState {
 	out := e
-	out.AutoConverts = slices.Clone(e.AutoConverts)
-	out.PanelPagesImported = maps.Clone(e.PanelPagesImported)
-	out.LevelBonusKept = maps.Clone(e.LevelBonusKept)
 	out.LimitedOpens = maps.Clone(e.LimitedOpens)
+	out.ReplayFlowRewards = maps.Clone(e.ReplayFlowRewards)
+	out.ImportedLabyrinths = maps.Clone(e.ImportedLabyrinths)
 	out.MissionRuleRevisions = maps.Clone(e.MissionRuleRevisions)
 	out.MissionPass = maps.Clone(e.MissionPass)
 	out.GachaExec = maps.Clone(e.GachaExec)
@@ -262,26 +301,32 @@ func (e ExtState) Clone() ExtState {
 	out.History = maps.Clone(e.History)
 	out.EventLoginBonuses = maps.Clone(e.EventLoginBonuses)
 	out.BoxMonth = maps.Clone(e.BoxMonth)
+	out.AutoConverts = slices.Clone(e.AutoConverts)
+	out.PanelPagesImported = maps.Clone(e.PanelPagesImported)
+	out.LevelBonusKept = maps.Clone(e.LevelBonusKept)
 	out.GrantOverflow = slices.Clone(e.GrantOverflow)
+	out.AllInOne = e.AllInOne.clone()
 	out.Pvp = e.Pvp.Clone()
 	out.Quest = e.Quest.Clone()
 	out.Friends = e.Friends.Clone()
 	return out
 }
 
+// Equal compares every field that is saved: the save is written only when it
+// sees a change, so a field left out here is lost (bunker_ext_test.go).
 func (e ExtState) Equal(o ExtState) bool {
-	return e.MissionsVersion == o.MissionsVersion && e.TimeKeysVersion == o.TimeKeysVersion && e.CalendarLoop == o.CalendarLoop && e.ChapterGachaIds == o.ChapterGachaIds && e.DailyGroupReward == o.DailyGroupReward &&
+	return e.MissionsVersion == o.MissionsVersion && e.OfficialMissions == o.OfficialMissions && e.ImportedBigHunt == o.ImportedBigHunt && maps.Equal(e.ImportedLabyrinths, o.ImportedLabyrinths) && maps.Equal(e.ReplayFlowRewards, o.ReplayFlowRewards) && e.TimeKeysVersion == o.TimeKeysVersion && e.CalendarLoop == o.CalendarLoop && e.ChapterGachaIds == o.ChapterGachaIds && e.DailyGroupReward == o.DailyGroupReward &&
 		maps.Equal(e.MissionPass, o.MissionPass) && maps.Equal(e.GachaExec, o.GachaExec) && maps.Equal(e.LimitedOpens, o.LimitedOpens) &&
 		maps.Equal(e.MissionRuleRevisions, o.MissionRuleRevisions) &&
 		maps.Equal(e.SceneChoices, o.SceneChoices) &&
 		maps.Equal(e.SceneChoiceHistory, o.SceneChoiceHistory) &&
 		maps.Equal(e.LevelBonusConfirmed, o.LevelBonusConfirmed) &&
 		maps.Equal(e.CharacterViewerFields, o.CharacterViewerFields) &&
+		maps.Equal(e.History, o.History) &&
 		maps.Equal(e.BoxMonth, o.BoxMonth) && slices.Equal(e.AutoConverts, o.AutoConverts) &&
 		maps.Equal(e.LevelBonusKept, o.LevelBonusKept) && maps.Equal(e.PanelPagesImported, o.PanelPagesImported) &&
 		e.Beginner == o.Beginner && e.Comeback == o.Comeback &&
-		maps.Equal(e.History, o.History) &&
-		maps.Equal(e.EventLoginBonuses, o.EventLoginBonuses) && e.LoginClock == o.LoginClock &&
+		maps.Equal(e.EventLoginBonuses, o.EventLoginBonuses) && e.LoginClock == o.LoginClock && e.AllInOne.equal(o.AllInOne) &&
 		e.Pvp.Equal(o.Pvp) && e.Quest.Equal(o.Quest) &&
 		e.Friends.Equal(o.Friends) && e.LastDeck == o.LastDeck &&
 		maps.EqualFunc(e.PanelMissions, o.PanelMissions, PanelMissionState.equal)

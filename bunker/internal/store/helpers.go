@@ -1,31 +1,61 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"log"
-	"math/rand"
 	"slices"
 	"sort"
 
 	"github.com/google/uuid"
 
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/gameutil"
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/partslottery"
+	"lunar-tear/server/internal/playhistory"
 )
 
-func DeductPrice(user *UserState, priceType, priceId, amount int32) error {
+const PlaceholderDeckPower int32 = 100
+
+// ErrNotEnoughGem marks a price the user's gems cannot cover, so a service can
+// answer with the game's own "not enough gems" message.
+var ErrNotEnoughGem = errors.New("not enough gems")
+
+// HasPrice reports whether the user can pay a price. A negative amount never
+// can, and a price type the server does not know only passes when it is free.
+func HasPrice(user *UserState, priceType, priceId, amount int32) bool {
+	if amount < 0 {
+		return false
+	}
+
 	switch priceType {
 	case model.PriceTypeConsumableItem:
-		cur := user.ConsumableItems[priceId]
-		if cur < amount {
-			return fmt.Errorf("insufficient consumable %d: have %d, need %d", priceId, cur, amount)
-		}
-		user.ConsumableItems[priceId] = cur - amount
+		return user.ConsumableItems[priceId] >= amount
 	case model.PriceTypeGem:
-		total := user.Gem.FreeGem + user.Gem.PaidGem
-		if total < amount {
-			return fmt.Errorf("insufficient gems: have %d, need %d", total, amount)
+		return int64(user.Gem.FreeGem)+int64(user.Gem.PaidGem) >= int64(amount)
+	case model.PriceTypePaidGem:
+		return user.Gem.PaidGem >= amount
+	case model.PriceTypePlatformPayment:
+		return true
+	}
+
+	return amount == 0
+}
+
+func DeductPrice(user *UserState, priceType, priceId, amount int32) error {
+	if !HasPrice(user, priceType, priceId, amount) {
+		if priceType == model.PriceTypeGem || priceType == model.PriceTypePaidGem {
+			return fmt.Errorf("%w: need %d", ErrNotEnoughGem, amount)
 		}
+
+		return fmt.Errorf("insufficient price type=%d id=%d need %d", priceType, priceId, amount)
+	}
+
+	switch priceType {
+	case model.PriceTypeConsumableItem:
+		user.ConsumableItems[priceId] -= amount
+	case model.PriceTypeGem:
 		if user.Gem.FreeGem >= amount {
 			user.Gem.FreeGem -= amount
 		} else {
@@ -34,19 +64,78 @@ func DeductPrice(user *UserState, priceType, priceId, amount int32) error {
 			user.Gem.PaidGem -= amount
 		}
 	case model.PriceTypePaidGem:
-		if user.Gem.PaidGem < amount {
-			return fmt.Errorf("insufficient paid gems: have %d, need %d", user.Gem.PaidGem, amount)
-		}
 		user.Gem.PaidGem -= amount
 	case model.PriceTypePlatformPayment:
 		// real-money purchase -- treat as free on private server
-	default:
-		log.Printf("[DeductPrice] unhandled priceType=%d priceId=%d amount=%d", priceType, priceId, amount)
 	}
+
 	return nil
 }
 
-func DeductPossession(user *UserState, possessionType model.PossessionType, possessionId, count int32) {
+func AddPlayHistory(user *UserState, historyType model.PlayHistoryType, count, nowMillis int64) {
+	user.PlayHistory[historyType] += count
+	RecordPlayActivity(user, historyType, nowMillis)
+}
+
+func RecordPlayActivity(user *UserState, historyType model.PlayHistoryType, nowMillis int64) {
+	category, ok := playhistory.CategoryOf(historyType)
+	if !ok {
+		return
+	}
+
+	windowStart := playhistory.WindowStart(nowMillis)
+	for key := range user.PlayActivity {
+		if key.Day < windowStart {
+			delete(user.PlayActivity, key)
+		}
+	}
+
+	user.PlayActivity[playhistory.ActivityKey{Category: category, Day: gametime.StartOfDayMillisAt(nowMillis)}]++
+}
+
+func HasPossession(user *UserState, possessionType model.PossessionType, possessionId, count int32) bool {
+	if count < 0 {
+		return false
+	}
+
+	switch possessionType {
+	case model.PossessionTypeMaterial:
+		return user.Materials[possessionId] >= count
+	case model.PossessionTypeConsumableItem:
+		return user.ConsumableItems[possessionId] >= count
+	case model.PossessionTypePaidGem:
+		return user.Gem.PaidGem >= count
+	case model.PossessionTypeFreeGem:
+		return user.Gem.FreeGem >= count
+	case model.PossessionTypeImportantItem:
+		return user.ImportantItems[possessionId] >= count
+	case model.PossessionTypeCostume:
+		return ownedCount(user.Costumes, func(row CostumeState) bool { return row.CostumeId == possessionId }) >= count
+	case model.PossessionTypeWeapon:
+		return ownedCount(user.Weapons, func(row WeaponState) bool { return row.WeaponId == possessionId }) >= count
+	case model.PossessionTypeCompanion:
+		return ownedCount(user.Companions, func(row CompanionState) bool { return row.CompanionId == possessionId }) >= count
+	}
+
+	return false
+}
+
+func ownedCount[V any](rows map[string]V, matches func(V) bool) int32 {
+	var owned int32
+	for _, row := range rows {
+		if matches(row) {
+			owned++
+		}
+	}
+
+	return owned
+}
+
+func DeductPossession(user *UserState, possessionType model.PossessionType, possessionId, count int32) error {
+	if !HasPossession(user, possessionType, possessionId, count) {
+		return fmt.Errorf("insufficient possession type=%d id=%d need %d", possessionType, possessionId, count)
+	}
+
 	switch possessionType {
 	case model.PossessionTypeMaterial:
 		user.Materials[possessionId] -= count
@@ -62,20 +151,18 @@ func DeductPossession(user *UserState, possessionType model.PossessionType, poss
 		user.Gem.PaidGem -= count
 	case model.PossessionTypeFreeGem:
 		user.Gem.FreeGem -= count
-	default:
-		log.Printf("[DeductPossession] unhandled type=%d id=%d count=%d", possessionType, possessionId, count)
 	}
+
+	return nil
 }
 
 func GrantPossession(user *UserState, possessionType model.PossessionType, possessionId, count int32) {
 	switch possessionType {
 	case model.PossessionTypeMaterial:
 		user.Materials[possessionId] += count
-		if count > 0 {
-			combinePieces(user, possessionId)
-		}
+		combinePieces(user, possessionId) // Bunker: ten pieces make the whole item (bunker_pieces.go)
 	case model.PossessionTypeConsumableItem:
-		user.ConsumableItems[possessionId] += count
+		user.ConsumableItems[TicketStack(possessionId)] += count // Bunker: one stack per element ticket (bunker_tickets.go)
 	case model.PossessionTypePaidGem:
 		user.Gem.PaidGem += count
 	case model.PossessionTypeFreeGem:
@@ -93,6 +180,20 @@ func GrantPossession(user *UserState, possessionType model.PossessionType, posse
 
 type CostumeRef struct {
 	CharacterId int32
+	RarityType  int32
+}
+
+type CostumeEnhancedRef struct {
+	CostumeId        int32
+	LimitBreakCount  int32
+	Level            int32
+	ActiveSkillLevel int32
+	AwakenCount      int32
+}
+
+type CompanionEnhancedRef struct {
+	CompanionId int32
+	Level       int32
 }
 
 type WeaponRef struct {
@@ -115,15 +216,6 @@ type PartsRef struct {
 	PartsStatusSubLotteryGroupId  int32
 }
 
-// PartsStatusSubDef carries the per-lottery-id sub-status shape needed at
-// grant time. Held here so the store package does not import masterdata.
-type PartsStatusSubDef struct {
-	StatusKindType           int32
-	StatusCalculationType    int32
-	StatusChangeInitialValue int32
-	StatusFunc               func(level int32) int32
-}
-
 // DuplicateExchange is one possession given in place of a costume or
 // companion the player already owns (m_costume_duplication_exchange_possession_group,
 // m_companion_duplication_exchange_possession_group).
@@ -131,23 +223,6 @@ type DuplicateExchange struct {
 	PossessionType model.PossessionType
 	PossessionId   int32
 	Count          int32
-}
-
-// CostumeEnhancedRef is an m_costume_enhanced row: possession type 7 grants
-// the costume already at this level, limit break, skill level and awakening.
-type CostumeEnhancedRef struct {
-	CostumeId        int32
-	Level            int32
-	LimitBreakCount  int32
-	ActiveSkillLevel int32
-	AwakenCount      int32
-}
-
-// CompanionEnhancedRef is an m_companion_enhanced row: possession type 9
-// grants the companion at this level.
-type CompanionEnhancedRef struct {
-	CompanionId int32
-	Level       int32
 }
 
 // PossessionLimits are MConfig POSSESSION_COUNT_LIMIT_*: the most a player
@@ -183,29 +258,29 @@ type GrantOverflow struct {
 }
 
 type PossessionGranter struct {
-	CostumeById        map[int32]CostumeRef
+	CostumeById           map[int32]CostumeRef
+	CostumeEnhancedById   map[int32]CostumeEnhancedRef
+	CompanionEnhancedById map[int32]CompanionEnhancedRef
+	CostumeExpByRarity    map[int32][]int32
+	ApplyCostumeAwaken    func(user *UserState, costumeUuid string, costumeId, step int32, nowMillis int64)
+
 	WeaponById         map[int32]WeaponRef
 	WeaponSkillSlots   map[int32][]int32
 	WeaponAbilitySlots map[int32][]int32
 	ReleaseConditions  map[int32][]WeaponStoryReleaseCond
 
-	PartsById                            map[int32]PartsRef
-	DefaultPartsStatusMainByLotteryGroup map[int32]int32
-	PartsVariantsByGroupRarity           map[int32]map[int32][]int32
-	PartsSubStatusPool                   map[int32][]int32
-	PartsSubStatusDefs                   map[int32]PartsStatusSubDef
+	PartsById map[int32]PartsRef
 
 	PartsSellPriceL1ByRarity map[int32]int32
 	GoldConsumableItemId     int32
 
+	// Bunker: duplicates become their exchange possessions, and grants past a
+	// possession limit go to the gift box.
 	CostumeDuplicateExchange   map[int32][]DuplicateExchange // CostumeId ->
 	CompanionDuplicateExchange map[int32][]DuplicateExchange // CompanionId ->
-	CostumeEnhancedById        map[int32]CostumeEnhancedRef  // CostumeEnhancedId ->
-	CompanionEnhancedById      map[int32]CompanionEnhancedRef
-	// CostumeExpForLevel is the exp a costume has on reaching level.
+	// CostumeExpForLevel is the exp a costume has on reaching level; used for
+	// enhanced costumes when CostumeExpByRarity has no row.
 	CostumeExpForLevel func(costumeId, level int32) int32
-	// ApplyCostumeAwaken applies one awakening step's effect to a costume.
-	ApplyCostumeAwaken func(user *UserState, userCostumeUuid string, costumeId, step int32, nowMillis int64)
 
 	Limits PossessionLimits
 	// GachaMedalItemIds are the consumable items of ConsumableItemType
@@ -224,13 +299,61 @@ func (g *PossessionGranter) DrainChangedStoryWeaponIds() []int32 {
 	return ids
 }
 
-// GrantFull grants count of a possession the way every reward path does. A
-// costume or companion the player already owns becomes its duplicate
-// exchange possessions instead; enhanced costumes and companions arrive at
-// their m_*_enhanced level. What would go past a possession limit goes to the
+func CanGrant(possessionType model.PossessionType) bool {
+	switch possessionType {
+	case model.PossessionTypeCostume, model.PossessionTypeCostumeEnhanced,
+		model.PossessionTypeWeapon, model.PossessionTypeWeaponEnhanced,
+		model.PossessionTypeCompanion, model.PossessionTypeCompanionEnhanced,
+		model.PossessionTypeParts, model.PossessionTypePartsEnhanced,
+		model.PossessionTypeMaterial, model.PossessionTypeConsumableItem,
+		model.PossessionTypePaidGem, model.PossessionTypeFreeGem,
+		model.PossessionTypeImportantItem, model.PossessionTypePremiumItem,
+		model.PossessionTypeThought:
+		return true
+	}
+
+	return false
+}
+
+func GrantThought(user *UserState, thoughtId int32, nowMillis int64) bool {
+	for _, t := range user.Thoughts {
+		if t.ThoughtId == thoughtId {
+			return false
+		}
+	}
+	if user.Thoughts == nil {
+		user.Thoughts = make(map[string]ThoughtState)
+	}
+
+	key := uuid.New().String()
+	user.Thoughts[key] = ThoughtState{
+		UserThoughtUuid:     key,
+		ThoughtId:           thoughtId,
+		AcquisitionDatetime: nowMillis,
+		LatestVersion:       nowMillis,
+	}
+
+	return true
+}
+
+// GrantFull grants count of a possession the way every reward path does and
+// reports whether anything was granted: false for a possession type the
+// server cannot grant, or a debris the player already has. Bunker: a costume
+// or companion the player already owns becomes its duplicate exchange
+// possessions instead, and what would go past a possession limit goes to the
 // gift box as "A gift for holding too many items" (see GrantFullAs).
-func (g *PossessionGranter) GrantFull(user *UserState, possessionType model.PossessionType, possessionId, count int32, nowMillis int64) {
+func (g *PossessionGranter) GrantFull(user *UserState, possessionType model.PossessionType, possessionId, count int32, nowMillis int64) bool {
+	if !CanGrant(possessionType) {
+		log.Printf("[GrantFull] unhandled type=%d id=%d count=%d", possessionType, possessionId, count)
+		return false
+	}
+	if possessionType == model.PossessionTypeThought {
+		return GrantThought(user, possessionId, nowMillis)
+	}
+
 	g.GrantFullAs(user, possessionType, possessionId, count, nowMillis, GiftTextOverflow)
+
+	return true
 }
 
 // GrantFullAs is GrantFull with the MGiftText id for anything that would go
@@ -243,13 +366,19 @@ func (g *PossessionGranter) GrantFullAs(user *UserState, possessionType model.Po
 	switch possessionType {
 	case model.PossessionTypeCostume:
 		for range n {
-			if !g.GrantCostume(user, possessionId, nowMillis) {
+			if g.GrantCostume(user, possessionId, nowMillis) == "" {
 				g.grantExchange(user, g.CostumeDuplicateExchange[possessionId], nowMillis, GiftTextDuplicateCostume)
 			}
 		}
 	case model.PossessionTypeCostumeEnhanced:
 		for range n {
-			g.grantCostumeEnhanced(user, possessionId, nowMillis)
+			if !g.GrantCostumeEnhanced(user, possessionId, nowMillis) {
+				costumeId := possessionId
+				if ref, ok := g.CostumeEnhancedById[possessionId]; ok {
+					costumeId = ref.CostumeId
+				}
+				g.grantExchange(user, g.CostumeDuplicateExchange[costumeId], nowMillis, GiftTextDuplicateCostume)
+			}
 		}
 	case model.PossessionTypeWeapon, model.PossessionTypeWeaponEnhanced:
 		over := int32(0)
@@ -263,13 +392,19 @@ func (g *PossessionGranter) GrantFullAs(user *UserState, possessionType model.Po
 		g.sendOverflow(user, possessionType, possessionId, over, nowMillis, giftTextId)
 	case model.PossessionTypeCompanion:
 		for range n {
-			if !g.GrantCompanion(user, possessionId, nowMillis) {
+			if g.GrantCompanion(user, possessionId, nowMillis) == "" {
 				g.grantExchange(user, g.CompanionDuplicateExchange[possessionId], nowMillis, GiftTextDuplicateCompanion)
 			}
 		}
 	case model.PossessionTypeCompanionEnhanced:
 		for range n {
-			g.grantCompanionEnhanced(user, possessionId, nowMillis)
+			if !g.GrantCompanionEnhanced(user, possessionId, nowMillis) {
+				companionId := possessionId
+				if ref, ok := g.CompanionEnhancedById[possessionId]; ok {
+					companionId = ref.CompanionId
+				}
+				g.grantExchange(user, g.CompanionDuplicateExchange[companionId], nowMillis, GiftTextDuplicateCompanion)
+			}
 		}
 	case model.PossessionTypeParts, model.PossessionTypePartsEnhanced:
 		over := int32(0)
@@ -403,67 +538,6 @@ func TakeGrantOverflow(user *UserState) []GrantOverflow {
 	return out
 }
 
-func (g *PossessionGranter) grantCostumeEnhanced(user *UserState, costumeEnhancedId int32, nowMillis int64) {
-	ref, ok := g.CostumeEnhancedById[costumeEnhancedId]
-	if !ok {
-		log.Printf("[GrantFull] unknown costumeEnhancedId=%d, granted as a plain costume", costumeEnhancedId)
-		ref = CostumeEnhancedRef{CostumeId: costumeEnhancedId}
-	}
-	if !g.GrantCostume(user, ref.CostumeId, nowMillis) {
-		g.grantExchange(user, g.CostumeDuplicateExchange[ref.CostumeId], nowMillis, GiftTextDuplicateCostume)
-		return
-	}
-	var key string
-	for k, c := range user.Costumes {
-		if c.CostumeId == ref.CostumeId {
-			key = k
-			break
-		}
-	}
-	c := user.Costumes[key]
-	if ref.Level > 1 {
-		c.Level = ref.Level
-		if g.CostumeExpForLevel != nil {
-			c.Exp = g.CostumeExpForLevel(ref.CostumeId, ref.Level)
-		}
-	}
-	c.LimitBreakCount = ref.LimitBreakCount
-	c.AwakenCount = ref.AwakenCount
-	c.LatestVersion = nowMillis
-	user.Costumes[key] = c
-	if ref.ActiveSkillLevel > 1 {
-		skill := user.CostumeActiveSkills[key]
-		skill.Level = ref.ActiveSkillLevel
-		skill.LatestVersion = nowMillis
-		user.CostumeActiveSkills[key] = skill
-	}
-	if g.ApplyCostumeAwaken != nil {
-		for step := int32(1); step <= ref.AwakenCount; step++ {
-			g.ApplyCostumeAwaken(user, key, ref.CostumeId, step, nowMillis)
-		}
-	}
-}
-
-func (g *PossessionGranter) grantCompanionEnhanced(user *UserState, companionEnhancedId int32, nowMillis int64) {
-	ref, ok := g.CompanionEnhancedById[companionEnhancedId]
-	if !ok {
-		log.Printf("[GrantFull] unknown companionEnhancedId=%d, granted as a plain companion", companionEnhancedId)
-		ref = CompanionEnhancedRef{CompanionId: companionEnhancedId, Level: 1}
-	}
-	if !g.GrantCompanion(user, ref.CompanionId, nowMillis) {
-		g.grantExchange(user, g.CompanionDuplicateExchange[ref.CompanionId], nowMillis, GiftTextDuplicateCompanion)
-		return
-	}
-	for k, c := range user.Companions {
-		if c.CompanionId == ref.CompanionId {
-			c.Level = max(c.Level, ref.Level)
-			c.LatestVersion = nowMillis
-			user.Companions[k] = c
-			return
-		}
-	}
-}
-
 // WouldOverflow reports whether granting count of a possession would take the
 // player past an MConfig possession limit. For a costume or companion the
 // player owns, that is whether its duplicate exchange would.
@@ -519,12 +593,10 @@ func (g *PossessionGranter) WouldOverflow(user *UserState, possessionType model.
 	return ok && over(have, limit, n)
 }
 
-// GrantCostume adds the costume and reports whether it was new. An owned
-// costume is left alone; GrantFull converts it, and summons convert their own.
-func (g *PossessionGranter) GrantCostume(user *UserState, costumeId int32, nowMillis int64) bool {
+func (g *PossessionGranter) GrantCostume(user *UserState, costumeId int32, nowMillis int64) string {
 	for _, row := range user.Costumes {
 		if row.CostumeId == costumeId {
-			return false
+			return ""
 		}
 	}
 	if cm, ok := g.CostumeById[costumeId]; ok {
@@ -535,6 +607,8 @@ func (g *PossessionGranter) GrantCostume(user *UserState, costumeId int32, nowMi
 			}
 		}
 	}
+	RecordPlayActivity(user, model.PlayHistoryTypeCharacterTypes, nowMillis)
+	delete(user.CostumeLevelBonusSeenLevels, costumeId)
 	key := uuid.New().String()
 	user.Costumes[key] = CostumeState{
 		UserCostumeUuid:     key,
@@ -548,16 +622,55 @@ func (g *PossessionGranter) GrantCostume(user *UserState, costumeId int32, nowMi
 		Level:               1,
 		AcquisitionDatetime: nowMillis,
 	}
+
+	return key
+}
+
+func (g *PossessionGranter) GrantCostumeEnhanced(user *UserState, costumeEnhancedId int32, nowMillis int64) bool {
+	template, ok := g.CostumeEnhancedById[costumeEnhancedId]
+	if !ok {
+		log.Printf("[GrantCostumeEnhanced] unknown costumeEnhancedId=%d, granting base costume", costumeEnhancedId)
+		return g.GrantCostume(user, costumeEnhancedId, nowMillis) != ""
+	}
+
+	key := g.GrantCostume(user, template.CostumeId, nowMillis)
+	if key == "" {
+		return false
+	}
+
+	costume := user.Costumes[key]
+	costume.LimitBreakCount = template.LimitBreakCount
+	costume.Level = template.Level
+	if thresholds, ok := g.CostumeExpByRarity[g.CostumeById[template.CostumeId].RarityType]; ok {
+		costume.Exp = gameutil.MaxLevelExp(thresholds, template.Level)
+	} else if g.CostumeExpForLevel != nil { // Bunker's wiring
+		costume.Exp = g.CostumeExpForLevel(template.CostumeId, template.Level)
+	}
+	costume.AwakenCount = template.AwakenCount
+	costume.LatestVersion = nowMillis
+	user.Costumes[key] = costume
+
+	activeSkill := user.CostumeActiveSkills[key]
+	activeSkill.Level = template.ActiveSkillLevel
+	activeSkill.LatestVersion = nowMillis
+	user.CostumeActiveSkills[key] = activeSkill
+
+	if g.ApplyCostumeAwaken != nil {
+		for step := int32(1); step <= template.AwakenCount; step++ {
+			g.ApplyCostumeAwaken(user, key, template.CostumeId, step, nowMillis)
+		}
+	}
+
 	return true
 }
 
-// GrantCompanion adds the companion and reports whether it was new.
-func (g *PossessionGranter) GrantCompanion(user *UserState, companionId int32, nowMillis int64) bool {
+func (g *PossessionGranter) GrantCompanion(user *UserState, companionId int32, nowMillis int64) string {
 	for _, row := range user.Companions {
 		if row.CompanionId == companionId {
-			return false
+			return ""
 		}
 	}
+	RecordPlayActivity(user, model.PlayHistoryTypeCompanionTypes, nowMillis)
 	key := uuid.New().String()
 	user.Companions[key] = CompanionState{
 		UserCompanionUuid:   key,
@@ -566,35 +679,61 @@ func (g *PossessionGranter) GrantCompanion(user *UserState, companionId int32, n
 		HeadupDisplayViewId: 1,
 		AcquisitionDatetime: nowMillis,
 	}
+
+	return key
+}
+
+func (g *PossessionGranter) GrantCompanionEnhanced(user *UserState, companionEnhancedId int32, nowMillis int64) bool {
+	template, ok := g.CompanionEnhancedById[companionEnhancedId]
+	if !ok {
+		log.Printf("[GrantCompanionEnhanced] unknown companionEnhancedId=%d, granting base companion", companionEnhancedId)
+		return g.GrantCompanion(user, companionEnhancedId, nowMillis) != ""
+	}
+
+	key := g.GrantCompanion(user, template.CompanionId, nowMillis)
+	if key == "" {
+		return false
+	}
+
+	companion := user.Companions[key]
+	companion.Level = template.Level
+	companion.LatestVersion = nowMillis
+	user.Companions[key] = companion
+
 	return true
 }
 
-func (g *PossessionGranter) GrantParts(user *UserState, requestedPartsId int32, nowMillis int64) {
-	chosenPartsId, chosenRef, ok := g.rollPartsVariant(requestedPartsId)
+func (g *PossessionGranter) GrantParts(user *UserState, partsId int32, nowMillis int64) {
+	ref, ok := g.PartsById[partsId]
 	if !ok {
-		g.grantBareParts(user, requestedPartsId, nowMillis)
+		g.grantBareParts(user, partsId, nowMillis)
 		return
 	}
-	g.createParts(user, chosenPartsId, chosenRef, nowMillis)
+
+	mainStatusId, subs := rollParts(ref)
+	g.createParts(user, partsId, ref, mainStatusId, subs, nowMillis)
 }
 
-// The rolled variant sets both rarity and rank, so the auto-sale decision can
-// only happen after the roll. Returns the rolled variant id and whether it sold.
-func (g *PossessionGranter) GrantOrSellPartsDrop(user *UserState, requestedPartsId int32, raritySet, rankSet map[int32]bool, nowMillis int64) (int32, bool) {
-	chosenPartsId, chosenRef, ok := g.rollPartsVariant(requestedPartsId)
+func (g *PossessionGranter) GrantOrSellPartsDrop(user *UserState, partsId int32, raritySet, subCountSet map[int32]bool, nowMillis int64) bool {
+	ref, ok := g.PartsById[partsId]
 	if !ok {
-		g.grantBareParts(user, requestedPartsId, nowMillis)
-		return requestedPartsId, false
+		g.grantBareParts(user, partsId, nowMillis)
+		return false
 	}
-	rarity := chosenRef.RarityType
-	rank := chosenRef.PartsInitialLotteryId
-	if price, ok := g.PartsSellPriceL1ByRarity[rarity]; ok && raritySet[rarity] && rankSet[rank] {
+
+	mainStatusId, subs := rollParts(ref)
+
+	rarity := ref.RarityType
+	subCount := int32(len(subs))
+	if price, ok := g.PartsSellPriceL1ByRarity[rarity]; ok && raritySet[rarity] && subCountSet[subCount] {
 		user.ConsumableItems[g.GoldConsumableItemId] += price
-		log.Printf("[GrantParts] auto-sold chosen=%d rarity=%d rank=%d -> %d gold", chosenPartsId, rarity, rank, price)
-		return chosenPartsId, true
+		log.Printf("[GrantParts] auto-sold partsId=%d rarity=%d subs=%d -> %d gold", partsId, rarity, subCount, price)
+		return true
 	}
-	g.createParts(user, chosenPartsId, chosenRef, nowMillis)
-	return chosenPartsId, false
+
+	g.createParts(user, partsId, ref, mainStatusId, subs, nowMillis)
+
+	return false
 }
 
 func (g *PossessionGranter) grantBareParts(user *UserState, partsId int32, nowMillis int64) {
@@ -605,72 +744,73 @@ func (g *PossessionGranter) grantBareParts(user *UserState, partsId int32, nowMi
 		Level:               1,
 		AcquisitionDatetime: nowMillis,
 	}
-	log.Printf("[GrantParts] unknown partsId=%d, granted as-is with no variant roll", partsId)
+	log.Printf("[GrantParts] unknown partsId=%d, granted without abilities", partsId)
 }
 
-// rollPartsVariant picks one of a parts group's 5 variants at random; the five
-// carry distinct PartsInitialLotteryId 1..5, which is the part's rank.
-func (g *PossessionGranter) rollPartsVariant(requestedPartsId int32) (int32, PartsRef, bool) {
-	ref, refOk := g.PartsById[requestedPartsId]
-	if !refOk {
-		return requestedPartsId, PartsRef{}, false
+func rollParts(ref PartsRef) (int32, []partslottery.SubStatus) {
+	var mainStatusId int32
+	// Every m_parts row has a main lottery group of tier 1-4 and slot 1-6;
+	// RollMainStatusId has no answer for any other.
+	if tier, slot := ref.PartsStatusMainLotteryGroupId/10, ref.PartsStatusMainLotteryGroupId%10; tier >= 1 && tier <= 4 && slot >= 1 && slot <= 6 {
+		mainStatusId = partslottery.RollMainStatusId(ref.PartsStatusMainLotteryGroupId)
 	}
-	chosenPartsId := requestedPartsId
-	chosenRef := ref
-	if variants := g.PartsVariantsByGroupRarity[ref.PartsGroupId][ref.RarityType]; len(variants) == 5 {
-		chosenPartsId = variants[rand.Intn(len(variants))]
-		chosenRef = g.PartsById[chosenPartsId]
-	} else {
-		log.Printf("[GrantParts] no 5-variant set for group=%d rarity=%d (have %d), granting requested=%d", ref.PartsGroupId, ref.RarityType, len(variants), requestedPartsId)
-	}
-	return chosenPartsId, chosenRef, true
+
+	count := memoirInitialSubStatusCount(partslottery.RollInitialSubStatusCount(ref.PartsInitialLotteryId))
+	return mainStatusId, rollSubStatuses(ref.PartsStatusSubLotteryGroupId, count, nil)
 }
 
-func (g *PossessionGranter) createParts(user *UserState, chosenPartsId int32, chosenRef PartsRef, nowMillis int64) {
-	mainStatId := g.DefaultPartsStatusMainByLotteryGroup[chosenRef.PartsStatusMainLotteryGroupId]
-	if _, exists := user.PartsGroupNotes[chosenRef.PartsGroupId]; !exists {
-		user.PartsGroupNotes[chosenRef.PartsGroupId] = PartsGroupNoteState{
-			PartsGroupId:             chosenRef.PartsGroupId,
+// rollSubStatuses draws up to count sub-statuses whose stats are not in taken
+// nor repeated.
+func rollSubStatuses(subLotteryGroupId, count int32, taken []partslottery.Stat) []partslottery.SubStatus {
+	subs := make([]partslottery.SubStatus, 0, count)
+	for range count {
+		sub, ok := partslottery.RollSubStatus(subLotteryGroupId, taken)
+		if !ok {
+			break
+		}
+		subs = append(subs, sub)
+		taken = append(taken, sub.Stat)
+	}
+	return subs
+}
+
+func NewPartsStatusSub(userPartsUuid string, statusIndex int32, sub partslottery.SubStatus, nowMillis int64) PartsStatusSubState {
+	return PartsStatusSubState{
+		UserPartsUuid:           userPartsUuid,
+		StatusIndex:             statusIndex,
+		PartsStatusSubLotteryId: sub.LotteryId,
+		Level:                   1,
+		StatusKindType:          int32(sub.Stat.Kind),
+		StatusCalculationType:   int32(sub.Stat.Calculation),
+		StatusChangeValue:       sub.Value,
+		LatestVersion:           nowMillis,
+	}
+}
+
+func (g *PossessionGranter) createParts(user *UserState, partsId int32, ref PartsRef, mainStatusId int32, subs []partslottery.SubStatus, nowMillis int64) {
+	if _, exists := user.PartsGroupNotes[ref.PartsGroupId]; !exists {
+		user.PartsGroupNotes[ref.PartsGroupId] = PartsGroupNoteState{
+			PartsGroupId:             ref.PartsGroupId,
 			FirstAcquisitionDatetime: nowMillis,
 			LatestVersion:            nowMillis,
 		}
+		RecordPlayActivity(user, model.PlayHistoryTypeMemoirTypes, nowMillis)
 	}
 	key := uuid.New().String()
 	user.Parts[key] = PartsState{
 		UserPartsUuid:       key,
-		PartsId:             chosenPartsId,
+		PartsId:             partsId,
 		Level:               1,
-		PartsStatusMainId:   mainStatId,
+		PartsStatusMainId:   mainStatusId,
 		AcquisitionDatetime: nowMillis,
 	}
 
-	initialCount := memoirInitialSubStatusCount(chosenRef.PartsInitialLotteryId) // sub-statuses (bunker_memoir.go)
-	pool := g.PartsSubStatusPool[chosenRef.PartsStatusSubLotteryGroupId]
-	if initialCount > 0 && len(pool) > 0 {
-		for i := int32(0); i < initialCount; i++ {
-			pickId := pool[rand.Intn(len(pool))]
-			def, ok := g.PartsSubStatusDefs[pickId]
-			if !ok {
-				continue
-			}
-			val := def.StatusChangeInitialValue
-			if def.StatusFunc != nil {
-				val = def.StatusFunc(1)
-			}
-			user.PartsStatusSubs[PartsStatusSubKey{UserPartsUuid: key, StatusIndex: i + 1}] = PartsStatusSubState{
-				UserPartsUuid:           key,
-				StatusIndex:             i + 1,
-				PartsStatusSubLotteryId: pickId,
-				Level:                   1,
-				StatusKindType:          def.StatusKindType,
-				StatusCalculationType:   def.StatusCalculationType,
-				StatusChangeValue:       val,
-				LatestVersion:           nowMillis,
-			}
-		}
+	for i, sub := range subs {
+		statusIndex := int32(i) + 1
+		user.PartsStatusSubs[PartsStatusSubKey{UserPartsUuid: key, StatusIndex: statusIndex}] = NewPartsStatusSub(key, statusIndex, sub, nowMillis)
 	}
 
-	log.Printf("[GrantParts] chosen=%d group=%d rarity=%d preUnlockedSubs=%d", chosenPartsId, chosenRef.PartsGroupId, chosenRef.RarityType, initialCount)
+	log.Printf("[GrantParts] partsId=%d group=%d rarity=%d subs=%d", partsId, ref.PartsGroupId, ref.RarityType, len(subs))
 }
 
 func (g *PossessionGranter) GrantWeapon(user *UserState, weaponId int32, nowMillis int64) {
@@ -689,6 +829,7 @@ func (g *PossessionGranter) GrantWeapon(user *UserState, weaponId int32, nowMill
 			FirstAcquisitionDatetime: nowMillis,
 			LatestVersion:            nowMillis,
 		}
+		RecordPlayActivity(user, model.PlayHistoryTypeWeaponTypes, nowMillis)
 	}
 	weapon, ok := g.WeaponById[weaponId]
 	if !ok {
@@ -696,24 +837,39 @@ func (g *PossessionGranter) GrantWeapon(user *UserState, weaponId int32, nowMill
 	}
 
 	g.populateWeaponSkillsAbilities(user, key, weapon)
-	if weapon.WeaponStoryReleaseConditionGroupId != 0 {
-		changed := false
-		for _, cond := range g.ReleaseConditions[weapon.WeaponStoryReleaseConditionGroupId] {
-			switch cond.WeaponStoryReleaseConditionType {
-			case model.WeaponStoryReleaseConditionTypeAcquisition:
+	if g.unlockWeaponStories(user, weaponId, weapon, nowMillis) {
+		g.LastChangedStoryWeaponIds = append(g.LastChangedStoryWeaponIds, weaponId)
+	}
+}
+
+func (g *PossessionGranter) unlockWeaponStories(user *UserState, weaponId int32, weapon WeaponRef, nowMillis int64) bool {
+	if weapon.WeaponStoryReleaseConditionGroupId == 0 {
+		return false
+	}
+
+	changed := false
+	for _, cond := range g.ReleaseConditions[weapon.WeaponStoryReleaseConditionGroupId] {
+		switch cond.WeaponStoryReleaseConditionType {
+		case model.WeaponStoryReleaseConditionTypeAcquisition:
+			if grantWeaponStoryUnlock(user, weaponId, cond.StoryIndex, nowMillis) {
+				changed = true
+			}
+		case model.WeaponStoryReleaseConditionTypeQuestClear:
+			if qs, ok := user.Quests[cond.ConditionValue]; ok && qs.QuestStateType == model.UserQuestStateTypeCleared {
 				if grantWeaponStoryUnlock(user, weaponId, cond.StoryIndex, nowMillis) {
 					changed = true
 				}
-			case model.WeaponStoryReleaseConditionTypeQuestClear:
-				if qs, ok := user.Quests[cond.ConditionValue]; ok && qs.QuestStateType == model.UserQuestStateTypeCleared {
-					if grantWeaponStoryUnlock(user, weaponId, cond.StoryIndex, nowMillis) {
-						changed = true
-					}
-				}
 			}
 		}
-		if changed {
-			g.LastChangedStoryWeaponIds = append(g.LastChangedStoryWeaponIds, weaponId)
+	}
+
+	return changed
+}
+
+func (g *PossessionGranter) SyncWeaponStories(user *UserState, nowMillis int64) {
+	for _, w := range user.Weapons {
+		if weapon, ok := g.WeaponById[w.WeaponId]; ok {
+			g.unlockWeaponStories(user, w.WeaponId, weapon, nowMillis)
 		}
 	}
 }
@@ -741,27 +897,6 @@ func (g *PossessionGranter) populateWeaponSkillsAbilities(user *UserState, weapo
 		}
 		user.WeaponAbilities[weaponUuid] = abilities
 	}
-}
-
-// GrantThought adds a debris (possession type 14, IUserThought) and reports
-// whether it was new. A debris the player already has is not added again.
-func GrantThought(user *UserState, thoughtId int32, nowMillis int64) bool {
-	for _, t := range user.Thoughts {
-		if t.ThoughtId == thoughtId {
-			return false
-		}
-	}
-	if user.Thoughts == nil {
-		user.Thoughts = make(map[string]ThoughtState)
-	}
-	key := uuid.New().String()
-	user.Thoughts[key] = ThoughtState{
-		UserThoughtUuid:     key,
-		ThoughtId:           thoughtId,
-		AcquisitionDatetime: nowMillis,
-		LatestVersion:       nowMillis,
-	}
-	return true
 }
 
 func GrantWeaponStoryUnlock(user *UserState, weaponId, storyIndex int32, nowMillis int64) bool {
@@ -831,14 +966,14 @@ func EnsureDefaultDeck(user *UserState, nowMillis int64) {
 		UserDeckNumber:          1,
 		UserDeckCharacterUuid01: dcUuid,
 		Name:                    "Deck 1",
-		Power:                   100,
+		Power:                   PlaceholderDeckPower,
 		LatestVersion:           nowMillis,
 	}
 
 	if _, exists := user.DeckTypeNotes[model.DeckTypeQuest]; !exists {
 		user.DeckTypeNotes[model.DeckTypeQuest] = DeckTypeNoteState{
 			DeckType:      model.DeckTypeQuest,
-			MaxDeckPower:  100,
+			MaxDeckPower:  PlaceholderDeckPower,
 			LatestVersion: nowMillis,
 		}
 	}
@@ -882,6 +1017,7 @@ func placedDeckCharacters(user *UserState, deck DeckState, slots []DeckCharacter
 }
 
 func ApplyDeckReplacement(user *UserState, deckType model.DeckType, userDeckNumber int32, slots []DeckCharacterInput, nowMillis int64) {
+	slots = closeDeckGaps(slots) // Bunker: no empty slot before a filled one (bunker_deck_gaps.go)
 	deckKey := DeckKey{DeckType: deckType, UserDeckNumber: userDeckNumber}
 	deck := user.Decks[deckKey]
 	deck.DeckType = deckType
@@ -890,7 +1026,7 @@ func ApplyDeckReplacement(user *UserState, deckType model.DeckType, userDeckNumb
 		deck.Name = fmt.Sprintf("Deck %d", userDeckNumber)
 	}
 	if deck.Power == 0 {
-		deck.Power = 100
+		deck.Power = PlaceholderDeckPower
 	}
 	if placed, ok := placedDeckCharacters(user, deck, slots); ok {
 		deck.UserDeckCharacterUuid01, deck.UserDeckCharacterUuid02, deck.UserDeckCharacterUuid03 = placed[0], placed[1], placed[2]

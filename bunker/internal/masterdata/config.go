@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"lunar-tear/server/internal/masterdata/memorydb"
+	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
 
@@ -18,6 +19,8 @@ type GameConfig struct {
 	ConsumableItemIdForPremiumGachaTicket int32
 	ConsumableItemIdForQuestSkipTicket    int32
 
+	UserNameMaxLength int32
+
 	CharacterRebirthAvailableCount int32
 	CharacterRebirthConsumeGold    int32
 
@@ -26,20 +29,36 @@ type GameConfig struct {
 
 	MaterialSameWeaponExpCoefficientPermil int32
 
-	UserStaminaRecoverySecond int32
-	RewardGachaDailyMaxCount  int32
-	QuestSkipMaxCountAtOnce   int32
+	UserStaminaRecoverySecond    int32
+	RewardGachaDailyMaxCount     int32
+	QuestSkipMaxCountAtOnce      int32
+	QuestMissionBigWinBonusPower int32
+
+	PvpMaxBattlePoint                    int32
+	PossessionCountLimitBp               int32
+	PossessionCountLimitWeapon           int32
+	PossessionCountLimitParts            int32
+	PossessionCountLimitMissionPassPoint int32
+	UserBattlePointRecoverySecond        int32
+	PvpBattleConsumeBattlePoint          int32
+	PvpUpdateMatchingConsumeBattlePoint  int32
 
 	WeaponLimitBreakAvailableCount int32
 
 	CostumeLotteryEffectUnlockSlotConsumeGold int32
 	CostumeLotteryEffectDrawSlotConsumeGold   int32
 
+	NecessaryGemCountForGuerrillaOpen int32
+
+	UserFriendMaxNumber               int32
+	UserFriendReceiveRequestMaxNumber int32
+	UserFriendSendCheerMaxNumber      int32
+	UserFriendReceiveCheerMaxNumber   int32
+
 	GiftReceivedListTotalCount int32
 
-	// POSSESSION_COUNT_LIMIT_*: the most of each possession a player can hold.
-	PossessionCountLimitWeapon         int32
-	PossessionCountLimitParts          int32
+	// POSSESSION_COUNT_LIMIT_*: the most of each possession a player can hold
+	// (WEAPON and PARTS are above).
 	PossessionCountLimitMaterial       int32
 	PossessionCountLimitConsumableItem int32
 	PossessionCountLimitMoney          int32
@@ -69,6 +88,8 @@ func LoadGameConfig() (*GameConfig, error) {
 	cfg.ConsumableItemIdForPremiumGachaTicket = parseInt32(kv, "CONSUMABLE_ITEM_ID_FOR_PREMIUM_GACHA_TICKET")
 	cfg.ConsumableItemIdForQuestSkipTicket = parseInt32(kv, "CONSUMABLE_ITEM_ID_FOR_QUEST_SKIP_TICKET")
 
+	cfg.UserNameMaxLength = parseInt32(kv, "USER_NAME_MAX_LENGTH")
+
 	cfg.CharacterRebirthAvailableCount = parseInt32(kv, "CHARACTER_REBIRTH_AVAILABLE_COUNT")
 	cfg.CharacterRebirthConsumeGold = parseInt32(kv, "CHARACTER_REBIRTH_CONSUME_GOLD")
 
@@ -80,16 +101,31 @@ func LoadGameConfig() (*GameConfig, error) {
 	cfg.UserStaminaRecoverySecond = parseInt32(kv, "USER_STAMINA_RECOVERY_SECOND")
 	cfg.RewardGachaDailyMaxCount = parseInt32(kv, "REWARD_GACHA_DAILY_MAX_COUNT")
 	cfg.QuestSkipMaxCountAtOnce = parseInt32(kv, "QUEST_SKIP_MAX_COUNT_AT_ONCE")
+	cfg.QuestMissionBigWinBonusPower = parseInt32(kv, "QUEST_MISSION_BIG_WIN_BONUS_POWER")
+
+	cfg.PvpMaxBattlePoint = parseInt32(kv, "PVP_MAX_BATTLE_POINT")
+	cfg.PossessionCountLimitBp = parseInt32(kv, "POSSESSION_COUNT_LIMIT_BP")
+	cfg.PossessionCountLimitWeapon = parseInt32(kv, "POSSESSION_COUNT_LIMIT_WEAPON")
+	cfg.PossessionCountLimitParts = parseInt32(kv, "POSSESSION_COUNT_LIMIT_PARTS")
+	cfg.PossessionCountLimitMissionPassPoint = parseInt32(kv, "POSSESSION_COUNT_LIMIT_MISSION_PASS_POINT")
+	cfg.UserBattlePointRecoverySecond = parseInt32(kv, "USER_BATTLE_POINT_RECOVERY_SECOND")
+	cfg.PvpBattleConsumeBattlePoint = parseInt32(kv, "PVP_BATTLE_CONSUME_BATTLE_POINT")
+	cfg.PvpUpdateMatchingConsumeBattlePoint = parseInt32(kv, "PVP_UPDATE_MATCHING_CONSUME_BATTLE_POINT")
 
 	cfg.WeaponLimitBreakAvailableCount = parseInt32(kv, "WEAPON_LIMIT_BREAK_AVAILABLE_COUNT")
 
 	cfg.CostumeLotteryEffectUnlockSlotConsumeGold = parseInt32(kv, "COSTUME_LOTTERY_EFFECT_UNLOCK_SLOT_CONSUME_GOLD")
 	cfg.CostumeLotteryEffectDrawSlotConsumeGold = parseInt32(kv, "COSTUME_LOTTERY_EFFECT_DRAW_SLOT_CONSUME_GOLD")
 
+	cfg.NecessaryGemCountForGuerrillaOpen = parseInt32(kv, "NECESSARY_GEM_COUNT_FOR_GUERRILLA_OPEN")
+
+	cfg.UserFriendMaxNumber = parseInt32(kv, "USER_FRIEND_MAX_NUMBER")
+	cfg.UserFriendReceiveRequestMaxNumber = parseInt32(kv, "USER_FRIEND_RECEIVE_REQUEST_MAX_NUMBER")
+	cfg.UserFriendSendCheerMaxNumber = parseInt32(kv, "USER_FRIEND_SEND_CHEER_MAX_NUMBER")
+	cfg.UserFriendReceiveCheerMaxNumber = parseInt32(kv, "USER_FRIEND_RECEIVE_CHEER_MAX_NUMBER")
+
 	cfg.GiftReceivedListTotalCount = parseInt32(kv, "GIFT_RECEIVED_LIST_TOTAL_COUNT")
 
-	cfg.PossessionCountLimitWeapon = parseInt32(kv, "POSSESSION_COUNT_LIMIT_WEAPON")
-	cfg.PossessionCountLimitParts = parseInt32(kv, "POSSESSION_COUNT_LIMIT_PARTS")
 	cfg.PossessionCountLimitMaterial = parseInt32(kv, "POSSESSION_COUNT_LIMIT_MATERIAL")
 	cfg.PossessionCountLimitConsumableItem = parseInt32(kv, "POSSESSION_COUNT_LIMIT_CONSUMABLE_ITEM")
 	cfg.PossessionCountLimitMoney = parseInt32(kv, "POSSESSION_COUNT_LIMIT_MONEY")
@@ -109,4 +145,12 @@ func parseInt32(kv map[string]string, key string) int32 {
 		return 0
 	}
 	return int32(v)
+}
+
+func (c *GameConfig) BattlePointRule() store.BattlePointRule {
+	return store.BattlePointRule{
+		MaxMillis:      c.PvpMaxBattlePoint * 1000,
+		LimitMillis:    c.PossessionCountLimitBp * 1000,
+		RecoverySecond: c.UserBattlePointRecoverySecond,
+	}
 }

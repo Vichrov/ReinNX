@@ -14,6 +14,11 @@ def row(name,**values):
     return result
 tables={name:[] for f in Path('internal').rglob('*.go') for name in re.findall(r'"(m_[a-z0-9_]+)"',f.read_text())}
 tables.update(m_config=[row('Config',ConfigKey='CONSUMABLE_ITEM_ID_FOR_GOLD',Value='51')],
+ m_main_quest_route=[row('MainQuestRoute',MainQuestRouteId=i,MainQuestSeasonId=1+(i>1)+(i>3),SortOrder=i) for i in [1,2,3,4]],
+ m_quest_scene_choice=[row('QuestSceneChoice',MainFlowQuestSceneId=2,QuestFlowType=1,ChoiceNumber=i,QuestSceneChoiceEffectId=i+100) for i in [1,2]],
+ m_quest_scene_choice_effect=[row('QuestSceneChoiceEffect',QuestSceneChoiceEffectId=i+100,QuestSceneChoiceGroupingId=55) for i in [1,2]],
+ m_gimmick=[row('Gimmick',GimmickId=123,GimmickType=8)],
+ m_gimmick_interval=[row('GimmickInterval',GimmickId=123,MaxValue=3,IntervalValue=30)],
  m_side_story_quest_scene=[row('SideStoryQuestScene',SideStoryQuestId=2,SideStoryQuestSceneId=i+3,SortOrder=i) for i in [1,2]],
  m_side_story_quest_limit_content=[row('SideStoryQuestLimitContent',SideStoryQuestLimitContentId=2,EventQuestChapterId=1,DifficultyType=1)],
  m_event_quest_sequence_group=[row('EventQuestSequenceGroup',EventQuestSequenceGroupId=1,EventQuestSequenceId=1,DifficultyType=1)],

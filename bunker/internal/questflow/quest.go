@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 
+	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
@@ -12,10 +14,19 @@ import (
 	"lunar-tear/server/internal/store"
 )
 
-// addDailyClears counts n clears of a quest at nowMillis. The game shows a
-// daily-limited quest's remaining clears as its limit less DailyClearCount
-// when LastClearDatetime is today (GMT-8), so the count starts over on a new
-// game day.
+// recordClears counts count clears of a quest at nowMillis (upstream), with
+// Bunker's daily count: the game shows a daily-limited quest's remaining
+// clears as its limit less DailyClearCount when LastClearDatetime is today
+// (GMT-8), and Unlimited daily plays leaves DailyClearCount alone.
+func recordClears(state store.UserQuestState, count int32, nowMillis int64) store.UserQuestState {
+	state.ClearCount += count
+	addDailyClears(&state, count, nowMillis)
+
+	return state
+}
+
+// addDailyClears counts n clears of a quest today, starting over on a new
+// game day (or after Start a new day, gametime.StartOfDay).
 func addDailyClears(q *store.UserQuestState, n int32, nowMillis int64) {
 	if q.LastClearDatetime < gametime.StartOfDay(nowMillis) {
 		q.DailyClearCount = 0
@@ -29,7 +40,7 @@ func (h *QuestHandler) initQuestState(user *store.UserState, questId int32) {
 	quest.QuestId = questId
 	user.Quests[questId] = quest
 
-	for _, missionId := range h.MissionIdsByQuestId[questId] {
+	for _, missionId := range slices.Concat(h.MissionIdsByQuestId[questId], h.InvisibleMissionIdsByQuestId[questId]) {
 		key := store.QuestMissionKey{QuestId: questId, QuestMissionId: missionId}
 		mission := user.QuestMissions[key]
 		mission.QuestId = questId
@@ -76,7 +87,8 @@ func (h *QuestHandler) handleQuestStartInternal(user *store.UserState, questId i
 
 	user.Ext.Quest.ReplayResult = nil
 	h.initQuestState(user, questId)
-	ResetBattleStats(user)
+	store.ResetQuestBattle(user, questId) // upstream's quest mission facts
+	ResetBattleStats(user)                // Bunker's run record (replay receipts, the battle deck)
 	if quest.Stamina > 0 {
 		stamina := h.staminaWithCampaign(user, quest.Stamina, h.targetForMain(questId), nowMillis)
 		store.ConsumeStamina(user, stamina, h.MaxStaminaByLevel[user.Status.Level]*1000, nowMillis)
@@ -129,6 +141,7 @@ func (h *QuestHandler) handleQuestStartInternal(user *store.UserState, questId i
 		questState.QuestStateType = model.UserQuestStateTypeCleared
 		questState.ClearCount = 1
 		addDailyClears(&questState, 1, nowMillis)
+		h.registerBeginnerCampaign(user, questId, nowMillis)
 		if sceneIds := h.SceneIdsByQuestId[questId]; len(sceneIds) > 0 {
 			firstSceneId := sceneIds[0]
 			prevSceneId := user.MainQuest.CurrentQuestSceneId
@@ -173,8 +186,7 @@ func (h *QuestHandler) applyReplayStart(user *store.UserState, quest masterdata.
 	} else {
 		if questState.QuestStateType != model.UserQuestStateTypeCleared {
 			questState.QuestStateType = model.UserQuestStateTypeCleared
-			questState.ClearCount++
-			addDailyClears(&questState, 1, nowMillis)
+			questState = recordClears(questState, 1, nowMillis)
 		}
 		user.Quests[questId] = questState
 		if sceneIds := h.SceneIdsByQuestId[questId]; len(sceneIds) > 0 {
@@ -200,9 +212,9 @@ func (h *QuestHandler) menuPickSceneId(questId int32, isBattleOnly bool) int32 {
 	return 0
 }
 
-func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, outcome *FinishOutcome, nowMillis int64, wasReplay bool) {
+func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, target campaign.QuestTarget, outcome *FinishOutcome, nowMillis int64, wasReplay bool) {
 	questState := user.Quests[questId]
-	h.applyExpAndGoldRewards(user, questId, nowMillis)
+	h.applyExpAndGoldRewards(user, questId, target, nowMillis)
 	if !questState.IsRewardGranted {
 		if !wasReplay {
 			h.applyFirstClearItemRewards(user, questId, nowMillis)
@@ -211,9 +223,11 @@ func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, o
 			outcome.ChangedWeaponStoryIds = append(outcome.ChangedWeaponStoryIds,
 				h.grantWeaponStoryUnlocksForQuestScene(user, questId, model.QuestResultTypeFullResult, nowMillis)...)
 		}
+
 		questState.IsRewardGranted = true
 	}
-	// Missions pay when they clear, on the first clear or any later win.
+	// Missions pay when they clear, on the first clear or any later win
+	// (recordQuestMissions settles the invisible ones at the finish).
 	for _, r := range outcome.MissionClearRewards {
 		h.applyRewardPossession(user, r.PossessionType, r.PossessionId, r.Count, nowMillis)
 	}
@@ -221,19 +235,27 @@ func (h *QuestHandler) applyQuestVictory(user *store.UserState, questId int32, o
 		h.applyRewardPossession(user, r.PossessionType, r.PossessionId, r.Count, nowMillis)
 	}
 	h.markMissionsCleared(user, questId, outcome.clearedMissionIds, nowMillis)
-	raritySet, rankSet := parseAutoSaleRules(user.AutoSaleSettings)
-	outcome.DropRewards = h.grantDropRewards(user, outcome.DropRewards, raritySet, rankSet, nowMillis)
+	raritySet, subCountSet := parseAutoSaleRules(user.AutoSaleSettings)
+	// Bunker: the deck's quest bonus drops (quest_bonus.go), then the drops as
+	// granted (memoirs rolled one by one) for the result screen.
 	if deck, ok := battleDeck(user, questId); ok {
-		h.grantQuestBonusDrops(user, h.QuestById[questId], deck, 1, nowMillis)
+		outcome.DropRewards = h.addQuestBonusDrops(outcome.DropRewards, user, h.QuestById[questId], deck, nowMillis)
 	}
+	outcome.DropRewards = h.grantDropRewards(user, outcome.DropRewards, raritySet, subCountSet, nowMillis)
 	for _, reward := range outcome.ReplayFlowFirstClearRewards {
 		h.applyRewardPossession(user, reward.PossessionType, reward.PossessionId, reward.Count, nowMillis)
 	}
+	if len(outcome.ReplayFlowFirstClearRewards) > 0 {
+		user.QuestReplayFlowRewardGroups[h.QuestById[questId].QuestReplayFlowRewardGroupId] = store.QuestReplayFlowRewardGroup{
+			ReceiveDatetime: nowMillis,
+			LatestVersion:   nowMillis,
+		}
+	}
 	questState.QuestStateType = model.UserQuestStateTypeCleared
-	questState.ClearCount++
-	addDailyClears(&questState, 1, nowMillis)
+	questState = recordClears(questState, 1, nowMillis)
 	questState.IsBattleOnly = false
 	user.Quests[questId] = questState
+	h.registerBeginnerCampaign(user, questId, nowMillis)
 }
 
 func (h *QuestHandler) finalizeChainPreviousQuest(user *store.UserState, questId int32, nowMillis int64) {
@@ -246,16 +268,34 @@ func (h *QuestHandler) finalizeChainPreviousQuest(user *store.UserState, questId
 		return
 	}
 	if !questState.IsRewardGranted {
-		h.applyQuestRewards(user, questId, nowMillis)
+		h.applyQuestRewards(user, questId, h.targetForMain(questId), nowMillis)
 		questState.IsRewardGranted = true
 	}
 	questState.QuestStateType = model.UserQuestStateTypeCleared
-	questState.ClearCount++
-	addDailyClears(&questState, 1, nowMillis)
+	questState = recordClears(questState, 1, nowMillis)
 	questState.IsBattleOnly = false
 	user.Quests[questId] = questState
+	h.registerBeginnerCampaign(user, questId, nowMillis)
 	h.clearQuestMissions(user, questId, nowMillis)
 	log.Printf("[HandleMainQuestSceneProgress] finalized chain-previous quest %d (cleared)", questId)
+}
+
+func questStateAfterDefeat(clearCount int32) model.UserQuestStateType {
+	if clearCount > 0 {
+		return model.UserQuestStateTypeCleared
+	}
+	return model.UserQuestStateTypeChallenged
+}
+
+func settleQuestStateAfterFinish(user *store.UserState, questId int32, isVictory bool) {
+	if isVictory {
+		return
+	}
+
+	qs := user.Quests[questId]
+	qs.QuestStateType = questStateAfterDefeat(qs.ClearCount)
+	qs.IsBattleOnly = false // Bunker: a lost battle-only run is not still in progress
+	user.Quests[questId] = qs
 }
 
 // settleLostQuestState sets a quest's state after a retire or wipe: Cleared
@@ -263,14 +303,7 @@ func (h *QuestHandler) finalizeChainPreviousQuest(user *store.UserState, questId
 // CalculatorQuest.IsChallengeQuest counts both as challenged, which the
 // QUEST_CHALLENGE release condition reads (quest 385 opens 382-387).
 func settleLostQuestState(user *store.UserState, questId int32) {
-	qs := user.Quests[questId]
-	if qs.ClearCount > 0 {
-		qs.QuestStateType = model.UserQuestStateTypeCleared
-	} else {
-		qs.QuestStateType = model.UserQuestStateTypeChallenged
-	}
-	qs.IsBattleOnly = false
-	user.Quests[questId] = qs
+	settleQuestStateAfterFinish(user, questId, false)
 }
 
 func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, isRetired, isAnnihilated bool, nowMillis int64) FinishOutcome {
@@ -297,8 +330,10 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 	}
 	user.Ext.Quest.ReplayResult = nil
 
+	isVictory := !isRetired && !isAnnihilated
+
 	var outcome FinishOutcome
-	if !isRetired && !isAnnihilated {
+	if isVictory {
 		// Continue can enter the next battle without a StartMainQuest request.
 		// Its waves still identify the player's quest deck.
 		if battle.DeckType == int32(model.DeckTypeQuest) && battle.DeckNumber > 0 && !h.RentalQuestIds[questId] {
@@ -309,8 +344,9 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 				user.Quests[questId] = row
 			}
 		}
-		outcome = h.evaluateFinishOutcome(user, questId, h.targetForMain(questId), wasReplay, nowMillis)
-		h.applyQuestVictory(user, questId, &outcome, nowMillis, wasReplay)
+		target := h.targetForMain(questId)
+		outcome = h.evaluateFinishOutcome(user, questId, target, wasReplay, nowMillis)
+		h.applyQuestVictory(user, questId, target, &outcome, nowMillis, wasReplay)
 		if recordReplay && battle.Waves > 0 {
 			user.Ext.Quest.ReplayResult = &store.QuestReplayResult{QuestId: questId, SceneId: sceneId,
 				Drops: outcome.DropRewards, FirstClear: outcome.ReplayFlowFirstClearRewards}
@@ -349,9 +385,7 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 		store.RecoverStamina(user, refund*1000, maxMillis, nowMillis)
 	}
 
-	if isRetired || isAnnihilated {
-		settleLostQuestState(user, questId)
-	}
+	settleQuestStateAfterFinish(user, questId, isVictory)
 
 	user.MainQuest.ProgressQuestSceneId = 0
 	user.MainQuest.ProgressHeadQuestSceneId = 0
@@ -379,9 +413,16 @@ func (h *QuestHandler) HandleQuestFinish(user *store.UserState, questId int32, i
 			ctx.CurrentQuestSceneId, ctx.HeadQuestSceneId, ctx.PortalCageInProgress, ctx.CurrentQuestFlowType)
 	}
 
+	if !wasReplay {
+		h.recordQuestMissions(user, questId, isVictory, nowMillis)
+	}
 	ResetBattleStats(user)
 	return outcome
 }
+
+// Bunker: upstream's CheckQuestSkip (NetworkMessageCode refusals) is
+// dropped; Bunker's skip (ErrSkipRefused, skipAllowed, checkSkip with the
+// free-stamina and skip-ticket mods) is what service/quest_main.go calls.
 
 // ErrSkipRefused is returned (wrapped) when a skip is not allowed; nothing
 // has been changed.
@@ -389,9 +430,9 @@ var ErrSkipRefused = errors.New("quest skip refused")
 
 // HandleQuestSkip clears a quest skipCount times with skip tickets. It
 // refuses, changing nothing, when the count is outside 1..QUEST_SKIP_MAX_COUNT_AT_ONCE
-// or the tickets or stamina are short. deckNumber is the quest deck whose
-// quest bonuses apply; questChapterId is the chapter the game skips it in (0
-// when it names none).
+// or the tickets or stamina are short. deckNumber is the quest deck that gets
+// the character and costume EXP and whose quest bonuses apply; questChapterId
+// is the chapter the game skips it in (0 when it names none).
 func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId, questChapterId, skipCount, deckNumber int32, nowMillis int64) (FinishOutcome, error) {
 	questDef, ok := h.QuestById[questId]
 	if !ok {
@@ -402,6 +443,9 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId, questChap
 	maxMillis := h.MaxStaminaByLevel[user.Status.Level] * 1000
 	perSkipStamina := h.staminaWithCampaign(user, questDef.Stamina, target, nowMillis)
 	skipTicketId := h.Config.ConsumableItemIdForQuestSkipTicket
+	if err := skipAllowed(questDef.IsUsableSkipTicket, questDef.DailyClearableCount, user.Quests[questId], skipCount, nowMillis); err != nil {
+		return FinishOutcome{}, fmt.Errorf("quest %d: %w", questId, err)
+	}
 	if err := h.checkSkip(user, skipCount, perSkipStamina, skipTicketId, maxMillis, nowMillis); err != nil {
 		return FinishOutcome{}, fmt.Errorf("quest %d: %w", questId, err)
 	}
@@ -409,29 +453,56 @@ func (h *QuestHandler) HandleQuestSkip(user *store.UserState, questId, questChap
 	store.ConsumeStamina(user, perSkipStamina*skipCount, maxMillis, nowMillis)
 	user.ConsumableItems[skipTicketId] -= modSkipTickets(skipCount)
 
-	raritySet, rankSet := parseAutoSaleRules(user.AutoSaleSettings)
+	raritySet, subCountSet := parseAutoSaleRules(user.AutoSaleSettings)
+	deck, hasDeck := user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: deckNumber}]
 	var allDrops []RewardGrant
 	for range skipCount {
 		drops := h.computeDropRewards(user, questDef, target, nowMillis)
-		drops = h.grantDropRewards(user, drops, raritySet, rankSet, nowMillis)
+		if hasDeck {
+			drops = h.addQuestBonusDrops(drops, user, questDef, deck, nowMillis)
+		}
+		drops = h.grantDropRewards(user, drops, raritySet, subCountSet, nowMillis)
 		allDrops = append(allDrops, drops...)
 
 		if questDef.Gold != 0 {
-			user.ConsumableItems[h.Config.ConsumableItemIdForGold] += withPermil(modScaleGold(questDef.Gold), h.mainChapterCollectionPermil(user, questId, masterdata.CollectionBonusGold, nowMillis)) // Bunker: costume collection bonus (bunker_collection_bonus.go)
+			// Upstream's clear-gold campaigns, then Bunker's mods and costume
+			// collection bonus (bunker_collection_bonus.go).
+			user.ConsumableItems[h.Config.ConsumableItemIdForGold] += withPermil(modScaleGold(h.clearGoldWithCampaign(user, questDef.Gold, target, nowMillis)), h.mainChapterCollectionPermil(user, questId, masterdata.CollectionBonusGold, nowMillis))
 		}
-		h.applyExpRewards(user, questId, nowMillis)
-	}
-	if deck, ok := user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: deckNumber}]; ok {
-		h.grantQuestBonusDrops(user, questDef, deck, skipCount, nowMillis)
+		h.applyExpRewards(user, questId, deckNumber, nowMillis) // the skip's deck, as its bonus drops (Lunar Tear 957739f)
 	}
 
 	questState := user.Quests[questId]
-	questState.ClearCount += skipCount
-	addDailyClears(&questState, skipCount, nowMillis)
+	questState.UserDeckNumber = deckNumber
+	questState = recordClears(questState, skipCount, nowMillis)
 	user.Quests[questId] = questState
+	store.AddPlayHistory(user, model.PlayHistoryTypeQuestSkipClears, int64(skipCount), nowMillis)
 
 	log.Printf("[HandleQuestSkip] questId=%d skipCount=%d drops=%d gold=%d", questId, skipCount, len(allDrops), questDef.Gold*skipCount)
 	return FinishOutcome{DropRewards: allDrops}, nil
+}
+
+// skipAllowed refuses a skip of a quest that takes no skip tickets, one not
+// yet cleared, or more skips than its daily clears have left (Lunar Tear
+// 3bea489). With Unlimited daily plays on, clears are not counted, so the
+// daily limit never stops a skip.
+func skipAllowed(usesTickets bool, dailyLimit int32, q store.UserQuestState, skipCount int32, nowMillis int64) error {
+	if !usesTickets {
+		return fmt.Errorf("%w: quest takes no skip tickets", ErrSkipRefused)
+	}
+	if q.ClearCount < 1 && q.QuestStateType != model.UserQuestStateTypeCleared {
+		return fmt.Errorf("%w: quest not cleared yet", ErrSkipRefused)
+	}
+	if dailyLimit != 0 {
+		clearedToday := q.DailyClearCount
+		if q.LastClearDatetime < gametime.StartOfDay(nowMillis) {
+			clearedToday = 0
+		}
+		if clearedToday+modDailyClears(skipCount) > dailyLimit {
+			return fmt.Errorf("%w: %d of %d daily clears used", ErrSkipRefused, clearedToday, dailyLimit)
+		}
+	}
+	return nil
 }
 
 // checkSkip refuses a skip the player cannot pay for (settled stamina is
@@ -464,14 +535,11 @@ func (h *QuestHandler) HandleQuestRestart(user *store.UserState, questId int32, 
 		user.MainQuest.CurrentQuestFlowType = int32(model.QuestFlowTypeMainFlow)
 	}
 
+	h.initQuestState(user, questId)
+	store.ResetQuestBattle(user, questId)
+
 	quest := user.Quests[questId]
-	quest.QuestId = questId
 	quest.QuestStateType = model.UserQuestStateTypeActive
 	quest.LatestStartDatetime = nowMillis
 	user.Quests[questId] = quest
-
-	// Cleared missions stay cleared: a restart resumes the same run.
-	if ok {
-		h.initQuestState(user, questId)
-	}
 }

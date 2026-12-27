@@ -9,8 +9,7 @@ package runtime
 
 import (
 	"fmt"
-	"log"
-	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -19,49 +18,61 @@ import (
 	"lunar-tear/server/internal/gacha"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/masterdata/memorydb"
+	"lunar-tear/server/internal/missionflow"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/questflow"
 	"lunar-tear/server/internal/store"
+	"lunar-tear/server/internal/userdata"
 )
 
 // Catalogs is an immutable snapshot of every catalog and catalog-derived
 // handler the server needs at runtime. A new *Catalogs is built from scratch
 // on every reload and atomically published via Holder.
 type Catalogs struct {
-	GameConfig        *masterdata.GameConfig
-	Parts             *masterdata.PartsCatalog
-	Quest             *masterdata.QuestCatalog
-	GachaEntries      []store.GachaCatalogEntry
-	GachaMedals       map[int32]masterdata.GachaMedalInfo
-	GachaPool         *masterdata.GachaCatalog
-	Shop              *masterdata.ShopCatalog
-	DupExchange       map[int32][]model.DupExchangeEntry
-	ConditionResolver *masterdata.ConditionResolver
-	CageOrnament      *masterdata.CageOrnamentCatalog
-	LoginBonus        *masterdata.LoginBonusCatalog
-	CharacterViewer   *masterdata.CharacterViewerCatalog
-	Omikuji           *masterdata.OmikujiCatalog
-	Material          *masterdata.MaterialCatalog
-	ConsumableItem    *masterdata.ConsumableItemCatalog
-	Costume           *masterdata.CostumeCatalog
-	Weapon            *masterdata.WeaponCatalog
-	Explore           *masterdata.ExploreCatalog
-	Gimmick           *masterdata.GimmickCatalog
-	CharacterBoard    *masterdata.CharacterBoardCatalog
-	CharacterRebirth  *masterdata.CharacterRebirthCatalog
-	Companion         *masterdata.CompanionCatalog
-	SideStory         *masterdata.SideStoryCatalog
-	BigHunt           *masterdata.BigHuntCatalog
-	Tower             *masterdata.TowerCatalog
-	Labyrinth         *masterdata.LabyrinthCatalog
-	Campaign          *campaign.Catalog
+	MasterDataStamp     uint64
+	GameConfig          *masterdata.GameConfig
+	Parts               *masterdata.PartsCatalog
+	Quest               *masterdata.QuestCatalog
+	GachaEntries        []store.GachaCatalogEntry
+	GachaMedals         map[int32]masterdata.GachaMedalInfo
+	GachaPool           *masterdata.GachaCatalog
+	Shop                *masterdata.ShopCatalog
+	DupExchange         map[int32][]model.DupExchangeEntry
+	ConditionResolver   *masterdata.ConditionResolver
+	CageOrnament        *masterdata.CageOrnamentCatalog
+	LoginBonus          *masterdata.LoginBonusCatalog
+	CharacterViewer     *masterdata.CharacterViewerCatalog
+	Omikuji             *masterdata.OmikujiCatalog
+	Material            *masterdata.MaterialCatalog
+	ConsumableItem      *masterdata.ConsumableItemCatalog
+	Costume             *masterdata.CostumeCatalog
+	CostumeBonus        *masterdata.CostumeBonusCatalog
+	Weapon              *masterdata.WeaponCatalog
+	Explore             *masterdata.ExploreCatalog
+	Gimmick             *masterdata.GimmickCatalog
+	PortalCageFruit     *masterdata.PortalCageFruit
+	CharacterBoard      *masterdata.CharacterBoardCatalog
+	CharacterRebirth    *masterdata.CharacterRebirthCatalog
+	Companion           *masterdata.CompanionCatalog
+	SideStory           *masterdata.SideStoryCatalog
+	BigHunt             *masterdata.BigHuntCatalog
+	Tower               *masterdata.TowerCatalog
+	Labyrinth           *masterdata.LabyrinthCatalog
+	Pvp                 *masterdata.PvpCatalog
+	PvpOpponent         *masterdata.PvpOpponentCatalog
+	DeckPower           *masterdata.DeckPowerCatalog
+	Campaign            *campaign.Catalog
+	Mission             *missionflow.Catalog
+	WebviewPanelMission *masterdata.WebviewPanelMissionCatalog
 
+	UserdataRefs *userdata.MasterRefs
 	QuestHandler *questflow.QuestHandler
 	GachaHandler *gacha.GachaHandler
 }
 
 type Holder struct {
 	binPath string
+	mu      sync.Mutex
 	cur     atomic.Pointer[Catalogs]
 }
 
@@ -73,24 +84,34 @@ func NewHolder(binPath string) (*Holder, error) {
 	return h, nil
 }
 
+// Reload reads the master data file again and publishes catalogs built from
+// it. If the file cannot be read or the catalogs cannot be built from it, the
+// earlier master data and catalogs stay in use and the error is returned: a
+// bad file must not stop a running server (the phone's restarts in-process).
 func (h *Holder) Reload() error {
-	if err := memorydb.Init(h.binPath); err != nil {
-		return fmt.Errorf("memorydb.Init: %w", err)
-	}
-	return h.rebuild()
-}
-func NewEmbeddedHolder() (*Holder, error) {
-	h := new(Holder)
-	return h, h.rebuild()
-}
-func (h *Holder) rebuild() error {
-	// Tables derived from the master data (bunkercache) are built again from
-	// the new one: after Init, so none is rebuilt from the old tables.
-	bunkercache.Invalidate()
-	c, err := buildCatalogs()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	data, err := memorydb.Load(h.binPath)
 	if err != nil {
+		return fmt.Errorf("memorydb.Load: %w", err)
+	}
+
+	// The catalog loaders read the active tables, so the new ones are made
+	// active for the build and the earlier ones put back if it fails. Tables
+	// derived from the master data (bunkercache) are built again from
+	// whichever is active: invalidated on each swap.
+	prev := memorydb.Activate(data)
+	bunkercache.Invalidate()
+	c, err := buildCatalogsSafely()
+	if err != nil {
+		memorydb.Activate(prev)
+		bunkercache.Invalidate()
 		return fmt.Errorf("buildCatalogs: %w", err)
 	}
+
+	c.MasterDataStamp = memorydb.Stamp()
+	userdata.SetMasterRefs(c.UserdataRefs)
 	h.cur.Store(c)
 	// Bunker: earlier event runs' quest copies share their originals' progress (store.LinkQuests).
 	questIds := make([]int32, 0, len(c.Quest.QuestById))
@@ -98,16 +119,47 @@ func (h *Holder) rebuild() error {
 		questIds = append(questIds, id)
 	}
 	store.SetQuestCopies(questIds)
-	if h.binPath == "" {
-		return nil
-	}
-	now := time.Now()
-	if err := os.Chtimes(h.binPath, now, now); err != nil {
-		log.Printf("[runtime] os.Chtimes(%s) failed (clients may not invalidate cache): %v", h.binPath, err)
-	}
 	return nil
+}
+
+// NewEmbeddedHolder builds from the bounded ReaderAt already indexed by InitSource.
+// Do not read the file again or install the desktop server's table overrides.
+func NewEmbeddedHolder() (*Holder, error) {
+	h := new(Holder)
+	bunkercache.Invalidate()
+	c, err := buildCatalogsSafely()
+	if err != nil {
+		return nil, err
+	}
+	c.MasterDataStamp = memorydb.Stamp()
+	userdata.SetMasterRefs(c.UserdataRefs)
+	h.cur.Store(c)
+	ids := make([]int32, 0, len(c.Quest.QuestById))
+	for id := range c.Quest.QuestById {
+		ids = append(ids, id)
+	}
+	store.SetQuestCopies(ids)
+	return h, nil
+}
+
+// buildCatalogsFunc is buildCatalogs; tests make it fail.
+var buildCatalogsFunc = buildCatalogs
+
+// buildCatalogsSafely turns a panic while building (master data the loaders
+// do not expect) into an error, so a reload cannot take the server down.
+func buildCatalogsSafely() (c *Catalogs, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			c, err = nil, fmt.Errorf("panic: %v", r)
+		}
+	}()
+	return buildCatalogsFunc()
 }
 
 func (h *Holder) Get() *Catalogs {
 	return h.cur.Load()
+}
+
+func (h *Holder) EvaluateMissions(before, after *store.UserState, now time.Time) {
+	h.Get().Mission.Evaluate(before, after, now)
 }

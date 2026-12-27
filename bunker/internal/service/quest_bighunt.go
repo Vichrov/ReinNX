@@ -3,10 +3,14 @@ package service
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log"
+	"maps"
 	"slices"
+	"strings"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/bighunt"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
@@ -15,7 +19,6 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
 )
 
@@ -49,9 +52,7 @@ func (s *BigHuntServiceServer) StartBigHuntQuest(ctx context.Context, req *pb.St
 		log.Printf("[BigHuntService] StartBigHuntQuest: unknown bigHuntQuestId=%d", req.BigHuntQuestId)
 	}
 
-	today := gametime.StartOfDayMillis()
-
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		if ok {
 			engine.HandleBigHuntQuestStart(user, bhQuest.QuestId, req.UserDeckNumber, nowMillis)
 		}
@@ -70,15 +71,14 @@ func (s *BigHuntServiceServer) StartBigHuntQuest(ctx context.Context, req *pb.St
 		user.BigHuntBattleBinary = nil
 		user.BigHuntBattleDetail = store.BigHuntBattleDetail{}
 
-		st := user.BigHuntStatuses[req.BigHuntBossQuestId]
-		if st.LatestChallengeDatetime < today {
-			st.DailyChallengeCount = 0
+		// A practice battle takes no daily challenge (Lunar Tear a014311).
+		if !req.IsDryRun {
+			recordBigHuntAttempts(user, req.BigHuntBossQuestId, 1, nowMillis)
 		}
-		st.DailyChallengeCount++
-		st.LatestChallengeDatetime = nowMillis
-		st.LatestVersion = nowMillis
-		user.BigHuntStatuses[req.BigHuntBossQuestId] = st
 	})
+	if err != nil {
+		return nil, fmt.Errorf("big hunt start big hunt quest: %w", err)
+	}
 
 	return &pb.StartBigHuntQuestResponse{}, nil
 }
@@ -88,10 +88,13 @@ func (s *BigHuntServiceServer) UpdateBigHuntQuestSceneProgress(ctx context.Conte
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		user.BigHuntProgress.CurrentQuestSceneId = req.QuestSceneId
 		user.BigHuntProgress.LatestVersion = nowMillis
 	})
+	if err != nil {
+		return nil, fmt.Errorf("big hunt update big hunt quest scene progress: %w", err)
+	}
 
 	return &pb.UpdateBigHuntQuestSceneProgressResponse{}, nil
 }
@@ -115,34 +118,41 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
 	var battleReportWaves []*pb.BigHuntBattleReportWave
 
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
-		engine.HandleBigHuntQuestFinish(user, bhQuest.QuestId, req.IsRetired, false, nowMillis)
+		// A practice battle finishes as a retire: no clear, no drops, no
+		// score rewards (Lunar Tear a014311).
+		isDryRun := user.BigHuntProgress.IsDryRun
+		engine.HandleBigHuntQuestFinish(user, bhQuest.QuestId, req.IsRetired || isDryRun, false, nowMillis)
+		if req.IsRetired {
+			store.AddPlayHistory(user, model.PlayHistoryTypeQuestBattlesRetired, 1, nowMillis)
+		}
 
-		if req.IsRetired || user.BigHuntProgress.IsDryRun {
+		if req.IsRetired || isDryRun {
 			user.BigHuntProgress = store.BigHuntProgress{LatestVersion: nowMillis}
 			user.BigHuntBattleBinary = nil
 			user.BigHuntBattleDetail = store.BigHuntBattleDetail{}
 			return
 		}
 
+		// This run's attempt was taken at its start.
+		st := user.BigHuntStatuses[req.BigHuntBossQuestId]
+		attemptsBefore := max(attemptsToday(st.DailyChallengeCount, st.LatestChallengeDatetime, nowMillis)-1, 0)
+
 		detail := user.BigHuntBattleDetail
 		totalDamage := detail.TotalDamage
-		// Base score is the integer floor of total damage / 100, before any
-		// bonus multipliers are applied.
-		baseScore := totalDamage / 100
+		baseScore := bighunt.BaseScore(totalDamage)
 
 		difficultyBonusPermil := int32(0)
 		if coeff, ok := catalog.ScoreCoefficients[bhQuest.BigHuntQuestScoreCoefficientId]; ok {
 			difficultyBonusPermil = coeff
 		}
 
-		// Survival bonus scales with how many characters died over the run.
-		deathCount := bigHuntDeathCount(detail.CostumeBattleInfo)
-		aliveBonusPermil := bigHuntSurvivalBonusPermil(deathCount)
+		// Bunker: the survival bonus counts each deck character's final state
+		// once, and skips entries that are not deck characters (the boss).
+		faintedCount := int(bigHuntDeathCount(detail.CostumeBattleInfo))
+		aliveBonusPermil := bighunt.SurvivalBonusPermil(faintedCount)
+		maxComboBonusPermil := bighunt.MaxComboBonusPermil(detail.MaxComboCount)
 
-		// Combo bonus is keyed on the run's max combo (accumulated across waves).
-		maxComboBonusPermil := bigHuntComboBonusPermil(detail.MaxComboCount)
-
-		userScore := baseScore * int64(1000+difficultyBonusPermil+aliveBonusPermil+maxComboBonusPermil) / 1000
+		userScore := bighunt.UserScore(baseScore, difficultyBonusPermil, aliveBonusPermil, maxComboBonusPermil)
 
 		if userScore > user.BigHuntMaxScores[bossQuest.BigHuntBossId].MaxScore {
 			user.BigHuntMaxScores[bossQuest.BigHuntBossId] = store.BigHuntMaxScore{
@@ -166,17 +176,13 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
 			}
 		}
 
-		weeklyVersion := gametime.WeeklyVersion(nowMillis)
-		weekKey := store.BigHuntWeeklyScoreKey{
-			BigHuntWeeklyVersion: weeklyVersion,
-			AttributeType:        boss.AttributeType,
-		}
-		oldWeeklyMax := user.BigHuntWeeklyMaxScores[weekKey].MaxScore
-		if userScore > oldWeeklyMax {
-			user.BigHuntWeeklyMaxScores[weekKey] = store.BigHuntWeeklyMaxScore{
-				MaxScore:      userScore,
-				LatestVersion: nowMillis,
-			}
+		recordBigHuntWeekly(user, boss.AttributeType, max(oldSchedMax, userScore), nowMillis)
+
+		user.LatestBigHuntRun = store.BigHuntRun{
+			BigHuntBossId:  bossQuest.BigHuntBossId,
+			Score:          userScore,
+			KnockDownCount: detail.BossKnockDownCount,
+			FinishDatetime: nowMillis,
 		}
 
 		assetGradeIconId := catalog.ResolveGradeIconId(bossQuest.BigHuntBossId, userScore)
@@ -192,15 +198,25 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
 			AssetGradeIconId:      assetGradeIconId,
 		}
 
-		// Every finished run pays the one score tier its score reaches.
-		rewardGroupId := catalog.ResolveActiveScoreRewardGroupId(bossQuest.BigHuntScoreRewardGroupScheduleId, nowMillis)
-		for _, item := range catalog.TierRewards(rewardGroupId, userScore) {
-			engine.Granter.GrantFull(user, model.PossessionType(item.PossessionType), item.PossessionId, item.Count, nowMillis)
-			scoreRewards = append(scoreRewards, &pb.BigHuntReward{
-				PossessionType: item.PossessionType,
-				PossessionId:   item.PossessionId,
-				Count:          item.Count,
-			})
+		// The day's first run of a boss pays the score tiers its score
+		// reaches; later runs that day, retires and practice pay nothing
+		// (Lunar Tear a014311, as the official notice describes).
+		if finishPaysDailyReward(attemptsBefore, req.IsRetired, isDryRun) && st.LastDailyRewardReceivedDayVersion < gametime.BaseStartOfDay(nowMillis) {
+			// rc1 could already have paid today's claim from ReceiveBigHuntReward.
+			st.LastDailyRewardReceivedDayVersion = gametime.BaseStartOfDay(nowMillis)
+			user.BigHuntStatuses[req.BigHuntBossQuestId] = st
+			rewardGroupId := catalog.ResolveActiveScoreRewardGroupId(
+				bossQuest.BigHuntScoreRewardGroupScheduleId, nowMillis)
+			for _, item := range catalog.CollectReachedTierRewards(rewardGroupId, userScore) {
+				possessionType := model.PossessionType(item.PossessionType)
+				count := engine.ScaleBigHuntReward(user, possessionType, item.PossessionId, item.Count, nowMillis)
+				engine.Granter.GrantFull(user, possessionType, item.PossessionId, count, nowMillis)
+				scoreRewards = append(scoreRewards, &pb.BigHuntReward{
+					PossessionType: item.PossessionType,
+					PossessionId:   item.PossessionId,
+					Count:          count,
+				})
+			}
 		}
 
 		if len(detail.CostumeBattleInfo) > 0 {
@@ -233,7 +249,7 @@ func (s *BigHuntServiceServer) FinishBigHuntQuest(ctx context.Context, req *pb.F
 		user.BigHuntBattleDetail = store.BigHuntBattleDetail{}
 	})
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "save quest result: %v", err)
+		return nil, status.Errorf(codes.Internal, "save quest result: %v", err) // Bunker: the game shows it failed
 	}
 
 	if scoreInfo == nil {
@@ -271,26 +287,18 @@ func (s *BigHuntServiceServer) RestartBigHuntQuest(ctx context.Context, req *pb.
 	var battleBinary []byte
 	var deckNumber int32
 
-	today := gametime.StartOfDayMillis()
-
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleBigHuntQuestStart(user, bhQuest.QuestId, user.BigHuntDeckNumber, nowMillis)
 
 		user.BigHuntProgress.CurrentQuestSceneId = 0
 		user.BigHuntProgress.LatestVersion = nowMillis
 
-		st := user.BigHuntStatuses[req.BigHuntBossQuestId]
-		if st.LatestChallengeDatetime < today {
-			st.DailyChallengeCount = 0
-		}
-		st.DailyChallengeCount++
-		st.LatestChallengeDatetime = nowMillis
-		st.LatestVersion = nowMillis
-		user.BigHuntStatuses[req.BigHuntBossQuestId] = st
-
 		battleBinary = user.BigHuntBattleBinary
 		deckNumber = user.BigHuntDeckNumber
 	})
+	if err != nil {
+		return nil, fmt.Errorf("big hunt restart big hunt quest: %w", err)
+	}
 
 	return &pb.RestartBigHuntQuestResponse{
 		BattleBinary: battleBinary,
@@ -303,51 +311,58 @@ func (s *BigHuntServiceServer) SkipBigHuntQuest(ctx context.Context, req *pb.Ski
 
 	cat := s.holder.Get()
 	catalog := cat.BigHunt
-	granter := cat.QuestHandler.Granter
+	engine := cat.QuestHandler
+	granter := engine.Granter
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
-	today := gametime.StartOfDayMillis()
 
 	bossQuest, hasBossQuest := catalog.BossQuestById[req.BigHuntBossQuestId]
 	var scoreRewards []*pb.BigHuntReward
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	rejected := false
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		st := user.BigHuntStatuses[req.BigHuntBossQuestId]
-		if st.LatestChallengeDatetime < today {
-			st.DailyChallengeCount = 0
+		var maxScore int64
+		if hasBossQuest {
+			maxScore = user.BigHuntScheduleMaxScores[store.BigHuntScheduleScoreKey{
+				BigHuntScheduleId: catalog.ScheduleAt(nowMillis),
+				BigHuntBossId:     bossQuest.BigHuntBossId,
+			}].MaxScore
 		}
-		st.DailyChallengeCount += req.SkipCount
-		st.LatestChallengeDatetime = nowMillis
-		st.LatestVersion = nowMillis
-		user.BigHuntStatuses[req.BigHuntBossQuestId] = st
+		// A skip is a challenge: an unknown boss, no best score this season
+		// (Lunar Tear a014311), a count under one, or more than the day's
+		// challenges have left is refused, as each skip pays the best score's
+		// rewards (Lunar Tear 3bea489).
+		attempts := attemptsToday(st.DailyChallengeCount, st.LatestChallengeDatetime, nowMillis)
+		if !hasBossQuest || maxScore <= 0 || req.SkipCount < 1 || exceedsDailyChallenges(attempts, req.SkipCount, bossQuest.DailyChallengeCount) {
+			rejected = true
+			return
+		}
 
-		if !hasBossQuest || req.SkipCount <= 0 {
-			return
-		}
+		recordBigHuntAttempts(user, req.BigHuntBossQuestId, req.SkipCount, nowMillis)
+		recordBigHuntWeekly(user, catalog.BossByBossId[bossQuest.BigHuntBossId].AttributeType, maxScore, nowMillis)
+
 		rewardGroupId := catalog.ResolveActiveScoreRewardGroupId(bossQuest.BigHuntScoreRewardGroupScheduleId, nowMillis)
-		if rewardGroupId == 0 {
-			return
-		}
-		maxScore := user.BigHuntScheduleMaxScores[store.BigHuntScheduleScoreKey{
-			BigHuntScheduleId: catalog.ScheduleAt(gametime.NowMillis()),
-			BigHuntBossId:     bossQuest.BigHuntBossId,
-		}].MaxScore
-		if maxScore <= 0 {
-			return
-		}
-		// Each skip pays the tier of the best score this schedule.
-		items := catalog.TierRewards(rewardGroupId, maxScore)
+		items := catalog.CollectReachedTierRewards(rewardGroupId, maxScore)
 		for n := int32(0); n < req.SkipCount; n++ {
 			for _, item := range items {
-				granter.GrantFull(user, model.PossessionType(item.PossessionType), item.PossessionId, item.Count, nowMillis)
+				possessionType := model.PossessionType(item.PossessionType)
+				count := engine.ScaleBigHuntReward(user, possessionType, item.PossessionId, item.Count, nowMillis)
+				granter.GrantFull(user, possessionType, item.PossessionId, count, nowMillis)
 				scoreRewards = append(scoreRewards, &pb.BigHuntReward{
 					PossessionType: item.PossessionType,
 					PossessionId:   item.PossessionId,
-					Count:          item.Count,
+					Count:          count,
 				})
 			}
 		}
 	})
+	if err != nil {
+		return nil, fmt.Errorf("big hunt skip big hunt quest: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+	}
 
 	if scoreRewards == nil {
 		scoreRewards = []*pb.BigHuntReward{}
@@ -358,7 +373,17 @@ func (s *BigHuntServiceServer) SkipBigHuntQuest(ctx context.Context, req *pb.Ski
 }
 
 func (s *BigHuntServiceServer) SaveBigHuntBattleInfo(ctx context.Context, req *pb.SaveBigHuntBattleInfoRequest) (*pb.SaveBigHuntBattleInfoResponse, error) {
-	log.Printf("[BigHuntService] SaveBigHuntBattleInfo: elapsedFrames=%d", req.ElapsedFrameCount)
+	battleDetail := req.BigHuntBattleDetail
+	if battleDetail == nil {
+		battleDetail = &pb.BigHuntBattleDetail{}
+	}
+	costumeLogs := make([]string, 0, len(battleDetail.CostumeBattleInfo))
+	for _, ci := range battleDetail.CostumeBattleInfo {
+		costumeLogs = append(costumeLogs, fmt.Sprintf("%d/%d:damage=%d,hits=%d,alive=%v",
+			ci.UserDeckNumber, ci.DeckCharacterNumber, ci.TotalDamage, ci.HitCount, ci.IsAlive))
+	}
+	log.Printf("[BigHuntService] SaveBigHuntBattleInfo: elapsedFrames=%d knockDowns=%d maxCombo=%d costumes=%s",
+		req.ElapsedFrameCount, battleDetail.BossKnockDownCount, battleDetail.MaxComboCount, strings.Join(costumeLogs, " "))
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
@@ -372,7 +397,7 @@ func (s *BigHuntServiceServer) SaveBigHuntBattleInfo(ctx context.Context, req *p
 		}
 	}
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		// The client saves after every wave (CalculatorTurnBattleApiRequestBigHunt
 		// .RequestFinishWaveAsync) with that wave's stats; the request names no
 		// wave, so a resend is recognised by its unchanged battle snapshot.
@@ -401,9 +426,9 @@ func (s *BigHuntServiceServer) SaveBigHuntBattleInfo(ctx context.Context, req *p
 					CostumeId:              resolveBigHuntCostumeId(user, ci.UserDeckNumber, ci.DeckCharacterNumber),
 					TotalDamage:            ci.TotalDamage,
 					HitCount:               ci.HitCount,
+					IsAlive:                ci.IsAlive,
 					RandomDisplayValueType: rdType,
 					RandomDisplayValue:     rdValue,
-					IsAlive:                ci.IsAlive,
 				})
 			}
 			prev := user.BigHuntBattleDetail
@@ -419,6 +444,9 @@ func (s *BigHuntServiceServer) SaveBigHuntBattleInfo(ctx context.Context, req *p
 
 		user.BigHuntProgress.LatestVersion = nowMillis
 	})
+	if err != nil {
+		return nil, fmt.Errorf("big hunt save big hunt battle info: %w", err)
+	}
 
 	return &pb.SaveBigHuntBattleInfoResponse{}, nil
 }
@@ -455,10 +483,10 @@ func (s *BigHuntServiceServer) GetBigHuntTopData(ctx context.Context, _ *emptypb
 
 	ws := user.BigHuntWeeklyStatuses[weeklyVersion]
 
-	weeklyRewards := resolveBigHuntWeeklyRewards(catalog, user, weeklyVersion, nowMillis)
+	weeklyRewards := resolveBigHuntWeeklyRewards(catalog, user, weeklyVersion)
 
-	lastWeekVersion := weeklyVersion - 7*24*60*60*1000
-	lastWeekRewards := resolveBigHuntWeeklyRewards(catalog, user, lastWeekVersion, nowMillis)
+	lastWeekVersion := gametime.PreviousWeeklyVersion(weeklyVersion)
+	lastWeekRewards := resolveBigHuntWeeklyRewards(catalog, user, lastWeekVersion)
 
 	return &pb.GetBigHuntTopDataResponse{
 		WeeklyScoreResult:           weeklyScoreResults,
@@ -577,31 +605,76 @@ func resolveBigHuntCostumeId(user *store.UserState, userDeckNumber, deckCharacte
 	return 0
 }
 
-func resolveBigHuntWeeklyRewards(catalog *masterdata.BigHuntCatalog, user store.UserState, weeklyVersion, nowMillis int64) []*pb.BigHuntReward {
-	var rewards []*pb.BigHuntReward
-	for _, boss := range catalog.BossByBossId {
-		rewardGroupId := catalog.ResolveActiveWeeklyRewardGroupIdByAttr(boss.AttributeType, nowMillis)
-		if rewardGroupId == 0 {
-			continue
-		}
-		weekKey := store.BigHuntWeeklyScoreKey{
+func resolveBigHuntWeeklyRewards(catalog *masterdata.BigHuntCatalog, user store.UserState, weeklyVersion int64) []*pb.BigHuntReward {
+	var items []masterdata.RewardItem
+	for _, bossId := range slices.Sorted(maps.Keys(catalog.BossByBossId)) {
+		attributeType := catalog.BossByBossId[bossId].AttributeType
+		row, ok := user.BigHuntWeeklyMaxScores[store.BigHuntWeeklyScoreKey{
 			BigHuntWeeklyVersion: weeklyVersion,
-			AttributeType:        boss.AttributeType,
-		}
-		maxScore := user.BigHuntWeeklyMaxScores[weekKey].MaxScore
-		if maxScore <= 0 {
+			AttributeType:        attributeType,
+		}]
+		if !ok {
 			continue
 		}
-		for _, item := range catalog.TierRewards(rewardGroupId, maxScore) {
-			rewards = append(rewards, &pb.BigHuntReward{
-				PossessionType: item.PossessionType,
-				PossessionId:   item.PossessionId,
-				Count:          item.Count,
-			})
-		}
+
+		items = append(items, catalog.WeeklyAttributeRewards(attributeType, weeklyVersion, row.MaxScore)...)
 	}
-	if rewards == nil {
-		rewards = []*pb.BigHuntReward{}
+
+	rewards := []*pb.BigHuntReward{}
+	for _, item := range masterdata.SumRewardItems(items) {
+		rewards = append(rewards, &pb.BigHuntReward{
+			PossessionType: item.PossessionType,
+			PossessionId:   item.PossessionId,
+			Count:          item.Count,
+		})
 	}
+
 	return rewards
+}
+
+func exceedsDailyChallenges(challenged, requested, dailyLimit int32) bool {
+	return dailyLimit > 0 && int64(challenged)+int64(requested) > int64(dailyLimit)
+}
+
+func attemptsToday(count int32, latestChallengeDatetime, nowMillis int64) int32 {
+	if latestChallengeDatetime < gametime.StartOfDayMillisAt(nowMillis) {
+		return 0
+	}
+
+	return count
+}
+
+func finishPaysDailyReward(attemptsBefore int32, isRetired, isDryRun bool) bool {
+	return attemptsBefore == 0 && !isRetired && !isDryRun
+}
+
+func bigHuntWeeklyScore(weeklyScore, seasonBest int64) int64 {
+	return max(weeklyScore, seasonBest)
+}
+
+func recordBigHuntAttempts(user *store.UserState, bossQuestId, count int32, nowMillis int64) {
+	st := user.BigHuntStatuses[bossQuestId]
+	st.DailyChallengeCount = attemptsToday(st.DailyChallengeCount, st.LatestChallengeDatetime, nowMillis) + count
+	st.LatestChallengeDatetime = nowMillis
+	st.LatestVersion = nowMillis
+	user.BigHuntStatuses[bossQuestId] = st
+}
+
+func recordBigHuntWeekly(user *store.UserState, attributeType int32, seasonBest, nowMillis int64) {
+	if seasonBest <= 0 {
+		return
+	}
+
+	weeklyVersion := gametime.WeeklyVersion(nowMillis)
+	weekKey := store.BigHuntWeeklyScoreKey{
+		BigHuntWeeklyVersion: weeklyVersion,
+		AttributeType:        attributeType,
+	}
+	user.BigHuntWeeklyMaxScores[weekKey] = store.BigHuntWeeklyMaxScore{
+		MaxScore:      bigHuntWeeklyScore(user.BigHuntWeeklyMaxScores[weekKey].MaxScore, seasonBest),
+		LatestVersion: nowMillis,
+	}
+	if _, ok := user.BigHuntWeeklyStatuses[weeklyVersion]; !ok {
+		user.BigHuntWeeklyStatuses[weeklyVersion] = store.BigHuntWeeklyStatus{LatestVersion: nowMillis}
+	}
 }

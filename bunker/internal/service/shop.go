@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
 	"time"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/gameutil"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
@@ -34,29 +36,62 @@ func (s *ShopServiceServer) Buy(ctx context.Context, req *pb.BuyRequest) (*pb.Bu
 
 	cat := s.holder.Get()
 	catalog := cat.Shop
-	granter := cat.QuestHandler.Granter
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	// Check every item before spending anything. Only an enabled Global
+	// campaign uses this guard, even when another region reuses the IDs.
+	for item := range req.ShopItems {
+		if id, ok := catalog.ClosedRecordItems[item]; ok {
+			if e := findCatalogEntry(cat.GachaEntries, id); e != nil && e.JapaneseCampaign && gachaActiveAt(*e, nowMillis) {
+				return nil, status.Error(codes.FailedPrecondition, "record exchange is closed")
+			}
+		}
+	}
+
+	granter := cat.QuestHandler.Granter
 	var overflow []store.GrantOverflow
+	rejection := model.NetworkMessageCode(0)
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		resetShopStock(catalog, user, nowMillis)
+
+		// Check the whole basket before spending anything: an unknown item, a
+		// quantity under one or one that overflows, a sold-out stock or a
+		// total the player cannot pay refuses the purchase.
+		prices := map[[2]int32]int64{}
 		for shopItemId, qty := range req.ShopItems {
 			item, ok := catalog.Items[shopItemId]
-			if !ok {
-				log.Printf("[ShopService] Buy: unknown shopItemId=%d, skipping", shopItemId)
-				continue
+			if !ok || !isValidShopQuantity(cat, user, shopItemId, qty) {
+				log.Printf("[ShopService] Buy: refused shopItemId=%d qty=%d", shopItemId, qty)
+				rejection = model.NetworkMessageCodeProcessFailed
+				return
 			}
-			if maxCount, limited := catalog.LimitedStock[item.ShopItemLimitedStockId]; limited && item.ShopItemLimitedStockId > 0 &&
-				!modUnlimitedStock(catalog, item) && user.ShopItems[shopItemId].BoughtCount+qty > maxCount {
-				log.Printf("[ShopService] Buy: shopItemId=%d out of stock (bought %d of %d), skipping", shopItemId, user.ShopItems[shopItemId].BoughtCount, maxCount)
-				continue
+			if exceedsShopStock(catalog, user, shopItemId, qty) {
+				log.Printf("[ShopService] Buy: shopItemId=%d is sold out", shopItemId)
+				rejection = model.NetworkMessageCodeProcessFailed
+				return
 			}
+
+			totalPrice, _ := gameutil.MulInt32(item.Price, qty)
+			prices[[2]int32{item.PriceType, item.PriceId}] += int64(totalPrice)
+		}
+		for key, amount := range prices {
+			if amount > math.MaxInt32 || !store.HasPrice(user, key[0], key[1], int32(amount)) {
+				rejection = shopPriceRejection(key[0])
+				return
+			}
+		}
+
+		for shopItemId, qty := range req.ShopItems {
+			item := catalog.Items[shopItemId]
 
 			totalPrice := item.Price * qty
 			if err := store.DeductPrice(user, item.PriceType, item.PriceId, totalPrice); err != nil {
 				log.Printf("[ShopService] Buy: deduct failed shopItemId=%d: %v", shopItemId, err)
-				continue
+                // Different price types can draw on the same wallet. Let the
+                // request boundary roll back the entire basket, including stock.
+                rejection = shopPriceRejection(item.PriceType)
+                return
 			}
 
 			giftText := shopOverflowGiftText(item.PriceType)
@@ -70,7 +105,8 @@ func (s *ShopServiceServer) Buy(ctx context.Context, req *pb.BuyRequest) (*pb.Bu
 				)...)
 			}
 
-			applyShopContentEffects(catalog, user, shopItemId, qty, nowMillis)
+			applyShopContentEffects(cat, user, shopItemId, qty, nowMillis)
+			grantShopMissions(cat, user, shopItemId, nowMillis)
 
 			si := user.ShopItems[shopItemId]
 			si.ShopItemId = shopItemId
@@ -80,12 +116,18 @@ func (s *ShopServiceServer) Buy(ctx context.Context, req *pb.BuyRequest) (*pb.Bu
 			si.LatestBoughtCountChangedDatetime = nowMillis
 			si.LatestVersion = nowMillis
 			user.ShopItems[shopItemId] = si
+
+			countShopPurchase(catalog, user, shopItemId, nowMillis)
 		}
 		store.TakeGrantOverflow(user)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("shop buy: %w", err)
 	}
+	if rejection != 0 {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, rejection)
+	}
+
 	return &pb.BuyResponse{
 		OverflowPossession: overflowPossessions(overflow),
 	}, nil
@@ -121,6 +163,15 @@ func resetShopStock(catalog *masterdata.ShopCatalog, user *store.UserState, nowM
 	syncLineupUpdateCount(user, nowMillis)
 	for id, si := range user.ShopItems {
 		if si.BoughtCount == 0 {
+			continue
+		}
+		// A mod lifted this item's limit: it shows in stock again, also when
+		// it sold out before the mod was turned on.
+		if modUnlimitedStock(catalog, catalog.Items[id]) {
+			si.BoughtCount = 0
+			si.LatestBoughtCountChangedDatetime = nowMillis
+			si.LatestVersion = nowMillis
+			user.ShopItems[id] = si
 			continue
 		}
 		reset, ok := catalog.LimitedStockReset[catalog.Items[id].ShopItemLimitedStockId]
@@ -170,7 +221,7 @@ func (s *ShopServiceServer) RefreshUserData(ctx context.Context, req *pb.Refresh
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
-	var refused error
+	lackGem := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		resetShopStock(catalog, user, nowMillis)
 		if len(user.ShopReplaceableLineup) == 0 && len(catalog.ItemShopPool) > 0 {
@@ -185,7 +236,9 @@ func (s *ShopServiceServer) RefreshUserData(ctx context.Context, req *pb.Refresh
 		}
 		if req.IsGemUsed {
 			price := replaceableRefreshGems(user.ShopReplaceable.LineupUpdateCount)
-			if refused = store.DeductPrice(user, model.PriceTypeGem, 0, price); refused != nil {
+			if err := store.DeductPrice(user, model.PriceTypeGem, 0, price); err != nil {
+				log.Printf("[ShopService] RefreshUserData: %v", err)
+				lackGem = true
 				return
 			}
 			log.Printf("[ShopService] RefreshUserData: refresh %d for %d gems", user.ShopReplaceable.LineupUpdateCount, price)
@@ -204,9 +257,8 @@ func (s *ShopServiceServer) RefreshUserData(ctx context.Context, req *pb.Refresh
 	if err != nil {
 		return nil, fmt.Errorf("shop refresh: %w", err)
 	}
-	if refused != nil {
-		log.Printf("[ShopService] RefreshUserData refused: %v", refused)
-		return nil, status.Error(codes.FailedPrecondition, refused.Error())
+	if lackGem {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeNotEnoughGem)
 	}
 
 	return &pb.RefreshResponse{}, nil
@@ -225,11 +277,12 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
 
 	cat := s.holder.Get()
 	catalog := cat.Shop
-	granter := cat.QuestHandler.Granter
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	granter := cat.QuestHandler.Granter
 	var refused error
+	rejection := model.NetworkMessageCode(0)
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		resetShopStock(catalog, user, nowMillis)
 		item, ok := catalog.Items[req.ShopItemId]
@@ -241,9 +294,18 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
 		if refused = checkLimitedOffer(catalog, user, item, limited, nowMillis); refused != nil {
 			return
 		}
+		// A pack whose stock is bought up stays sold out until its period
+		// resets, instead of starting over.
+		if exceedsShopStock(catalog, user, req.ShopItemId, 1) {
+			log.Printf("[ShopService] CreatePurchaseTransaction: shopItemId=%d is sold out", req.ShopItemId)
+			rejection = model.NetworkMessageCodeProcessFailed
+			return
+		}
 
 		if err := store.DeductPrice(user, item.PriceType, item.PriceId, item.Price); err != nil {
 			log.Printf("[ShopService] CreatePurchaseTransaction: deduct failed: %v", err)
+			rejection = shopPriceRejection(item.PriceType)
+			return
 		}
 
 		for _, content := range catalog.Contents[req.ShopItemId] {
@@ -257,21 +319,19 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
 		}
 		store.TakeGrantOverflow(user)
 
-		applyShopContentEffects(catalog, user, req.ShopItemId, 1, nowMillis)
+		applyShopContentEffects(cat, user, req.ShopItemId, 1, nowMillis)
+		grantShopMissions(cat, user, req.ShopItemId, nowMillis)
 
 		si := user.ShopItems[req.ShopItemId]
 		si.ShopItemId = req.ShopItemId
 		if !modUnlimitedStock(catalog, item) {
 			si.BoughtCount++
 		}
-		if item.ShopItemLimitedStockId > 0 && !limited {
-			if maxCount, ok := catalog.LimitedStock[item.ShopItemLimitedStockId]; ok && si.BoughtCount >= maxCount {
-				si.BoughtCount = 0
-			}
-		}
 		si.LatestBoughtCountChangedDatetime = nowMillis
 		si.LatestVersion = nowMillis
 		user.ShopItems[req.ShopItemId] = si
+
+		countShopPurchase(catalog, user, req.ShopItemId, nowMillis)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create purchase transaction: %w", err)
@@ -279,6 +339,9 @@ func (s *ShopServiceServer) CreatePurchaseTransaction(ctx context.Context, req *
 	if refused != nil {
 		log.Printf("[ShopService] CreatePurchaseTransaction refused: %v", refused)
 		return nil, status.Error(codes.FailedPrecondition, refused.Error())
+	}
+	if rejection != 0 {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, rejection)
 	}
 
 	txId := fmt.Sprintf("tx_%d_%d_%d", userId, req.ShopItemId, nowMillis)
@@ -302,17 +365,85 @@ func (s *ShopServiceServer) PurchaseGooglePlayStoreProduct(ctx context.Context, 
 	}, nil
 }
 
-func applyShopContentEffects(catalog *masterdata.ShopCatalog, user *store.UserState, shopItemId, qty int32, nowMillis int64) {
-	for _, effect := range catalog.Effects[shopItemId] {
-		switch effect.EffectTargetType {
-		case model.EffectTargetStaminaRecovery:
-			maxMillis := catalog.MaxStaminaMillis[user.Status.Level]
-			millis := store.ResolveStaminaEffectMillis(effect.EffectValueType, effect.EffectValue, maxMillis)
-			store.RecoverStamina(user, millis*qty, maxMillis, nowMillis)
-		case model.EffectTargetBattlePointRecovery:
-			recoverBattlePoints(user, effect.EffectValueType, effect.EffectValue, qty, nowMillis)
-		default:
+func countShopPurchase(catalog *masterdata.ShopCatalog, user *store.UserState, shopItemId int32, nowMillis int64) {
+	switch catalog.GroupTypeByItem[shopItemId] {
+	case model.ShopGroupTypeItemShop:
+		store.AddPlayHistory(user, model.PlayHistoryTypeItemShopPurchases, 1, nowMillis)
+	case model.ShopGroupTypeExchangeShop:
+		store.AddPlayHistory(user, model.PlayHistoryTypeExchangeTrades, 1, nowMillis)
+	}
+}
+
+func applyShopContentEffects(cat *runtime.Catalogs, user *store.UserState, shopItemId, qty int32, nowMillis int64) {
+	for _, effect := range cat.Shop.Effects[shopItemId] {
+		if !applyRecoveryEffect(cat, user, effect.EffectTargetType, effect.EffectValueType, effect.EffectValue, qty, nowMillis) {
 			log.Printf("[ShopService] unhandled effect: shopItemId=%d targetType=%d", shopItemId, effect.EffectTargetType)
 		}
 	}
+}
+
+func grantShopMissions(cat *runtime.Catalogs, user *store.UserState, shopItemId int32, nowMillis int64) {
+	for _, pack := range cat.Shop.MissionPacks[shopItemId] {
+		cat.Mission.Grant(user, pack.MissionGroupId, time.UnixMilli(nowMillis))
+	}
+}
+
+// The client reads BoughtCount as stored, so the reset has to be written here.
+func restockShopItems(catalog *masterdata.ShopCatalog, user *store.UserState, nowMillis int64) {
+	for shopItemId, si := range user.ShopItems {
+		stock, ok := catalog.LimitedStock[catalog.Items[shopItemId].ShopItemLimitedStockId]
+		if !ok || !stock.Expired(si.BoughtCount, si.LatestBoughtCountChangedDatetime, nowMillis) {
+			continue
+		}
+
+		si.BoughtCount = 0
+		si.LatestBoughtCountChangedDatetime = nowMillis
+		si.LatestVersion = nowMillis
+		user.ShopItems[shopItemId] = si
+	}
+}
+
+func exceedsShopStock(catalog *masterdata.ShopCatalog, user *store.UserState, shopItemId, qty int32) bool {
+	stock, ok := catalog.LimitedStock[catalog.Items[shopItemId].ShopItemLimitedStockId]
+	// The Unlimited shop stock mod lifts the limit of restocking items.
+	if !ok || !stock.IsEnforced() || modUnlimitedStock(catalog, catalog.Items[shopItemId]) {
+		return false
+	}
+
+	return int64(user.ShopItems[shopItemId].BoughtCount)+int64(qty) > int64(stock.MaxCount)
+}
+
+func isValidShopQuantity(cat *runtime.Catalogs, user *store.UserState, shopItemId, qty int32) bool {
+	if qty < 1 || int64(user.ShopItems[shopItemId].BoughtCount)+int64(qty) > math.MaxInt32 {
+		return false
+	}
+
+	if _, fits := gameutil.MulInt32(cat.Shop.Items[shopItemId].Price, qty); !fits {
+		return false
+	}
+
+	for _, content := range cat.Shop.Contents[shopItemId] {
+		if _, fits := gameutil.MulInt32(content.Count, qty); !fits {
+			return false
+		}
+	}
+
+	return true
+}
+
+func shopPriceRejection(priceType int32) model.NetworkMessageCode {
+	if priceType == model.PriceTypeGem || priceType == model.PriceTypePaidGem {
+		return model.NetworkMessageCodeNotEnoughGem
+	}
+
+	return model.NetworkMessageCodeProcessFailed
+}
+
+func isCountedEquipment(possessionType model.PossessionType) bool {
+	switch possessionType {
+	case model.PossessionTypeWeapon, model.PossessionTypeWeaponEnhanced, model.PossessionTypeParts, model.PossessionTypePartsEnhanced:
+		return true
+	}
+
+	return false
 }

@@ -2,10 +2,10 @@ package gacha
 
 import (
 	"fmt"
-	"log"
 	"math/rand"
 
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/gameutil"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
@@ -61,6 +61,33 @@ func (h *GachaHandler) HandleDraw(
 		return nil, err
 	}
 
+	if entry.GachaId == masterdata.AllInOneID && (phase.PhaseId != phaseId || execCount != 1 || len(h.Pool.AllInOne) == 0) {
+		return nil, fmt.Errorf("invalid All in One draw")
+	}
+	if entry.JumpstartHours > 0 {
+		if _, _, open := masterdata.JumpstartWindow(entry, user, gametime.NowMillis()); !open {
+			return nil, fmt.Errorf("gacha %d: Jumpstart is closed", entry.GachaId)
+		}
+	}
+	// Capped campaigns price one execution at a time. A batch would
+	// otherwise give only one guaranteed last slot across multiple tens.
+	if (entry.MaxDraws > 0 || entry.BannerAssetName == "limited_162" || masterdata.IsDatedJPSummon(entry)) && (phase.PhaseId != phaseId || execCount != 1 || entry.DrawLimitReached(user, phase.DrawCount)) {
+		return nil, fmt.Errorf("gacha %d: invalid execution or campaign limit reached", entry.GachaId)
+	}
+
+	// Each Japanese option prices one execution with its own guarantee,
+	// extras and cycle limit. Reject batch requests before charging gems.
+	if entry.JapaneseCampaign {
+		_, _, limit := masterdata.JapaneseTerms(entry)
+		if phase.PhaseId != phaseId || execCount != 1 || (limit > 0 && user.Gacha.BannerStates[entry.GachaId].LoopCount >= limit) {
+			return nil, fmt.Errorf("gacha %d: invalid execution or cycle limit reached", entry.GachaId)
+		}
+	}
+	// Bunker: a multi-step summon's loop limit from its notice (bunker_summon_rules.go).
+	if entry.GachaModeType == model.GachaModeStepup && masterdata.StepLoopsDone(entry.GachaId, user.Gacha.BannerStates[entry.GachaId].LoopCount) {
+		return nil, fmt.Errorf("gacha %d: loop limit reached", entry.GachaId)
+	}
+
 	// A multi-step summon draws only its current step.
 	if entry.GachaModeType == model.GachaModeStepup {
 		if step := CurrentStep(entry, user.Gacha.BannerStates[entry.GachaId]); phase.StepNumber != step {
@@ -71,37 +98,55 @@ func (h *GachaHandler) HandleDraw(
 	// Options with a limit (free once a day, one-time guaranteed). Multi-step
 	// summons limit each step through their step number instead.
 	limited := phase.LimitExecCount > 0 && entry.GachaModeType != model.GachaModeStepup
+	var used int32
 	if limited {
-		used := ExecCount(user, entry, phase.PhaseId)
-		if used+execCount > phase.LimitExecCount {
+		used = ExecCount(user, entry, phase.PhaseId)
+		if int64(used)+int64(execCount) > int64(phase.LimitExecCount) {
 			return nil, fmt.Errorf("gacha %d phase %d: limit of %d reached", entry.GachaId, phase.PhaseId, phase.LimitExecCount)
 		}
 	}
 
-	if err := checkBoxDraw(user, entry, int(phase.DrawCount*execCount), gametime.NowMillis()); err != nil {
+	// A count the option does not allow, or one whose price or draws do not
+	// fit in an int32 (a negative price would draw for free), is refused
+	// (Lunar Tear 212ddfc).
+	if execCount < 1 || (phase.LimitExecCount > 0 && execCount > phase.LimitExecCount) {
+		return nil, fmt.Errorf("gacha %d phase %d: invalid execCount %d", entry.GachaId, phase.PhaseId, execCount)
+	}
+	totalCost, costFits := gameutil.MulInt32(phase.Price, execCount)
+	totalDraws, drawsFit := gameutil.MulInt32(phase.DrawCount, execCount)
+	if !costFits || !drawsFit || totalCost<0 || totalDraws<=0 || totalDraws>10000 {
+		return nil, fmt.Errorf("gacha %d phase %d: execCount %d overflows", entry.GachaId, phase.PhaseId, execCount)
+	}
+
+	if err := checkBoxDraw(user, entry, int(totalDraws), gametime.NowMillis()); err != nil {
 		return nil, err
 	}
 
 	// DeductPrice checks the balance before it changes anything, so a failed
 	// payment leaves the user as it was.
-	totalCost := phase.Price * execCount
 	if totalCost > 0 {
 		if err := store.DeductPrice(user, phase.PriceType, phase.PriceId, totalCost); err != nil {
 			return nil, fmt.Errorf("gacha %d phase %d: %w", entry.GachaId, phase.PhaseId, err)
 		}
 	}
 
-	drawCount := int(phase.DrawCount * execCount)
+	drawCount := int(totalDraws)
 	nowMillis := gametime.NowMillis()
 
+	// Bunker limits daily options per phase (ExecCount) rather than upstream's
+	// once-a-day check on the whole summon, so a free daily option does not
+	// lock the summon's paid options; LastDrawDatetime is still recorded.
 	bs := user.Gacha.BannerStates[entry.GachaId]
 	bs.GachaId = entry.GachaId
+	bs.LastDrawDatetime = nowMillis
 
 	var items []DrawnItem
 
 	prizes, prizeBox := masterdata.PrizeBoxFor(entry.GachaId)
 	eventBox, _, isEventBox := masterdata.EventSummonFor(entry.GachaId)
 	switch {
+	case entry.GachaId == masterdata.AllInOneID:
+		items = drawAllInOne(h.Pool.AllInOneFor(user.Ext.AllInOne), drawCount)
 	case isEventBox:
 		items = drawEventBox(&bs, eventBox, masterdata.EventSummonUnlimited(), drawCount) // an event's summon
 	case prizeBox:
@@ -123,12 +168,16 @@ func (h *GachaHandler) HandleDraw(
 	// Guarantees that depend on the player: a ★★★★ character they don't own.
 	rule, ruled := masterdata.PhaseRuleFor(phase.PhaseId)
 	if ruled {
-		if bp := h.Pool.BannerPools[entry.GachaId]; bp != nil {
+		if bp := h.Pool.BannerPools[entry.GachaId].AsOf(masterdata.GeneralPoolTime()); bp != nil {
 			applyOwnedRules(user, items, bp, h.Pool, rule, int(phase.FixedCount))
 		}
 	}
-	if !prizeBox && !isEventBox {
-		h.applyNoDuplicateFourStar(user, entry, items)
+	if !prizeBox && !isEventBox && entry.GachaId != masterdata.AllInOneID {
+		if (entry.JapaneseCampaign || entry.JumpstartHours > 0 || masterdata.IsDatedJPSummon(entry)) && ruled && phase.FixedCount > 0 {
+			h.applyJapaneseNoDuplicateFourStar(user, entry, items, rule, int(phase.FixedCount))
+		} else {
+			h.applyNoDuplicateFourStar(user, entry, items)
+		}
 	}
 
 	if entry.GachaModeType == model.GachaModeStepup {
@@ -142,6 +191,10 @@ func (h *GachaHandler) HandleDraw(
 	var medalBonus int32
 	if entry.GachaMedalId != 0 {
 		medalBonus = int32(drawCount)
+	} else if entry.JapaneseCampaign {
+		medalBonus = masterdata.JapaneseMedalBonus(entry)
+	}
+	if medalBonus > 0 {
 		bs.MedalCount = min(bs.MedalCount+medalBonus, h.medalCountCap())
 	}
 
@@ -152,21 +205,25 @@ func (h *GachaHandler) HandleDraw(
 			user.Ext.GachaExec = map[int32]store.GachaExecState{}
 		}
 		user.Ext.GachaExec[phase.PhaseId] = store.GachaExecState{
-			Count: ExecCount(user, entry, phase.PhaseId) + execCount, Day: gametime.StartOfDay(nowMillis),
+			Count: used + execCount, Day: gametime.SummonDay(nowMillis, entry.JapanDaily),
+			Total: masterdata.TotalLimit(phase.PhaseId), // Bunker: bunker_summon_rules.go
 		}
 	}
 
-	dupInfos := h.grantItems(user, items, nowMillis)
+	dupInfos := h.grantItems(user, items, nowMillis, entry.GachaId)
 	if ruled {
 		awakenGranted(user, items, rule)
 	}
 
-	bonusMap := h.generateBonusItems(entry, items)
+	var bonusMap map[int]DrawnItem
+	if entry.GachaId != masterdata.AllInOneID {
+		bonusMap = h.generateBonusItems(entry, items)
+	}
 	bonusSlice := make([]DrawnItem, 0, len(bonusMap))
 	for _, b := range bonusMap {
 		bonusSlice = append(bonusSlice, b)
 	}
-	bonusDupInfos := h.grantItems(user, bonusSlice, nowMillis)
+	bonusDupInfos := h.grantItems(user, bonusSlice, nowMillis, entry.GachaId)
 
 	result := &DrawResult{
 		Items:               items,
@@ -277,7 +334,7 @@ func (h *GachaHandler) drawPremium(entry store.GachaCatalogEntry, phase store.Ga
 		fixedMin = cfg.GuaranteedRarity()
 	}
 
-	bp := h.Pool.BannerPools[entry.GachaId]
+	bp := h.Pool.BannerPools[entry.GachaId].AsOf(masterdata.GeneralPoolTime()) // Bunker: the general pool so far
 	if bp == nil {
 		bp = &masterdata.BannerPool{
 			CostumesByRarity: h.Pool.CostumesByRarity,
@@ -297,7 +354,7 @@ func (h *GachaHandler) drawPremium(entry store.GachaCatalogEntry, phase store.Ga
 
 	// A summon's recovered rules set its ★4 rate and what its guaranteed slot gives.
 	rule, ruled := masterdata.PhaseRuleFor(phase.PhaseId)
-	items := DrawPremium(bp, count, fixedMin, fixedCount, ruleRate(rule, ruled, rateMultiplier))
+	items := DrawPremium(bp.ForPhase(rule), count, fixedMin, fixedCount, ruleRate(rule, ruled, rateMultiplier))
 	if ruled {
 		applyGuarantee(items, bp, h.Pool, rule, fixedCount)
 	}
@@ -353,18 +410,21 @@ func (h *GachaHandler) buildBoxPool() []BoxItem {
 	return items
 }
 
-func (h *GachaHandler) grantItems(user *store.UserState, items []DrawnItem, nowMillis int64) []DuplicateInfo {
+func (h *GachaHandler) grantItems(user *store.UserState, items []DrawnItem, nowMillis int64, gachaId int32) []DuplicateInfo {
 	var dupInfos []DuplicateInfo
 	for i, item := range items {
 		switch model.PossessionType(item.PossessionType) {
 		case model.PossessionTypeCostume:
-			if dup, ok := h.tryCostumeDupExchange(user, item, i, nowMillis); ok {
+			if dup, ok := h.tryCostumeDupExchange(user, item, i, nowMillis, gachaId); ok {
 				dupInfos = append(dupInfos, dup)
 				continue
 			}
 			h.Granter.GrantCostume(user, item.PossessionId, nowMillis)
 		case model.PossessionTypeWeapon:
 			h.Granter.GrantWeaponCapped(user, item.PossessionId, nowMillis, store.GiftTextSummons)
+		case model.PossessionTypeCompanion:
+			// Variation companions use the same duplicate exchange as quest rewards.
+			h.Granter.GrantFullAs(user, model.PossessionTypeCompanion, item.PossessionId, item.Count, nowMillis, store.GiftTextSummons)
 		default:
 			if item.PossessionType != 0 {
 				h.Granter.GrantCapped(user, model.PossessionType(item.PossessionType), item.PossessionId, max(item.Count, 1), nowMillis, store.GiftTextSummons)
@@ -374,11 +434,11 @@ func (h *GachaHandler) grantItems(user *store.UserState, items []DrawnItem, nowM
 	return dupInfos
 }
 
-func (h *GachaHandler) tryCostumeDupExchange(user *store.UserState, item DrawnItem, index int, nowMillis int64) (DuplicateInfo, bool) {
+func (h *GachaHandler) tryCostumeDupExchange(user *store.UserState, item DrawnItem, index int, nowMillis int64, gachaId int32) (DuplicateInfo, bool) {
 	for _, c := range user.Costumes {
 		if c.CostumeId == item.PossessionId {
-			grade := int32(rand.Intn(model.DupGradeRange) + int(model.DupGradeMin))
-			exchanges := h.DupExchange[item.PossessionId]
+			grade := repeatGrade(gachaId, rand.Intn)
+			exchanges := gradedExchange(h.DupExchange[item.PossessionId], grade) // Bunker: the original's prize ranks (bunker_dup_grade.go)
 			for _, ex := range exchanges {
 				h.Granter.GrantCapped(user, model.PossessionType(ex.PossessionType), ex.PossessionId, ex.Count, nowMillis, store.GiftTextSummons)
 			}
@@ -417,19 +477,31 @@ func findPhase(entry store.GachaCatalogEntry, phaseId int32) (store.GachaPricePh
 			return p, nil
 		}
 	}
-	if len(entry.PricePhases) > 0 {
-		log.Printf("[GachaHandler] phase %d not found for gacha %d, using first phase", phaseId, entry.GachaId)
-		return entry.PricePhases[0], nil
-	}
-	return store.GachaPricePhaseEntry{}, fmt.Errorf("no price phases for gacha %d", entry.GachaId)
+	return store.GachaPricePhaseEntry{}, fmt.Errorf("unknown phase %d for gacha %d", phaseId,entry.GachaId)
 }
 
 // ExecCount is how many times the user has drawn a limited price option; a
 // daily summon's count is for the current game day only.
 func ExecCount(user *store.UserState, entry store.GachaCatalogEntry, phaseId int32) int32 {
+	if entry.MaxDraws > 0 {
+		for _, p := range entry.PricePhases {
+			if p.PhaseId == phaseId && entry.DrawLimitReached(user, p.DrawCount) {
+				return p.LimitExecCount
+			}
+		}
+	}
+	if entry.SharedDrawId != 0 || entry.JapanDaily {
+		return entry.DailyDrawUses(user, phaseId, gametime.SummonDay(gametime.NowMillis(), entry.JapanDaily))
+	}
 	st := user.Ext.GachaExec[phaseId]
 	if entry.GachaAutoResetType == model.GachaAutoResetDaily && st.Day != gametime.StartOfDay(gametime.NowMillis()) {
 		return 0
+	}
+	// Keep an existing free pull from the older daily version of festival Vol. 1.
+	// Optional JP campaigns already counted the whole run before their
+	// phase metadata was shared with JP Calendar. Keep those used draws.
+	if masterdata.TotalLimit(phaseId) && !st.Total && entry.GachaId != 9000082 && !entry.JapaneseCampaign {
+		return 0 // Bunker: a count from when the limit was per day (bunker_summon_rules.go)
 	}
 	return st.Count
 }

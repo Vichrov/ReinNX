@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/mods"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 
@@ -74,8 +76,8 @@ func (s *GachaServiceServer) GetGachaList(ctx context.Context, req *pb.GetGachaL
 		if !gachaUnlockedFor(entry, &user) {
 			continue
 		}
-		// One summon per banner: Bunker's added reruns all open with the calendar off.
-		if !seen.first(entry.BannerAssetName) {
+		// Match the Content picker while keeping the original asset for the client.
+		if !seen.first(masterdata.SummonRunKey(entry.GachaId, entry.BannerAssetName)) {
 			continue
 		}
 		bs := user.Gacha.BannerStates[entry.GachaId]
@@ -83,7 +85,7 @@ func (s *GachaServiceServer) GetGachaList(ctx context.Context, req *pb.GetGachaL
 	}
 
 	return &pb.GetGachaListResponse{
-		Gacha:               gachaList,
+		Gacha: dailySummonList(gachaList, catalog, req.GachaLabelType, &user, nowMillis),
 		// The game shows the conversion only when Summons is opened, not when
 		// it returns there from a draw or the exchange, and never says it was
 		// seen; so it is sent until the next game start (see GameStart).
@@ -160,7 +162,7 @@ func (s *GachaServiceServer) GetGacha(ctx context.Context, req *pb.GetGachaReque
 	byId := make(map[int32]*pb.Gacha, len(req.GachaId))
 	for _, wantedId := range req.GachaId {
 		entry, step := resolveGachaId(catalog, wantedId)
-		if entry == nil || !gachaActiveAt(*entry, nowMillis) {
+		if entry == nil || !gachaActiveAt(*entry, nowMillis) || (entry.JumpstartHours > 0 && !gachaUnlockedFor(*entry, &user)) {
 			continue
 		}
 		bs := user.Gacha.BannerStates[entry.GachaId]
@@ -180,14 +182,13 @@ func (s *GachaServiceServer) Draw(ctx context.Context, req *pb.DrawRequest) (*pb
 	if entry == nil {
 		return nil, fmt.Errorf("gacha %d not found", req.GachaId)
 	}
+	// Do not allow a cached draw button to bypass a disabled mod or a closed Content window.
+	if (entry.GachaId == masterdata.AllInOneID || masterdata.RegionalSummonWindow(*entry)) && !gachaActiveAt(*entry, gametime.NowMillis()) {
+		return nil, status.Error(codes.FailedPrecondition, "summon is closed")
+	}
 	handler := cat.GachaHandler
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	execCount := req.ExecCount
-	if execCount <= 0 {
-		execCount = 1
-	}
-
 	var drawResult *gacha.DrawResult
 	var drawErr error
 	ownedCostumes := map[int32]bool{}
@@ -203,15 +204,30 @@ func (s *GachaServiceServer) Draw(ctx context.Context, req *pb.DrawRequest) (*pb
 			drawErr = fmt.Errorf("gacha %d is locked", entry.GachaId)
 			return
 		}
-		drawResult, drawErr = handler.HandleDraw(user, *entry, req.GachaPricePhaseId, execCount)
+		drawResult, drawErr = handler.HandleDraw(user, *entry, req.GachaPricePhaseId, req.ExecCount)
+		if drawErr != nil {
+			return
+		}
+
+		switch entry.GachaLabelType {
+		case model.GachaLabelChapter:
+			store.RecordPlayActivity(user, model.PlayHistoryTypeChapterSummons, gametime.NowMillis())
+		case model.GachaLabelEvent:
+			store.RecordPlayActivity(user, model.PlayHistoryTypeEventSummons, gametime.NowMillis())
+		}
 	})
 	if err != nil {
 		return nil, fmt.Errorf("update user: %w", err)
 	}
 	if drawErr != nil {
 		// HandleDraw fails before it changes the user, so nothing was saved.
+		// The game shows its own message: not enough gems, or process failed
+		// (Lunar Tear 212ddfc).
 		log.Printf("[GachaService] Draw error: %v", drawErr)
-		return nil, status.Error(codes.FailedPrecondition, drawErr.Error())
+		if errors.Is(drawErr, store.ErrNotEnoughGem) {
+			return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeNotEnoughGem)
+		}
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	for i, item := range drawResult.Items {
@@ -281,8 +297,13 @@ func (s *GachaServiceServer) Draw(ctx context.Context, req *pb.DrawRequest) (*pb
 			}
 		}
 
-		// The game reads medalBonus on every result; summons without a medal
-		// send an empty one.
+		// Unity needs a weapon reference to construct the costume reveal.
+		// Count stays zero. No bonus grant is made for this summon.
+		if entry.GachaId == masterdata.AllInOneID && item.PossessionType == costumePT {
+			oddsItem.GachaItemBonus = &pb.GachaItem{PossessionType: weaponPT, PossessionId: cat.GachaPool.AllInOneDisplayWeapon(item.PossessionId)}
+		}
+
+		// The client reads the medal bonus of every result; without one its result screen never opens.
 		oddsItem.MedalBonus = &pb.GachaBonus{}
 		if drawResult.MedalBonus > 0 && entry.MedalConsumableItemId != 0 {
 			oddsItem.MedalBonus = &pb.GachaBonus{
@@ -424,6 +445,9 @@ func matchesGachaLabel(labels []int32, label int32) bool {
 }
 
 func gachaActiveAt(entry store.GachaCatalogEntry, nowMillis int64) bool {
+	if entry.GachaId == masterdata.AllInOneID {
+		return mods.Get().AllInOne
+	}
 	if entry.StartDatetime != 0 && nowMillis < entry.StartDatetime {
 		return false
 	}
@@ -462,6 +486,11 @@ func gachaUnlockedFor(entry store.GachaCatalogEntry, user *store.UserState) bool
 }
 
 func toProtoGachaFor(entry store.GachaCatalogEntry, bs *store.GachaBannerState, user store.UserState) *pb.Gacha {
+	if entry.JumpstartHours > 0 {
+		if start, end, ok := masterdata.JumpstartWindow(entry, &user, gachaNow()); ok {
+			entry.StartDatetime, entry.EndDatetime = start, end
+		}
+	}
 	g := toProtoGacha(entry, bs)
 	g.IsUserGachaUnlock = gachaUnlockedFor(entry, &user)
 	g.GachaPricePhase = buildProtoPricePhases(entry, bs, &user)
@@ -480,13 +509,21 @@ func toProtoGachaFor(entry store.GachaCatalogEntry, bs *store.GachaBannerState, 
 }
 
 func toProtoGacha(entry store.GachaCatalogEntry, bs *store.GachaBannerState) *pb.Gacha {
+	nextAutoReset := entry.NextAutoResetDatetime
+	if entry.GachaAutoResetType == model.GachaAutoResetDaily {
+		nextAutoReset = gametime.StartOfDayMillis() + (24 * time.Hour).Milliseconds()
+		if entry.JapanDaily {
+			nextAutoReset = gametime.SummonMidnight(gametime.NowMillis(), true) + (24 * time.Hour).Milliseconds()
+		}
+	}
+
 	g := &pb.Gacha{
 		GachaId:                    entry.GachaId,
 		GachaLabelType:             entry.GachaLabelType,
 		GachaModeType:              entry.GachaModeType,
 		GachaAutoResetType:         entry.GachaAutoResetType,
 		GachaAutoResetPeriod:       entry.GachaAutoResetPeriod,
-		NextAutoResetDatetime:      safeTimestamp(entry.NextAutoResetDatetime),
+		NextAutoResetDatetime:      safeTimestamp(nextAutoReset),
 		GachaUnlockCondition:       []*pb.GachaUnlockCondition{gachaUnlockCondition(entry)},
 		IsUserGachaUnlock:          entry.IsUserGachaUnlock,
 		StartDatetime:              safeTimestamp(entry.StartDatetime),
@@ -564,6 +601,12 @@ func buildProtoPricePhases(entry store.GachaCatalogEntry, bs *store.GachaBannerS
 		isEnabled := true
 		if entry.GachaModeType == model.GachaModeStepup && bs != nil {
 			isEnabled = p.StepNumber == stepUpCurrent(entry, bs)
+			if _, _, limit := masterdata.JapaneseTerms(entry); limit > 0 && bs.LoopCount >= limit {
+				isEnabled = false
+			}
+			if masterdata.StepLoopsDone(entry.GachaId, bs.LoopCount) { // Bunker: bunker_summon_rules.go
+				isEnabled = false
+			}
 		}
 
 		var bonuses []*pb.GachaBonus
@@ -581,6 +624,7 @@ func buildProtoPricePhases(entry store.GachaCatalogEntry, bs *store.GachaBannerS
 		}
 		var userExec int32
 		if user != nil && p.LimitExecCount > 0 && entry.GachaModeType != model.GachaModeStepup {
+			// Daily Summons too: ExecCount starts again each day (upstream 593db6a).
 			userExec = gacha.ExecCount(user, entry, p.PhaseId)
 			// A used-up option is switched off: the game restarts if a draw is refused.
 			if userExec >= p.LimitExecCount {
@@ -609,7 +653,7 @@ func buildProtoPricePhases(entry store.GachaCatalogEntry, bs *store.GachaBannerS
 		})
 	}
 
-	return phases
+	return ticketDraws(entry, phases, user) // Bunker: bunker_ticket_draws.go
 }
 
 // boxPromotionItems are the "Featured Items" of a box summon: its rarest

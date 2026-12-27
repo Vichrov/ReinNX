@@ -4,27 +4,46 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"io"
 	"log"
 	"os"
+	"sync/atomic"
 
 	"github.com/pierrec/lz4/v4"
 	"github.com/vmihailenco/msgpack/v5"
 )
 
-// tables reads master data tables from the file as they are wanted. The server
-// decodes about 200 of the 607 tables, and keeping the whole file decrypted cost
-// 7.7 MB for as long as it ran. The file stays open, so replacing it (always by
-// renaming another over it) changes nothing until the next Init.
-var tables *tableFile
+// Tables decode on demand from one immutable snapshot. A file handle
+// survives atomic replacement on Unix, but truncating the file in place
+// would destroy the previous catalog's tables before reload validates
+// the candidate. Use the same snapshot for the digest, index and reads.
+//
+// A reload swaps the pointer: readers of the earlier snapshot finish with it.
+var tables atomic.Pointer[tableFile]
+
+// Data is master data loaded by Load but not yet, or no longer, the one the
+// server reads: Activate makes it so.
+type Data struct{ t *tableFile }
+
+// TableCount is the number of tables d holds.
+func (d *Data) TableCount() int {
+	if d == nil || d.t == nil {
+		return 0
+	}
+	return len(d.t.toc)
+}
 
 type tableFile struct {
-	file io.ReaderAt
-	base int               // where the tables start in the decrypted file
-	toc  map[string][2]int // name → offset from base, length
+	overrides map[string][]byte
+	file      io.ReaderAt
+	base      int               // where the tables start in the decrypted file
+	toc       map[string][2]int // name → offset from base, length
+	// stamp identifies the file the tables came from (upstream's MasterDataStamp).
+	stamp uint64
 }
 
 // read decrypts the bytes [off, off+n) of the decrypted file. In CBC each block
@@ -66,55 +85,98 @@ const (
 	lz4ExtCode = int8(99)
 )
 
-func Init(binPath string) (err error) {
-	f, err := os.Open(binPath)
+// Init loads the master data at binPath and makes it the active one. On an
+// error the active master data is left as it was.
+func Init(binPath string) error {
+	d, err := Load(binPath)
 	if err != nil {
-		return fmt.Errorf("read bin.e: %w", err)
+		return err
 	}
-	defer func() {
-		if err != nil {
-			f.Close()
-		}
-	}()
-	encrypted, err := io.ReadAll(f)
+	Activate(d)
+	return nil
+}
+
+// Load reads and checks the master data at binPath without changing the
+// active one.
+func Load(binPath string) (*Data, error) {
+	encrypted, err := os.ReadFile(binPath)
 	if err != nil {
-		return fmt.Errorf("read bin.e: %w", err)
+		return nil, fmt.Errorf("read bin.e: %w", err)
 	}
+
+	digest := sha256.Sum256(encrypted)
 
 	decrypted, err := decrypt(encrypted)
 	if err != nil {
-		return fmt.Errorf("decrypt: %w", err)
+		return nil, fmt.Errorf("decrypt: %w", err)
 	}
 
 	toc, dataBlob, err := parseHeader(decrypted)
 	if err != nil {
-		return fmt.Errorf("parse header: %w", err)
+		return nil, fmt.Errorf("parse header: %w", err)
 	}
 
 	for name, offLen := range toc {
 		off := offLen[0]
 		length := offLen[1]
 		if off < 0 || length < 0 || off+length > len(dataBlob) {
-			return fmt.Errorf("table %q: offset %d + length %d exceeds data blob size %d", name, off, length, len(dataBlob))
+			return nil, fmt.Errorf("table %q: offset %d + length %d exceeds data blob size %d", name, off, length, len(dataBlob))
 		}
 	}
 
-	// A previous file stays open until collected: ReadTable may still be reading it.
-	tables = &tableFile{file: f, base: len(decrypted) - len(dataBlob), toc: toc}
-	return nil
+	overrides, err := monthlyPassTables(toc, dataBlob)
+	if err != nil {
+		return nil, fmt.Errorf("monthly pass: %w", err)
+	}
+	return &Data{t: &tableFile{
+		overrides: overrides,
+		file:      bytes.NewReader(encrypted),
+		base:      len(decrypted) - len(dataBlob),
+		toc:       toc,
+		stamp:     binary.BigEndian.Uint64(digest[:8]),
+	}}, nil
+}
+
+// Activate makes d the master data every reader sees, and returns the one
+// it replaces (nil if none) so a failed reload can put it back. Readers of
+// the earlier one can finish using it.
+func Activate(d *Data) *Data {
+	var t *tableFile
+	if d != nil {
+		t = d.t
+	}
+	prev := tables.Swap(t)
+	if prev == nil {
+		return nil
+	}
+	return &Data{t: prev}
+}
+
+// Stamp identifies the active master data file (upstream: the first 8 bytes of
+// its SHA-256), 0 when none is active.
+func Stamp() uint64 {
+	t := tables.Load()
+	if t == nil {
+		return 0
+	}
+	return t.stamp
 }
 
 func TableCount() int {
-	if tables == nil {
+	t := tables.Load()
+	if t == nil {
 		return 0
 	}
-	return len(tables.toc)
+	return len(t.toc)
 }
 
 func TableBytes(key string) ([]byte, bool) {
-	t := tables
+	t := tables.Load()
 	if t == nil {
 		return nil, false
+	}
+	if data, ok := t.overrides[key]; ok {
+		return data, true
 	}
 	offLen, ok := t.toc[key]
 	if !ok {

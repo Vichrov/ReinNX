@@ -8,6 +8,7 @@ import (
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 )
@@ -34,6 +35,7 @@ func (s *CompanionServiceServer) Enhance(ctx context.Context, req *pb.CompanionE
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		companion, ok := user.Companions[req.UserCompanionUuid]
 		if !ok {
@@ -47,30 +49,41 @@ func (s *CompanionServiceServer) Enhance(ctx context.Context, req *pb.CompanionE
 			return
 		}
 
-		targetLevel := companion.Level + req.AddLevelCount
-		if targetLevel > companionMaxLevel {
-			targetLevel = companionMaxLevel
+		if req.AddLevelCount < 1 || companion.Level >= companionMaxLevel {
+			rejected = true
+			return
 		}
+		targetLevel := companion.Level + min(req.AddLevelCount, companionMaxLevel-companion.Level)
 
+		cost := newUpgradeCost()
 		for lvl := companion.Level; lvl < targetLevel; lvl++ {
 			if costFunc, ok := catalog.GoldCostByCategory[compDef.CompanionCategoryType]; ok {
-				goldCost := costFunc.Evaluate(lvl)
-				user.ConsumableItems[config.ConsumableItemIdForGold] -= goldCost
+				cost.addGold(costFunc.Evaluate(lvl))
 			}
 
 			matKey := masterdata.CompanionLevelKey{CategoryType: compDef.CompanionCategoryType, Level: lvl}
 			if mat, ok := catalog.MaterialsByKey[matKey]; ok {
-				user.Materials[mat.MaterialId] -= mat.Count
+				cost.addMaterial(mat.MaterialId, mat.Count)
 			}
 		}
+		if !cost.affordable(user, config.ConsumableItemIdForGold) {
+			rejected = true
+			return
+		}
+
+		cost.pay(user, config.ConsumableItemIdForGold)
 
 		companion.Level = targetLevel
 		companion.LatestVersion = nowMillis
 		user.Companions[req.UserCompanionUuid] = companion
+		store.AddPlayHistory(user, model.PlayHistoryTypeCompanionsEnhanced, 1, nowMillis)
 		log.Printf("[CompanionService] Enhance: companionId=%d level -> %d", companion.CompanionId, targetLevel)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("companion enhance: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.CompanionEnhanceResponse{}, nil

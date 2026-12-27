@@ -30,10 +30,10 @@ type gimmickCondition struct {
 	subs     []*gimmickCondition
 }
 
-// loadGimmickReleaseConditions parses each gimmick's ReleaseEvaluateConditionId.
+// loadGimmickConditions parses both report clear conditions and release conditions.
 // In 3.7.1 these are the 28 Lost Archives (type 10) gated on RECURSION OR of
 // OTHER_GIMMICK_BIT_COUNT GE: finding one of four other Lost Archives.
-func loadGimmickReleaseConditions() map[int32]*gimmickCondition {
+func loadGimmickConditions(clear map[int32]*gimmickCondition) map[int32]*gimmickCondition {
 	out := map[int32]*gimmickCondition{}
 	gimmicks, ok := readGimmickTable[EntityMGimmick]("m_gimmick", "release conditions")
 	if !ok {
@@ -79,6 +79,9 @@ func loadGimmickReleaseConditions() map[int32]*gimmickCondition {
 		return gc
 	}
 	for _, g := range gimmicks {
+		if model.GimmickType(g.GimmickType) == model.GimmickTypeReport {
+			clear[g.GimmickId] = parse(g.ClearEvaluateConditionId, 0)
+		}
 		if g.ReleaseEvaluateConditionId == 0 {
 			continue
 		}

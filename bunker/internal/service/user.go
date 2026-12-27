@@ -19,7 +19,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	pb "lunar-tear/server/gen/proto"
-	"lunar-tear/server/internal/campaign"
+
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/missions"
 	"lunar-tear/server/internal/model"
@@ -108,38 +108,30 @@ func (s *UserServiceServer) GameStart(ctx context.Context, _ *emptypb.Empty) (*p
 	}
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	cat := s.holder.Get()
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		user.GameStartDatetime = gametime.NowMillis()
 		calendarGameStart(user, user.GameStartDatetime)
-		campaign.JoinBeginner(user, user.GameStartDatetime)
-		if bunkerHolder != nil {
-			if cats := bunkerHolder.Get(); cats != nil && cats.GachaHandler != nil {
-				user.EnsureMaps()
-				// Conversions shown in the last session are done with.
-				user.Gacha.ConvertedGachaMedal = store.ConvertedGachaMedalState{}
-				autoConvertExpiredMedals(user, cats.GachaEntries, cats.GachaHandler, user.GameStartDatetime)
-			}
+		if cat.GachaHandler != nil {
+			user.EnsureMaps()
+			// Conversions shown in the last session are done with.
+			user.Gacha.ConvertedGachaMedal = store.ConvertedGachaMedalState{}
+			autoConvertExpiredMedals(user, cat.GachaEntries, cat.GachaHandler, user.GameStartDatetime)
 		}
-		// Stories whose quests were cleared before their conditions were read
-		// right (the Arc 2 ★2 weapons) unlock now.
-		if bunkerHolder != nil {
-			if cats := bunkerHolder.Get(); cats != nil && cats.QuestHandler != nil && cats.QuestHandler.Granter != nil {
-				// Saves from older versions are repaired first (story weapons, memoirs), so stories unlock too.
-				cats.QuestHandler.RepairOnGameStart(user, user.GameStartDatetime)
-				if cats.QuestHandler.Granter.CatchUpWeaponStories(user, user.GameStartDatetime) {
-					log.Printf("[UserService] user %d: weapon stories caught up", user.UserId)
-				}
-			}
-		}
-		// Limited stock whose day, week or month has ended is full again; the
+		// Saves from older versions are repaired first (story weapons, memoirs),
+		// so their weapon stories unlock too.
+		cat.QuestHandler.RepairOnGameStart(user, user.GameStartDatetime)
+		cat.QuestHandler.Granter.SyncWeaponStories(user, user.GameStartDatetime)
+		resetGuerrillaDailyCount(user, user.GameStartDatetime)
+		restockShopItems(cat.Shop, user, user.GameStartDatetime)
+		// Bunker: multi-day and monthly limited stock, and Start a new day; the
 		// client shows stock from BoughtCount alone, so it must be reset here.
-		if bunkerHolder != nil {
-			if cats := bunkerHolder.Get(); cats != nil && cats.Shop != nil {
-				resetShopStock(cats.Shop, user, user.GameStartDatetime)
-			}
-		}
+		resetShopStock(cat.Shop, user, user.GameStartDatetime)
 		resetDailyCounts(user, user.GameStartDatetime) // Start a new day (bunker_new_day.go)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("user game start: %w", err)
+	}
 
 	return &pb.GameStartResponse{}, nil
 }

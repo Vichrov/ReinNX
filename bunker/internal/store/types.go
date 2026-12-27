@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"lunar-tear/server/internal/model"
+	"lunar-tear/server/internal/playhistory"
 )
 
 type SessionState struct {
@@ -17,18 +18,19 @@ type SessionState struct {
 }
 
 type UserState struct {
-	// Local transaction IDs only. Receipts and other personal data are never persisted.
-	NXPurchasePending   string
-	NXPurchaseConfirmed string
-	UserId              int64
-	Uuid                string
-	PlayerId            int64
-	OsType              int32
-	PlatformType        int32
-	UserRestrictionType int32
-	RegisterDatetime    int64
-	GameStartDatetime   int64
-	LatestVersion       int64
+	// These identifiers belong to the local shop, never to an external payment system.
+	NXPurchasePending        string
+	NXFinish, NXWave, NXPack NXReceipt
+	NXPurchaseConfirmed      string
+	UserId                   int64
+	Uuid                     string
+	PlayerId                 int64
+	OsType                   int32
+	PlatformType             int32
+	UserRestrictionType      int32
+	RegisterDatetime         int64
+	GameStartDatetime        int64
+	LatestVersion            int64
 
 	BirthYear            int32
 	BirthMonth           int32
@@ -44,11 +46,16 @@ type UserState struct {
 	LoginBonus              UserLoginBonusState
 	Tutorials               map[int32]TutorialProgressState
 	MainQuest               MainQuestState
+	LatestRhythmReport      RhythmReport
 	EventQuest              EventQuestState
 	ExtraQuest              ExtraQuestState
 	SideStoryQuests         map[int32]SideStoryQuestProgress
 	SideStoryActiveProgress SideStoryActiveProgress
 	QuestLimitContentStatus map[int32]QuestLimitContentStatus
+
+	QuestReplayFlowRewardGroups map[int32]QuestReplayFlowRewardGroup
+	QuestSceneChoices           map[int32]QuestSceneChoice
+	QuestSceneChoiceHistories   map[int32]QuestSceneChoiceHistory
 
 	BigHuntProgress          BigHuntProgress
 	BigHuntMaxScores         map[int32]BigHuntMaxScore
@@ -59,8 +66,10 @@ type UserState struct {
 	BigHuntBattleBinary      []byte
 	BigHuntBattleDetail      BigHuntBattleDetail
 	BigHuntDeckNumber        int32
+	LatestBigHuntRun         BigHuntRun
 
 	Battle        BattleState
+	QuestBattle   QuestBattleFacts
 	Gifts         GiftState
 	Gacha         GachaState
 	Notifications NotificationState
@@ -76,6 +85,8 @@ type UserState struct {
 	Quests                   map[int32]UserQuestState
 	QuestMissions            map[QuestMissionKey]UserQuestMissionState
 	Missions                 map[int32]UserMissionState
+	MissionPassPoints        map[int32]UserMissionPassPointState
+	WebviewPanelMissions     map[int32]UserWebviewPanelMissionState
 	WeaponStories            map[int32]WeaponStoryState
 	Gimmick                  GimmickState
 	CageOrnamentRewards      map[int32]CageOrnamentRewardState
@@ -110,8 +121,9 @@ type UserState struct {
 	ShopReplaceable          UserShopReplaceableState
 	ShopReplaceableLineup    map[int32]UserShopReplaceableLineupState
 
-	Explore       ExploreState
-	ExploreScores map[int32]ExploreScoreState
+	Explore          ExploreState
+	ExploreScores    map[int32]ExploreScoreState
+	LatestExploreRun ExploreRun
 
 	CharacterBoards         map[int32]CharacterBoardState
 	CharacterBoardAbilities map[CharacterBoardAbilityKey]CharacterBoardAbilityState
@@ -120,9 +132,22 @@ type UserState struct {
 	CostumeAwakenStatusUps      map[CostumeAwakenStatusKey]CostumeAwakenStatusUpState
 	CostumeLotteryEffects       map[CostumeLotteryEffectKey]CostumeLotteryEffectState
 	CostumeLotteryEffectPending map[string]CostumeLotteryEffectPendingState // key: userCostumeUuid
+	CostumeLevelBonusSeenLevels map[int32]int32                             // costumeId -> costume level up to which the level bonuses were seen
 	AutoSaleSettings            map[int32]AutoSaleSettingState
 	CharacterRebirths           map[int32]CharacterRebirthState
 	QuestAutoOrbit              QuestAutoOrbitState
+
+	BeginnerCampaign BeginnerCampaignState
+	ComebackCampaign ComebackCampaignState
+
+	DailyGroupReward DailyGroupRewardState
+
+	PvpStatus        PvpStatusState
+	PvpDefenseDeck   PvpDefenseDeckState
+	PvpWeeklyResults map[int64]PvpWeeklyResultState
+
+	PlayHistory  map[model.PlayHistoryType]int64
+	PlayActivity map[playhistory.ActivityKey]int64
 
 	Ext ExtState
 }
@@ -171,6 +196,15 @@ func (u *UserState) EnsureMaps() {
 	if u.QuestLimitContentStatus == nil {
 		u.QuestLimitContentStatus = make(map[int32]QuestLimitContentStatus)
 	}
+	if u.QuestReplayFlowRewardGroups == nil {
+		u.QuestReplayFlowRewardGroups = make(map[int32]QuestReplayFlowRewardGroup)
+	}
+	if u.QuestSceneChoices == nil {
+		u.QuestSceneChoices = make(map[int32]QuestSceneChoice)
+	}
+	if u.QuestSceneChoiceHistories == nil {
+		u.QuestSceneChoiceHistories = make(map[int32]QuestSceneChoiceHistory)
+	}
 	if u.BigHuntMaxScores == nil {
 		u.BigHuntMaxScores = make(map[int32]BigHuntMaxScore)
 	}
@@ -186,11 +220,26 @@ func (u *UserState) EnsureMaps() {
 	if u.BigHuntWeeklyStatuses == nil {
 		u.BigHuntWeeklyStatuses = make(map[int64]BigHuntWeeklyStatus)
 	}
+	if u.PvpWeeklyResults == nil {
+		u.PvpWeeklyResults = make(map[int64]PvpWeeklyResultState)
+	}
+	if u.PlayHistory == nil {
+		u.PlayHistory = make(map[model.PlayHistoryType]int64)
+	}
+	if u.PlayActivity == nil {
+		u.PlayActivity = make(map[playhistory.ActivityKey]int64)
+	}
 	if u.QuestMissions == nil {
 		u.QuestMissions = make(map[QuestMissionKey]UserQuestMissionState)
 	}
 	if u.Missions == nil {
 		u.Missions = make(map[int32]UserMissionState)
+	}
+	if u.MissionPassPoints == nil {
+		u.MissionPassPoints = make(map[int32]UserMissionPassPointState)
+	}
+	if u.WebviewPanelMissions == nil {
+		u.WebviewPanelMissions = make(map[int32]UserWebviewPanelMissionState)
 	}
 	if u.WeaponStories == nil {
 		u.WeaponStories = make(map[int32]WeaponStoryState)
@@ -294,6 +343,9 @@ func (u *UserState) EnsureMaps() {
 	if u.CostumeLotteryEffectPending == nil {
 		u.CostumeLotteryEffectPending = make(map[string]CostumeLotteryEffectPendingState)
 	}
+	if u.CostumeLevelBonusSeenLevels == nil {
+		u.CostumeLevelBonusSeenLevels = make(map[int32]int32)
+	}
 	if u.AutoSaleSettings == nil {
 		u.AutoSaleSettings = make(map[int32]AutoSaleSettingState)
 	}
@@ -329,6 +381,18 @@ type ExploreScoreState struct {
 	MaxScore               int32
 	MaxScoreUpdateDatetime int64
 	LatestVersion          int64
+}
+
+type RhythmReport struct {
+	QuestId        int32
+	TapCount       int32
+	ReportDatetime int64
+}
+
+type ExploreRun struct {
+	ExploreId      int32
+	Score          int32
+	FinishDatetime int64
 }
 
 type GuerrillaFreeOpenState struct {
@@ -638,12 +702,34 @@ type QuestLimitContentStatus struct {
 	LatestVersion               int64
 }
 
+type QuestReplayFlowRewardGroup struct {
+	ReceiveDatetime int64
+	LatestVersion   int64
+}
+
+type QuestSceneChoice struct {
+	QuestSceneChoiceEffectId int32
+	LatestVersion            int64
+}
+
+type QuestSceneChoiceHistory struct {
+	ChoiceDatetime int64
+	LatestVersion  int64
+}
+
 type BigHuntProgress struct {
 	CurrentBigHuntBossQuestId int32
 	CurrentBigHuntQuestId     int32
 	CurrentQuestSceneId       int32
 	IsDryRun                  bool
 	LatestVersion             int64
+}
+
+type BigHuntRun struct {
+	BigHuntBossId  int32
+	Score          int64
+	KnockDownCount int32
+	FinishDatetime int64
 }
 
 type BigHuntMaxScore struct {
@@ -653,9 +739,9 @@ type BigHuntMaxScore struct {
 }
 
 type BigHuntStatus struct {
+	LastDailyRewardReceivedDayVersion int64 // legacy NX gob key
 	DailyChallengeCount               int32
 	LatestChallengeDatetime           int64
-	LastDailyRewardReceivedDayVersion int64
 	LatestVersion                     int64
 }
 
@@ -713,6 +799,31 @@ type BigHuntWeeklyStatus struct {
 	LatestVersion          int64
 }
 
+type PvpStatusState struct {
+	StaminaMilliValue                   int32
+	StaminaUpdateDatetime               int64
+	LatestRewardReceivePvpSeasonId      int32
+	LatestRewardReceivePvpWeeklyVersion int64
+	WinStreakCount                      int32
+	BestWinStreakCount                  int32
+	WinStreakCountUpdateDatetime        int64
+	LatestMatchRank                     int32
+	LatestVersion                       int64
+}
+
+type PvpDefenseDeckState struct {
+	UserDeckNumber int32
+	LatestVersion  int64
+}
+
+type PvpWeeklyResultState struct {
+	PvpSeasonId   int32
+	GroupId       int32
+	FinalPoint    int32
+	FinalRank     int32
+	LatestVersion int64
+}
+
 type BigHuntBattleDetail struct {
 	DeckType             int32
 	UserTripleDeckNumber int32
@@ -727,9 +838,9 @@ type BigHuntCostumeBattleInfo struct {
 	CostumeId              int32
 	TotalDamage            int64
 	HitCount               int32
+	IsAlive                bool
 	RandomDisplayValueType int32
 	RandomDisplayValue     int64
-	IsAlive                bool
 }
 
 type BattleState struct {
@@ -792,6 +903,20 @@ type UserMissionState struct {
 	ProgressValue             int32
 	MissionProgressStatusType int32
 	ClearDatetime             int64
+	LatestVersion             int64
+}
+
+type UserMissionPassPointState struct {
+	MissionPassId                int32
+	Point                        int32
+	PremiumRewardReceivedLevel   int32
+	NoPremiumRewardReceivedLevel int32
+	LatestVersion                int64
+}
+
+type UserWebviewPanelMissionState struct {
+	WebviewPanelMissionPageId int32
+	RewardReceiveDatetime     int64
 	LatestVersion             int64
 }
 
@@ -1044,6 +1169,24 @@ type UserShopItemState struct {
 	LatestVersion                    int64
 }
 
+// A user has a campaign row only once registered: an id of 0 means none.
+type BeginnerCampaignState struct {
+	BeginnerCampaignId       int32
+	CampaignRegisterDatetime int64
+	LatestVersion            int64
+}
+
+type ComebackCampaignState struct {
+	ComebackCampaignId int32
+	ComebackDatetime   int64
+	LatestVersion      int64
+}
+
+// DailyGroupRewardState (user_event_quest_daily_group_reward) is declared in
+// bunker_ext.go, with JSON tags, because Bunker's Ext also keeps one: the
+// fields are the same. A user has a row only after the first claim: a group
+// id of 0 means none.
+
 type UserShopReplaceableState struct {
 	LineupUpdateCount          int32
 	LatestLineupUpdateDatetime int64
@@ -1103,9 +1246,21 @@ type GachaBannerState struct {
 	DrawCount     int32
 	BoxDrewCounts map[int32]int32
 	BoxNumber     int32
+
+	LastDrawDatetime int64
 }
 
 type GachaCatalogEntry struct {
+	JumpstartUntil             int64             `json:"-"` // last eligible tutorial time, exclusive
+	JumpstartHours             int64             `json:"-"`
+	JapanTerms                 bool              `json:"-"` // JP home rules in Content mode
+	JapanDaily                 bool              `json:"-"`
+	SharedDrawId               int32             `json:"-"` // other volume of a daily campaign
+	MaxDraws                   int32             `json:"-"` // individual draws across the campaign
+	PoolThrough                int64             `json:"-"` // original catalog time, zero for a growing pool
+	WeaponsOnlyThree           bool              `json:"-"`
+	JapanesePreview            bool              `json:"-"` // first-run picker only, never affects native draws
+	JapaneseCampaign           bool              `json:"-"` // Global Content only, never derived from the ID alone
 	BoxContents                []GachaBoxContent // box summons: what one box holds
 	GachaId                    int32
 	GachaLabelType             int32

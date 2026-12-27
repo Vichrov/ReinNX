@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
@@ -147,7 +148,7 @@ func LoadGachaCatalog() ([]store.GachaCatalogEntry, map[int32]GachaMedalInfo, er
 		special := specialSummons[gachaId]
 		start, end := b.StartDatetime, b.EndDatetime
 		if lead, ok := parkedReruns[gachaId]; ok && hasMedal {
-			start, end = medal.AutoConvertDatetime-lead, medal.AutoConvertDatetime-rerunEndBeforeConvert
+			start, end = rerunWindow(start, end, medal.AutoConvertDatetime, lead, gametime.CurrentCalendar() != nil)
 		}
 
 		entry := store.GachaCatalogEntry{
@@ -221,7 +222,78 @@ func LoadGachaCatalog() ([]store.GachaCatalogEntry, map[int32]GachaMedalInfo, er
 		entries = append(entries, chapterGachaEntry(t))
 	}
 
+	dailyEntries, err := loadDailyGachaEntries()
+	if err != nil {
+		return nil, nil, err
+	}
+	entries = append(entries, dailyEntries...)
+
 	return entries, medalInfoByGacha, nil
+}
+
+func loadDailyGachaEntries() ([]store.GachaCatalogEntry, error) {
+	schedules, err := utils.ReadTable[EntityMPortalCageAccessPointFunctionGroupSchedule]("m_portal_cage_access_point_function_group_schedule")
+	if err != nil {
+		return nil, fmt.Errorf("load portal cage access point schedule table: %w", err)
+	}
+	functions, err := utils.ReadTable[EntityMPortalCageAccessPointFunctionGroup]("m_portal_cage_access_point_function_group")
+	if err != nil {
+		return nil, fmt.Errorf("load portal cage access point function table: %w", err)
+	}
+
+	functionIds := make(map[int32]map[int32]int32)
+	for _, f := range functions {
+		if functionIds[f.AccessPointFunctionGroupId] == nil {
+			functionIds[f.AccessPointFunctionGroupId] = make(map[int32]int32)
+		}
+		functionIds[f.AccessPointFunctionGroupId][f.AccessPointFunctionIndex] = f.AccessPointFunctionId
+	}
+
+	byGacha := make(map[int32]store.GachaCatalogEntry)
+	for _, s := range schedules {
+		if model.PortalCageAccessPointType(s.AccessPointType) != model.PortalCageAccessPointTypeDailyGacha {
+			continue
+		}
+		gachaId := functionIds[s.AccessPointFunctionGroupId][model.DailyGachaFunctionIndexId]
+		phaseId := functionIds[s.AccessPointFunctionGroupId][model.DailyGachaFunctionPhaseId]
+		if gachaId == 0 || phaseId == 0 {
+			continue
+		}
+
+		entry, seen := byGacha[gachaId]
+		if !seen {
+			entry = store.GachaCatalogEntry{
+				GachaId:              gachaId,
+				GachaLabelType:       model.GachaLabelPortalCage,
+				GachaModeType:        model.GachaModeBasic,
+				GachaAutoResetType:   model.GachaAutoResetDaily,
+				GachaAutoResetPeriod: 1,
+				IsUserGachaUnlock:    true,
+				StartDatetime:        s.StartDatetime,
+				EndDatetime:          s.EndDatetime,
+				GachaDecorationType:  model.GachaDecorationNormal,
+				BannerAssetName:      model.DailyGachaBannerAssetName,
+				GroupId:              gachaId,
+				PricePhases: []store.GachaPricePhaseEntry{{
+					PhaseId:        phaseId,
+					PriceType:      model.PriceTypeGem,
+					DrawCount:      model.DailyGachaDrawCount,
+					LimitExecCount: 1,
+				}},
+			}
+		}
+		entry.StartDatetime = min(entry.StartDatetime, s.StartDatetime)
+		entry.EndDatetime = max(entry.EndDatetime, s.EndDatetime)
+		byGacha[gachaId] = entry
+	}
+
+	entries := make([]store.GachaCatalogEntry, 0, len(byGacha))
+	for _, entry := range byGacha {
+		entries = append(entries, entry)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].GachaId < entries[j].GachaId })
+
+	return entries, nil
 }
 
 const chapterPromoMaxItems = 4
@@ -321,6 +393,11 @@ func buildChapterPromotionItems(materials []GachaPoolItem) []store.GachaPromotio
 	return items
 }
 
+// Bunker: the premium ticket is model.ConsumableIdPremiumTicket (1002, which
+// is m_config CONSUMABLE_ITEM_ID_FOR_PREMIUM_GACHA_TICKET); upstream passes
+// GameConfig's value, but Bunker's summon rules build phases without a config.
+// Bunker also takes the Premium Summon Ticket x10 (1003) for a ten-draw, with
+// the ten-draw's guaranteed slot.
 func buildPremiumBasicPricePhases(gachaId int32) []store.GachaPricePhaseEntry {
 	return []store.GachaPricePhaseEntry{
 		{
@@ -346,6 +423,16 @@ func buildPremiumBasicPricePhases(gachaId int32) []store.GachaPricePhaseEntry {
 			Price:        1,
 			RegularPrice: 1,
 			DrawCount:    1,
+		},
+		{
+			PhaseId:        gachaId*model.PhaseIdMultiplier + 4,
+			PriceType:      model.PriceTypeConsumableItem,
+			PriceId:        model.ConsumableIdPremiumTicketTen,
+			Price:          1,
+			RegularPrice:   1,
+			DrawCount:      model.PremiumMultiPullCount,
+			FixedRarityMin: model.RaritySRare,
+			FixedCount:     1,
 		},
 	}
 }

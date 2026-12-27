@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"log"
+	"math"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -10,6 +11,7 @@ import (
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 )
@@ -40,44 +42,38 @@ func (s *CharacterServiceServer) Rebirth(ctx context.Context, req *pb.RebirthReq
 		return nil, status.Error(codes.FailedPrecondition, "character has no exaltation steps")
 	}
 
-	var applied bool
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		current := user.CharacterRebirths[req.CharacterId]
 		currentCount := current.RebirthCount
-		targetCount := currentCount + req.RebirthCount
 
-		goldID := config.ConsumableItemIdForGold
-		gold := int64(config.CharacterRebirthConsumeGold) * int64(req.RebirthCount)
-		if req.RebirthCount <= 0 || targetCount <= currentCount || gold > int64(user.ConsumableItems[goldID]) {
+		if req.RebirthCount < 1 || req.RebirthCount > math.MaxInt32-currentCount {
+			rejected = true
 			return
 		}
+		targetCount := currentCount + req.RebirthCount
 
-		required := make(map[int32]int32)
+		cost := newUpgradeCost()
 		for count := currentCount; count < targetCount; count++ {
 			step, ok := catalog.StepByGroupAndCount[masterdata.StepKey{GroupId: stepGroupId, BeforeRebirthCount: count}]
 			if !ok {
+				log.Printf("[CharacterService] Rebirth: no step row for groupId=%d beforeCount=%d", stepGroupId, count)
+				rejected = true
 				return
 			}
-			materials, ok := catalog.MaterialsByGroupId[step.CharacterRebirthMaterialGroupId]
-			if !ok && step.CharacterRebirthMaterialGroupId != 0 {
-				return
+
+			cost.addGold(config.CharacterRebirthConsumeGold)
+			for _, mat := range catalog.MaterialsByGroupId[step.CharacterRebirthMaterialGroupId] {
+				cost.addMaterial(mat.MaterialId, mat.Count)
 			}
-			for _, mat := range materials {
-				if mat.Count > user.Materials[mat.MaterialId]-required[mat.MaterialId] {
-					return
-				}
-				required[mat.MaterialId] += mat.Count
-			}
+		}
+		if !cost.affordable(user, config.ConsumableItemIdForGold) {
+			rejected = true
+			return
 		}
 
-		user.ConsumableItems[goldID] -= int32(gold)
-		for id, count := range required {
-			user.Materials[id] -= count
-			if user.Materials[id] == 0 {
-				delete(user.Materials, id)
-			}
-		}
-		applied = true
+		cost.pay(user, config.ConsumableItemIdForGold)
+		log.Printf("[CharacterService] Rebirth: consumed gold=%d materials=%v", cost.gold, cost.materials)
 
 		log.Printf("[CharacterService] Rebirth: characterId=%d count %d -> %d", req.CharacterId, currentCount, targetCount)
 		user.CharacterRebirths[req.CharacterId] = store.CharacterRebirthState{
@@ -90,9 +86,9 @@ func (s *CharacterServiceServer) Rebirth(ctx context.Context, req *pb.RebirthReq
 		log.Printf("[CharacterService] Rebirth error: %v", err)
 		return nil, err
 	}
-
-	if !applied {
-		return nil, status.Error(codes.FailedPrecondition, "exaltation steps or payment unavailable")
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
+
 	return &pb.RebirthResponse{}, nil
 }

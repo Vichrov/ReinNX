@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 
+	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/utils"
 )
@@ -11,6 +12,51 @@ import (
 type ExchangeShopCell struct {
 	SortOrder  int32
 	ShopItemId int32
+}
+
+type ShopLimitedStock struct {
+	MaxCount    int32
+	ResetType   model.AutoResetType
+	ResetPeriod int32
+}
+
+// The client only labels daily and monthly resets with their boundary. A daily
+// reset spread over a week is the weekly one, which turns over on the game's
+// week boundary; any other period has no stated boundary.
+func (s ShopLimitedStock) ResetBoundary(nowMillis int64) (int64, bool) {
+	if s.isWeekly() {
+		return gametime.WeeklyVersion(nowMillis), true
+	}
+	if s.ResetPeriod != 1 {
+		return 0, false
+	}
+
+	switch s.ResetType {
+	case model.AutoResetTypeDaily:
+		return gametime.StartOfDayMillisAt(nowMillis), true
+	case model.AutoResetTypeMonthly:
+		return gametime.StartOfMonthMillisAt(nowMillis), true
+	}
+
+	return 0, false
+}
+
+func (s ShopLimitedStock) Expired(boughtCount int32, lastChangedMillis, nowMillis int64) bool {
+	if boughtCount == 0 {
+		return false
+	}
+
+	boundary, ok := s.ResetBoundary(nowMillis)
+
+	return ok && lastChangedMillis < boundary
+}
+
+func (s ShopLimitedStock) IsEnforced() bool {
+	return s.ResetType == model.AutoResetTypeNone || s.ResetPeriod == 1 || s.isWeekly()
+}
+
+func (s ShopLimitedStock) isWeekly() bool {
+	return s.ResetType == model.AutoResetTypeDaily && s.ResetPeriod == model.ShopWeeklyResetPeriodDays
 }
 
 // Dark.Generated.Type.AutoResetType (m_shop_item_limited_stock.ShopItemAutoResetType).
@@ -27,14 +73,18 @@ type ShopStockReset struct {
 }
 
 type ShopCatalog struct {
+	ClosedRecordItems map[int32]int32 // item ID -> paired Global summon, when Content closed the exchange
 	Items             map[int32]EntityMShopItem
 	Contents          map[int32][]EntityMShopItemContentPossession
 	Effects           map[int32][]EntityMShopItemContentEffect
-	MaxStaminaMillis  map[int32]int32              // level -> max stamina in millis
-	LimitedStock      map[int32]int32              // stock id -> max count
-	LimitedStockReset map[int32]ShopStockReset     // stock id -> refill schedule
+	MaxStaminaMillis  map[int32]int32 // level -> max stamina in millis
+	LimitedStock      map[int32]ShopLimitedStock
+	LimitedStockReset map[int32]ShopStockReset     // Bunker: stock id -> refill schedule (its mods and stock resets)
+	ReplaceableGems   []EntityMShopReplaceableGem  // sorted by LineupUpdateCountLowerLimit descending
 	ItemShopPool      []int32                      // shop item IDs for the replaceable item shop, sorted by cell sort order
 	ExchangeShopCells map[int32][]ExchangeShopCell // shopId -> sorted cells for exchange shops
+	GroupTypeByItem   map[int32]int32              // shop item id -> ShopGroupType, item shop and exchange shop items only
+	MissionPacks      map[int32][]EntityMShopItemContentMission
 }
 
 func LoadShopCatalog() (*ShopCatalog, error) {
@@ -50,6 +100,10 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load shop content effect table: %w", err)
 	}
+	missionPacks, err := utils.ReadTable[EntityMShopItemContentMission]("m_shop_item_content_mission")
+	if err != nil {
+		return nil, fmt.Errorf("load shop content mission table: %w", err)
+	}
 	userLevels, err := utils.ReadTable[EntityMUserLevel]("m_user_level")
 	if err != nil {
 		return nil, fmt.Errorf("load user level table: %w", err)
@@ -64,8 +118,9 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 		Contents:          make(map[int32][]EntityMShopItemContentPossession, len(contents)),
 		Effects:           make(map[int32][]EntityMShopItemContentEffect, len(effects)),
 		MaxStaminaMillis:  make(map[int32]int32, len(userLevels)),
-		LimitedStock:      make(map[int32]int32, len(stockRows)),
+		LimitedStock:      make(map[int32]ShopLimitedStock, len(stockRows)),
 		LimitedStockReset: make(map[int32]ShopStockReset, len(stockRows)),
+		MissionPacks:      make(map[int32][]EntityMShopItemContentMission, len(missionPacks)),
 	}
 	for _, row := range items {
 		catalog.Items[row.ShopItemId] = row
@@ -82,15 +137,30 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 	for _, row := range effects {
 		catalog.Effects[row.ShopItemId] = append(catalog.Effects[row.ShopItemId], row)
 	}
+	for _, row := range missionPacks {
+		catalog.MissionPacks[row.ShopItemId] = append(catalog.MissionPacks[row.ShopItemId], row)
+	}
 	for _, ul := range userLevels {
 		catalog.MaxStaminaMillis[ul.UserLevel] = ul.MaxStamina * 1000
 	}
 	for _, row := range stockRows {
-		catalog.LimitedStock[row.ShopItemLimitedStockId] = row.MaxCount
+		catalog.LimitedStock[row.ShopItemLimitedStockId] = ShopLimitedStock{
+			MaxCount:    row.MaxCount,
+			ResetType:   model.AutoResetType(row.ShopItemAutoResetType),
+			ResetPeriod: row.ShopItemAutoResetPeriod,
+		}
 		catalog.LimitedStockReset[row.ShopItemLimitedStockId] = ShopStockReset{Type: row.ShopItemAutoResetType, Period: row.ShopItemAutoResetPeriod}
 	}
 
-	shops, err := readShops()
+	catalog.ReplaceableGems, err = utils.ReadTable[EntityMShopReplaceableGem]("m_shop_replaceable_gem")
+	if err != nil {
+		return nil, fmt.Errorf("load shop replaceable gem table: %w", err)
+	}
+	sort.Slice(catalog.ReplaceableGems, func(i, j int) bool {
+		return catalog.ReplaceableGems[i].LineupUpdateCountLowerLimit > catalog.ReplaceableGems[j].LineupUpdateCountLowerLimit
+	})
+
+	shops, err := readShops() // Bunker: shop rows with Everything-open / regional dates (bunker_limited_open.go)
 	if err != nil {
 		return nil, fmt.Errorf("load shop table: %w", err)
 	}
@@ -114,6 +184,7 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 	}
 
 	catalog.ExchangeShopCells = make(map[int32][]ExchangeShopCell)
+	catalog.GroupTypeByItem = make(map[int32]int32)
 	for _, s := range shops {
 		entries := cellGroupByCGId[s.ShopItemCellGroupId]
 		if len(entries) == 0 {
@@ -132,6 +203,14 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 			catalog.ItemShopPool = make([]int32, len(poolCells))
 			for i, pc := range poolCells {
 				catalog.ItemShopPool[i] = pc.ShopItemId
+				catalog.GroupTypeByItem[pc.ShopItemId] = model.ShopGroupTypeItemShop
+			}
+
+		case model.ShopGroupTypePremiumShop:
+			for _, cg := range entries {
+				if itemId, ok := cellIdToItemId[cg.ShopItemCellId]; ok {
+					catalog.GroupTypeByItem[itemId] = model.ShopGroupTypePremiumShop
+				}
 			}
 
 		case model.ShopGroupTypeExchangeShop:
@@ -143,8 +222,24 @@ func LoadShopCatalog() (*ShopCatalog, error) {
 			}
 			sort.Slice(sc, func(i, j int) bool { return sc[i].SortOrder < sc[j].SortOrder })
 			catalog.ExchangeShopCells[s.ShopId] = sc
+			for _, c := range sc {
+				catalog.GroupTypeByItem[c.ShopItemId] = model.ShopGroupTypeExchangeShop
+			}
+			catalog.indexClosedRecord(s, sc)
 		}
 	}
 
 	return catalog, nil
+}
+
+// Mirrors the client's price lookup: the row with the highest lower limit not
+// above the stored update count, free when none applies.
+func (c *ShopCatalog) RefreshGemPrice(lineupUpdateCount int32) int32 {
+	for _, row := range c.ReplaceableGems {
+		if row.LineupUpdateCountLowerLimit <= lineupUpdateCount {
+			return row.NecessaryGem
+		}
+	}
+
+	return 0
 }

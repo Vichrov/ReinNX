@@ -36,7 +36,6 @@ type JumpResult struct {
 
 var (
 	ErrStoryBehind = errors.New("the save is already at or past that point")
-	ErrOtherRoute  = errors.New("the save is on the other season-2 route") // Kept for older callers.
 	ErrNoOpening   = errors.New("play the game's opening first")
 )
 

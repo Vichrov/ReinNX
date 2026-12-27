@@ -8,6 +8,7 @@ import (
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 )
@@ -34,18 +35,19 @@ func (s *ExploreServiceServer) StartExplore(ctx context.Context, req *pb.StartEx
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
-	var short error
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		explore := catalog.Explores[req.ExploreId]
 		// Playing again within the waiting time (or on hard) takes Explorer's Tickets.
 		usesTicket := req.UseConsumableItemId > 0 && explore.ConsumeItemCount > 0
 		if usesTicket {
-			cur := user.ConsumableItems[req.UseConsumableItemId]
-			if cur < explore.ConsumeItemCount {
-				short = fmt.Errorf("explore id=%d needs %d of item %d, have %d", req.ExploreId, explore.ConsumeItemCount, req.UseConsumableItemId, cur)
+			if !store.HasPossession(user, model.PossessionTypeConsumableItem, req.UseConsumableItemId, explore.ConsumeItemCount) {
+				log.Printf("[ExploreService] StartExplore: exploreId=%d needs %d of item %d, have %d", req.ExploreId, explore.ConsumeItemCount, req.UseConsumableItemId, user.ConsumableItems[req.UseConsumableItemId])
+				rejected = true
 				return
 			}
-			user.ConsumableItems[req.UseConsumableItemId] = cur - explore.ConsumeItemCount
+
+			user.ConsumableItems[req.UseConsumableItemId] -= explore.ConsumeItemCount
 			log.Printf("[ExploreService] StartExplore: consumed item=%d count=%d remaining=%d", req.UseConsumableItemId, explore.ConsumeItemCount, user.ConsumableItems[req.UseConsumableItemId])
 		}
 
@@ -56,11 +58,11 @@ func (s *ExploreServiceServer) StartExplore(ctx context.Context, req *pb.StartEx
 			LatestVersion:      nowMillis,
 		}
 	})
-	if err == nil {
-		err = short
-	}
 	if err != nil {
 		return nil, fmt.Errorf("start explore: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.StartExploreResponse{}, nil
@@ -82,10 +84,19 @@ func (s *ExploreServiceServer) FinishExplore(ctx context.Context, req *pb.Finish
 	nowMillis := gametime.NowMillis()
 
 	rank := exploreGradeRank(catalog, req.ExploreId, req.Score)
-	stamina := exploreStamina(rank)
+	stamina := exploreRunStamina(explore, rank) // Bunker: hard pays ten times (bunker_explore.go)
 	var rewards []*pb.ExploreReward
 
+	rejected := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		// Only the exploration that was started finishes, once: a repeated
+		// finish would pay its stamina and rewards again (Lunar Tear 3bea489).
+		if user.Explore.PlayingExploreId != req.ExploreId {
+			log.Printf("[ExploreService] FinishExplore: exploreId=%d is not being played (playing %d)", req.ExploreId, user.Explore.PlayingExploreId)
+			rejected = true
+			return
+		}
+
 		existing, exists := user.ExploreScores[req.ExploreId]
 		if !exists || req.Score > existing.MaxScore {
 			user.ExploreScores[req.ExploreId] = store.ExploreScoreState{
@@ -103,6 +114,19 @@ func (s *ExploreServiceServer) FinishExplore(ctx context.Context, req *pb.Finish
 			LatestVersion:      nowMillis,
 		}
 
+		user.LatestExploreRun = store.ExploreRun{
+			ExploreId:      req.ExploreId,
+			Score:          req.Score,
+			FinishDatetime: nowMillis,
+		}
+
+		switch catalog.GroupByExplore[req.ExploreId] {
+		case model.ExploreGroupShooting:
+			store.AddPlayHistory(user, model.PlayHistoryTypeShootingGames, 1, nowMillis)
+		case model.ExploreGroupExplorationTwo:
+			store.AddPlayHistory(user, model.PlayHistoryTypeExplorationTwoGames, 1, nowMillis)
+		}
+
 		// Settle natural regeneration up to now before adding the reward, so
 		// the time since the last stamina update is not lost.
 		store.RecoverStamina(user, stamina*1000, cat.Shop.MaxStaminaMillis[user.Status.Level], nowMillis)
@@ -114,6 +138,9 @@ func (s *ExploreServiceServer) FinishExplore(ctx context.Context, req *pb.Finish
 	})
 	if err != nil {
 		return nil, fmt.Errorf("finish explore: %w", err)
+	}
+	if rejected {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	return &pb.FinishExploreResponse{

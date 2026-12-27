@@ -3,17 +3,10 @@ package userdata
 import (
 	"sort"
 
-	"lunar-tear/server/internal/bunkercache"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
-
-var gimmickOrnamentRefs = bunkercache.Value(masterdata.LoadGimmickOrnamentRefs)
-var gimmickSequenceChains = bunkercache.Value(masterdata.LoadGimmickSequenceChains)
-var hiddenSequenceSet = bunkercache.Value(masterdata.LoadHiddenGimmickSequenceIDs)
-var gimmickSequenceRanks = bunkercache.Value(masterdata.LoadGimmickSequenceRanks)
-var birdGimmicks = bunkercache.Value(masterdata.LoadBirdGimmickIDs)
 
 const birdDefaultBaseDatetime int64 = 1577836800000 // 2020-01-01 00:00:00 UTC in ms
 
@@ -42,9 +35,9 @@ func projectActiveChainOrnaments(
 	sizeFn func() int,
 	cap int,
 ) {
-	refs := gimmickOrnamentRefs()
-	chains := gimmickSequenceChains()
-	hiddenSeq := hiddenSequenceSet()
+	refs := masterRefs().gimmickOrnamentRefs
+	chains := masterRefs().gimmickSequenceChains
+	hiddenSeq := masterRefs().hiddenGimmickSequences
 
 	walkChain := func(seqKey store.GimmickSequenceKey) {
 		chain := chains[seqKey.GimmickSequenceId]
@@ -111,6 +104,11 @@ func sortedGimmickRecords(user store.UserState) []map[string]any {
 			startDatetime = row.StartDatetime
 			latestVersion = row.LatestVersion
 		}
+		if key.GimmickId == masterdata.RoomDropID {
+			startDatetime = masterdata.RoomDropStart(user)
+			isGimmickCleared = false
+			latestVersion = max(latestVersion, startDatetime)
+		}
 		records = append(records, map[string]any{
 			"userId":                    user.UserId,
 			"gimmickSequenceScheduleId": key.GimmickSequenceScheduleId,
@@ -152,7 +150,7 @@ func sortedGimmickOrnamentProgressRecords(user store.UserState) []map[string]any
 		return compareGimmickOrnamentKey(keys[i], keys[j]) < 0
 	})
 
-	birdG := birdGimmicks()
+	birdG := masterRefs().birdGimmicks
 	records := make([]map[string]any, 0, len(keys))
 	for _, key := range keys {
 		progressValueBit := int32(0)
@@ -164,6 +162,11 @@ func sortedGimmickOrnamentProgressRecords(user store.UserState) []map[string]any
 			latestVersion = row.LatestVersion
 		} else if birdG[key.GimmickId] {
 			baseDatetime = birdDefaultBaseDatetime
+		}
+		if key == masterdata.RoomDropKey {
+			progressValueBit = 0
+			baseDatetime = masterdata.RoomDropStart(user)
+			latestVersion = max(latestVersion, baseDatetime)
 		}
 		records = append(records, map[string]any{
 			"userId":                    user.UserId,
@@ -181,7 +184,7 @@ func sortedGimmickOrnamentProgressRecords(user store.UserState) []map[string]any
 
 func sortedGimmickSequenceRecords(user store.UserState) []map[string]any {
 
-	ranks := gimmickSequenceRanks()
+	ranks := masterRefs().gimmickSequenceRanks
 
 	keys := make([]store.GimmickSequenceKey, 0, len(user.Gimmick.Sequences))
 	for key := range user.Gimmick.Sequences {

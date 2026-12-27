@@ -5,6 +5,7 @@ package userdata
 
 import (
 	"log"
+	"maps"
 	"slices"
 	"sort"
 
@@ -16,24 +17,6 @@ import (
 )
 
 func init() {
-	register("IUserPossessionAutoConvert", func(user store.UserState) string {
-		rows := make([]map[string]any, 0, len(user.Ext.AutoConverts))
-		for _, c := range user.Ext.AutoConverts {
-			rows = append(rows, map[string]any{
-				"userId":           user.UserId,
-				"possessionType":   c.PossessionType,
-				"possessionId":     c.PossessionId,
-				"fromCount":        c.FromCount,
-				"toPossessionType": c.ToPossessionType,
-				"toPossessionId":   c.ToPossessionId,
-				"toCount":          c.ToCount,
-				"convertDatetime":  c.ConvertDatetime,
-				"latestVersion":    c.LatestVersion,
-			})
-		}
-		s, _ := utils.EncodeJSONMaps(rows...)
-		return s
-	})
 	register("IUserLimitedOpen", func(user store.UserState) string {
 		// Limited-time offers: with everything open, for their sale periods
 		// (masterdata.LimitedOffers); with the Original calendar, each from its trigger.
@@ -66,26 +49,6 @@ func init() {
 		s, _ := utils.EncodeJSONMaps(rows...)
 		return s
 	})
-	register("IUserBeginnerCampaign", func(user store.UserState) string {
-		c := user.Ext.Beginner
-		if c.CampaignId == 0 {
-			return "[]"
-		}
-		s, _ := utils.EncodeJSONMaps(map[string]any{
-			"userId": user.UserId, "beginnerCampaignId": c.CampaignId, "campaignRegisterDatetime": c.Datetime, "latestVersion": c.Datetime,
-		})
-		return s
-	})
-	register("IUserComebackCampaign", func(user store.UserState) string {
-		c := user.Ext.Comeback
-		if c.CampaignId == 0 {
-			return "[]"
-		}
-		s, _ := utils.EncodeJSONMaps(map[string]any{
-			"userId": user.UserId, "comebackCampaignId": c.CampaignId, "comebackDatetime": c.Datetime, "latestVersion": c.Datetime,
-		})
-		return s
-	})
 	register("IUserMissionPassPoint", func(user store.UserState) string {
 		ids := sortedKeys(user.Ext.MissionPass)
 		rows := make([]map[string]any, 0, len(ids))
@@ -103,44 +66,19 @@ func init() {
 		s, _ := utils.EncodeJSONMaps(rows...)
 		return s
 	})
-	register("IUserEventQuestDailyGroupCompleteReward", func(user store.UserState) string {
-		r := user.Ext.DailyGroupReward
-		if r.LastRewardReceiveDatetime == 0 {
-			return "[]"
-		}
-		s, _ := utils.EncodeJSONMaps(map[string]any{
-			"userId": user.UserId,
-			"lastRewardReceiveEventQuestDailyGroupId": r.LastRewardReceiveEventQuestDailyGroupId,
-			"lastRewardReceiveDatetime":               r.LastRewardReceiveDatetime,
-			"latestVersion":                           r.LatestVersion,
-		})
-		return s
-	})
-	register("IUserQuestSceneChoice", func(user store.UserState) string {
-		ids := sortedKeys(user.Ext.SceneChoices)
-		rows := make([]map[string]any, 0, len(ids))
-		for _, id := range ids {
-			c := user.Ext.SceneChoices[id]
+	register("IUserPossessionAutoConvert", func(user store.UserState) string {
+		rows := make([]map[string]any, 0, len(user.Ext.AutoConverts))
+		for _, c := range user.Ext.AutoConverts {
 			rows = append(rows, map[string]any{
-				"userId":                     user.UserId,
-				"questSceneChoiceGroupingId": c.QuestSceneChoiceGroupingId,
-				"questSceneChoiceEffectId":   c.QuestSceneChoiceEffectId,
-				"latestVersion":              c.LatestVersion,
-			})
-		}
-		s, _ := utils.EncodeJSONMaps(rows...)
-		return s
-	})
-	register("IUserQuestSceneChoiceHistory", func(user store.UserState) string {
-		ids := sortedKeys(user.Ext.SceneChoiceHistory)
-		rows := make([]map[string]any, 0, len(ids))
-		for _, id := range ids {
-			at := user.Ext.SceneChoiceHistory[id]
-			rows = append(rows, map[string]any{
-				"userId":                   user.UserId,
-				"questSceneChoiceEffectId": id,
-				"choiceDatetime":           at,
-				"latestVersion":            at,
+				"userId":           user.UserId,
+				"possessionType":   c.PossessionType,
+				"possessionId":     c.PossessionId,
+				"fromCount":        c.FromCount,
+				"toPossessionType": c.ToPossessionType,
+				"toPossessionId":   c.ToPossessionId,
+				"toCount":          c.ToCount,
+				"convertDatetime":  c.ConvertDatetime,
+				"latestVersion":    c.LatestVersion,
 			})
 		}
 		s, _ := utils.EncodeJSONMaps(rows...)
@@ -251,11 +189,7 @@ func LevelBonusReleased(costumeId, level int32) int32 {
 // the bonus popup while the first is above the second. Bonuses at level 1 come
 // with the costume and count as seen.
 func levelBonusRecords(user store.UserState) []map[string]any {
-	best, version := map[int32]int32{}, map[int32]int64{}
-	for _, c := range user.Costumes {
-		best[c.CostumeId] = max(best[c.CostumeId], c.Level)
-		version[c.CostumeId] = max(version[c.CostumeId], c.LatestVersion, c.AcquisitionDatetime)
-	}
+	best, version := costumeBonusLevels(user)
 	ids := sortedKeys(best)
 	rows := make([]map[string]any, 0, len(ids))
 	for _, id := range ids {
@@ -263,7 +197,7 @@ func levelBonusRecords(user store.UserState) []map[string]any {
 		if released == 0 {
 			continue
 		}
-		confirmed, ok := user.Ext.LevelBonusConfirmed[id]
+		confirmed, ok := user.CostumeLevelBonusSeenLevels[id]
 		if !ok {
 			confirmed = LevelBonusReleased(id, 1)
 		}
@@ -278,6 +212,21 @@ func levelBonusRecords(user store.UserState) []map[string]any {
 	return rows
 }
 
+// costumeBonusLevels is, per costume id, the level its bonuses are released
+// to and its newest change: the highest level owned, or the level kept from an
+// official dump for a costume the player no longer has (ExtState.LevelBonusKept).
+func costumeBonusLevels(user store.UserState) (level map[int32]int32, version map[int32]int64) {
+	level, version = map[int32]int32{}, map[int32]int64{}
+	for _, c := range user.Costumes {
+		level[c.CostumeId] = max(level[c.CostumeId], c.Level)
+		version[c.CostumeId] = max(version[c.CostumeId], c.LatestVersion, c.AcquisitionDatetime)
+	}
+	for id, kept := range user.Ext.LevelBonusKept {
+		level[id] = max(level[id], kept)
+	}
+	return level, version
+}
+
 // bunkerChangedTables lists the client tables for ExtState that changed.
 func bunkerChangedTables(before, after *store.UserState) []string {
 	var out []string
@@ -290,22 +239,7 @@ func bunkerChangedTables(before, after *store.UserState) []string {
 	if !slices.Equal(before.Ext.AutoConverts, after.Ext.AutoConverts) {
 		out = append(out, "IUserPossessionAutoConvert")
 	}
-	if before.Ext.Beginner != after.Ext.Beginner {
-		out = append(out, "IUserBeginnerCampaign")
-	}
-	if before.Ext.Comeback != after.Ext.Comeback {
-		out = append(out, "IUserComebackCampaign")
-	}
-	if before.Ext.DailyGroupReward != after.Ext.DailyGroupReward {
-		out = append(out, "IUserEventQuestDailyGroupCompleteReward")
-	}
-	if !mapsEqualSimple(before.Ext.SceneChoices, after.Ext.SceneChoices) {
-		out = append(out, "IUserQuestSceneChoice")
-	}
-	if !mapsEqualSimple(before.Ext.SceneChoiceHistory, after.Ext.SceneChoiceHistory) {
-		out = append(out, "IUserQuestSceneChoiceHistory")
-	}
-	if !mapsEqualSimple(before.Ext.LevelBonusConfirmed, after.Ext.LevelBonusConfirmed) || !costumeLevelsEqual(before, after) {
+	if !maps.Equal(before.CostumeLevelBonusSeenLevels, after.CostumeLevelBonusSeenLevels) || !costumeLevelsEqual(before, after) {
 		out = append(out, "IUserCostumeLevelBonusReleaseStatus")
 	}
 	if b, a := before.Ext.Pvp, after.Ext.Pvp; b.BattlePointMilli != a.BattlePointMilli || b.BattlePointUpdated != a.BattlePointUpdated ||
@@ -338,16 +272,18 @@ func costumeLevelsEqual(before, after *store.UserState) bool {
 
 func bunkerKeyFields(table string) []string {
 	switch table {
-	case "IUserPossessionAutoConvert":
-		return []string{"userId", "possessionType", "possessionId"}
 	case "IUserMissionPassPoint":
 		return []string{"userId", "missionPassId"}
+	case "IUserPossessionAutoConvert":
+		return []string{"userId", "possessionType", "possessionId"}
 	case "IUserEventQuestDailyGroupCompleteReward":
 		return []string{"userId"}
 	case "IUserQuestSceneChoice":
 		return []string{"userId", "questSceneChoiceGroupingId"}
 	case "IUserQuestSceneChoiceHistory":
 		return []string{"userId", "questSceneChoiceEffectId"}
+	case "IUserQuestReplayFlowRewardGroup":
+		return []string{"userId", "questReplayFlowRewardGroupId"}
 	case "IUserCostumeLevelBonusReleaseStatus":
 		return []string{"userId", "costumeId"}
 	case "IUserPvpStatus", "IUserPvpDefenseDeck":

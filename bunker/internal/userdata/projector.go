@@ -2,7 +2,9 @@ package userdata
 
 import (
 	"sort"
+	"sync/atomic"
 
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/questflow"
 	"lunar-tear/server/internal/store"
 )
@@ -11,11 +13,49 @@ type Projector func(user store.UserState) string
 
 var projectors = make(map[string]Projector)
 
-var questHandler *questflow.QuestHandler
-
-func SetQuestHandler(h *questflow.QuestHandler) {
-	questHandler = h
+// Built from one master data load and published whole, so a reload swaps it atomically.
+type MasterRefs struct {
+	questHandler           *questflow.QuestHandler
+	costumeBonus           *masterdata.CostumeBonusCatalog
+	labyrinth              *masterdata.LabyrinthCatalog
+	gimmickOrnamentRefs    map[int32][]masterdata.GimmickOrnamentRef
+	gimmickSequenceChains  map[int32][]int32
+	hiddenGimmickSequences map[int32]bool
+	gimmickSequenceRanks   map[int32]int
+	birdGimmicks           map[int32]bool
+	portalCageFruit        *masterdata.PortalCageFruit
 }
+
+var masterRefsPtr atomic.Pointer[MasterRefs]
+
+func NewMasterRefs(h *questflow.QuestHandler, costumeBonus *masterdata.CostumeBonusCatalog, labyrinth *masterdata.LabyrinthCatalog, portalCageFruit *masterdata.PortalCageFruit) *MasterRefs {
+	return &MasterRefs{
+		questHandler:           h,
+		costumeBonus:           costumeBonus,
+		labyrinth:              labyrinth,
+		gimmickOrnamentRefs:    masterdata.LoadGimmickOrnamentRefs(),
+		gimmickSequenceChains:  masterdata.LoadGimmickSequenceChains(),
+		hiddenGimmickSequences: masterdata.LoadHiddenGimmickSequenceIDs(),
+		gimmickSequenceRanks:   masterdata.LoadGimmickSequenceRanks(),
+		birdGimmicks:           masterdata.LoadBirdGimmickIDs(),
+		portalCageFruit:        portalCageFruit,
+	}
+}
+
+func SetMasterRefs(r *MasterRefs) {
+	masterRefsPtr.Store(r)
+}
+
+func masterRefs() *MasterRefs {
+	// Bunker: empty before the master data loads (tests project bare saves).
+	if r := masterRefsPtr.Load(); r != nil {
+		return r
+	}
+	return &emptyMasterRefs
+}
+
+var emptyMasterRefs = MasterRefs{costumeBonus: &masterdata.CostumeBonusCatalog{}, labyrinth: &masterdata.LabyrinthCatalog{},
+	portalCageFruit: &masterdata.PortalCageFruit{}}
 
 func register(tableName string, fn Projector) {
 	projectors[tableName] = fn

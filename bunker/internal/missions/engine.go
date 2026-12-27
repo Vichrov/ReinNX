@@ -3,10 +3,10 @@ package missions
 import (
 	"math"
 	"math/bits"
+	"slices"
 	"strings"
 
 	pb "lunar-tear/server/gen/proto"
-	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
@@ -15,7 +15,10 @@ import (
 
 // trackVersion is stored in ExtState.MissionsVersion once a save's missions
 // have been backfilled from what the player already did.
-const trackVersion = 4
+// Version 5 only removes excess story credit. It must not backfill every
+// quest mission again, including limited-time ones, from lifetime history.
+// Version 6 completes character quest missions whose quest is already cleared.
+const trackVersion = 6
 
 // kindVersion is the trackVersion that last changed a kind's rules: a save
 // tracked by an older version backfills that kind's missions once from the
@@ -32,14 +35,16 @@ const (
 	unlockQuestClear     = 2
 	unlockMissionClearBy = 3
 	unlockPanelPage      = 5 // WEBVIEW_PANEL_MISSION_CLEAR_BY_PAGE_NUMBER: that page of the Anecdote on now
+	unlockGrant          = 1 // a mission pack: counts once bought (service.grantShopMissions; upstream b375981)
+	unlockEvaluate       = 6 // a Hidden Story: counts while its report is open (upstream 5f504b9)
 )
 
 // Kinds whose value is read from the save each time, not counted.
 var stateKinds = map[string]bool{
 	"user_level": true, "costume_level": true, "weapon_level": true, "costume_skill_level": true,
 	"weapon_skill_level": true, "weapon_ability_level": true, "favorite_character": true,
-	"board_panel": true, "big_hunt_score": true, "max_deck_power": true,
-	"library": true, "costume_ability_level": true, "report": true, "explore_score": true,
+	"board_panel": true, "max_deck_power": true,
+	"library": true, "costume_ability_level": true, "report": true,
 	"pvp_rank": true, "data_transfer": true, "costume_collect": true,
 }
 
@@ -588,8 +593,28 @@ func (cat *Catalog) active(m *Mission, u *store.UserState, now int64) bool {
 		return u.Missions[m.Unlock.ConditionValue].MissionProgressStatusType >= StatusClear
 	case unlockPanelPage:
 		return cat.Panels != nil && cat.Panels.PageDoneAt(u, m.Unlock.ConditionValue, now)
+	case unlockGrant:
+		_, granted := u.Missions[m.MissionId]
+		return granted
+	case unlockEvaluate:
+		_, started := u.Missions[m.MissionId]
+		return started || cat.reportNeeded(u, m.MissionId)
 	}
 	return true
+}
+
+// reportNeeded reports whether an unlocked, uncleared Hidden Story report
+// needs the mission.
+func (cat *Catalog) reportNeeded(u *store.UserState, missionId int32) bool {
+	for key, unlock := range u.Gimmick.Unlocks {
+		if !unlock.IsUnlocked || u.Gimmick.Progress[key].IsGimmickCleared {
+			continue
+		}
+		if slices.Contains(cat.reportNeeds[key.GimmickId], missionId) {
+			return true
+		}
+	}
+	return false
 }
 
 // set writes a mission's progress, clearing it when it reaches its target.
@@ -619,7 +644,17 @@ func set(u *store.UserState, m *Mission, value int64, now int64) {
 // the request; after is the save after it, and is updated in place.
 func (cat *Catalog) Track(before, after *store.UserState, method string, req any, now int64) {
 	after.Ext.EnsureMaps()
+	official := after.Ext.OfficialMissions
+	catchUp := official || after.Ext.MissionsVersion < 6
+	if official {
+		cat.adoptOfficial(after)
+	}
+	carryImportedBigHunt(after, now)
 	cat.reconcileRules(after, now)
+	cat.reconcileStoryQuests(before, after, now)
+	if catchUp {
+		cat.completeClearedCharacterQuests(before, after, now)
+	}
 	tracked := after.Ext.MissionsVersion
 	today := startOfDay(now)
 	recordLogin(after, now, today)
@@ -636,6 +671,12 @@ func (cat *Catalog) Track(before, after *store.UserState, method string, req any
 			after.Missions[m.MissionId] = rec
 		}
 		switch {
+		case m.Rule.Kind == "big_hunt_score" || m.Rule.Kind == "explore_score":
+			// The score of the run just finished, while the mission is open
+			// (upstream 48716ba); a mission already cleared stays cleared.
+			if score, ok := cat.runScore(m.Rule, before, after); ok {
+				set(after, m, score, now)
+			}
 		case stateKinds[m.Rule.Kind]:
 			set(after, m, cat.stateValue(m, after), now)
 		case tracked < kindVersion[m.Rule.Kind] && !m.Daily():
@@ -665,16 +706,60 @@ func (cat *Catalog) Track(before, after *store.UserState, method string, req any
 	}
 	cat.trackPanels(after, c, now)
 	cat.trackCompletion(after, now, today)
-	cat.recordHistory(before, after, c, method, req, tracked < 4)
+	cat.recordHistory(before, after, c, method, req, tracked < 4 || official)
 	if tracked < 1 {
 		// Level bonuses the save already had count as seen, so the game doesn't show them all again.
+		if after.CostumeLevelBonusSeenLevels == nil {
+			after.CostumeLevelBonusSeenLevels = map[int32]int32{}
+		}
 		for _, co := range after.Costumes {
-			if _, ok := after.Ext.LevelBonusConfirmed[co.CostumeId]; !ok {
-				after.Ext.LevelBonusConfirmed[co.CostumeId] = userdata.LevelBonusReleased(co.CostumeId, co.Level)
+			if _, ok := after.CostumeLevelBonusSeenLevels[co.CostumeId]; !ok {
+				after.CostumeLevelBonusSeenLevels[co.CostumeId] = userdata.LevelBonusReleased(co.CostumeId, co.Level)
 			}
 		}
 	}
 	after.Ext.MissionsVersion = trackVersion
+}
+
+// adoptOfficial takes the missions of a save made from an official dump as the
+// game left them. The game counted them by its own rules, so nothing is
+// backfilled from the save's lifetime records (a limited-time mission the
+// calendar opens again keeps the progress it had), and no mission starts over
+// for a rule this server once had wrong.
+func (cat *Catalog) adoptOfficial(u *store.UserState) {
+	u.Ext.OfficialMissions = false
+	u.Ext.MissionsVersion = trackVersion
+	u.Ext.MissionRuleRevisions = nil
+	for id, revision := range cat.ruleChanges {
+		if revision == "" {
+			continue
+		}
+		if u.Ext.MissionRuleRevisions == nil {
+			u.Ext.MissionRuleRevisions = map[int32]string{}
+		}
+		u.Ext.MissionRuleRevisions[id] = revision
+	}
+}
+
+// completeClearedCharacterQuests completes each open "clear this character
+// quest" mission whose quest the save already cleared. A character quest is
+// played once, so a mission whose window opened again after the clear (the
+// calendar reopens old terms) could never be done otherwise. It reads the
+// save before the request, so Track still counts a clear made by the request.
+func (cat *Catalog) completeClearedCharacterQuests(before, u *store.UserState, now int64) {
+	for _, m := range cat.ByKind["quest"] {
+		q := m.Rule.Quest
+		if q == nil || q.Order == 0 || len(q.Characters) == 0 || !slices.Contains(q.EventTypes, int32(model.EventQuestTypeCharacter)) ||
+			m.ClearConditionValue != 1 || !cat.active(m, u, now) {
+			continue
+		}
+		for id, rec := range before.Quests {
+			if rec.ClearCount > 0 && cat.QuestMatches(q, id) {
+				set(u, m, 1, now)
+				break
+			}
+		}
+	}
 }
 
 // recordLastDeck notes the deck a battle is fought with (the client's own
@@ -700,7 +785,6 @@ func recordLogin(u *store.UserState, now, today int64) {
 	if l.LastLoginDatetime >= today {
 		return
 	}
-	campaign.JoinComeback(u, l.LastLoginDatetime, now)
 	if l.LastLoginDatetime >= today-24*3600*1000 {
 		l.ContinualLoginCount++
 	} else {
@@ -719,7 +803,7 @@ func (cat *Catalog) trackCompletion(u *store.UserState, now, today int64) {
 	for _, m := range cat.Missions {
 		rec := u.Missions[m.MissionId]
 		done := rec.MissionProgressStatusType >= StatusClear
-		if done && !m.Daily() {
+		if done && m.Category == CategoryChallenge && m.Rule.Kind != "mission_clear" {
 			cleared++
 		}
 		if m.Category == CategoryDaily && m.Rule.Kind != "all_daily" && cat.active(m, u, now) {

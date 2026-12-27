@@ -4,10 +4,14 @@ func (c *Catalog) QuestStamina(t QuestTarget, f Filter) StaminaMul {
 	return questPermilMin(c.quest, QuestEffectStaminaConsume, t, f)
 }
 
-func (c *Catalog) QuestDropRate(t QuestTarget, f Filter) DropRateMul {
+func (c *Catalog) QuestClearGold(t QuestTarget, f Filter) ClearGoldMul {
+	return ClearGoldMul{bonusPermil: c.bestQuestEffectValue(QuestEffectClearRewardGold, t, f)}
+}
+
+func (c *Catalog) bestQuestEffectValue(want QuestCampaignEffectType, t QuestTarget, f Filter) int32 {
 	var best int32
 	for _, r := range c.quest {
-		if !r.isActive(f) || r.effectType != QuestEffectDropRate {
+		if !r.isActive(f) || r.effectType != want {
 			continue
 		}
 		if !matchesQuest(r.targets, t) {
@@ -17,7 +21,8 @@ func (c *Catalog) QuestDropRate(t QuestTarget, f Filter) DropRateMul {
 			best = r.effectValue
 		}
 	}
-	return DropRateMul{bonusPermil: best}
+
+	return best
 }
 
 func (c *Catalog) QuestBonusDrops(t QuestTarget, f Filter) []BonusDrop {

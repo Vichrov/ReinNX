@@ -16,6 +16,7 @@ type GachaPoolItem struct {
 	PossessionId   int32
 	RarityType     model.RarityType
 	CharacterId    int32
+	Since          int64 // Bunker: when a general pool item joins (bunker_general_pool.go); 0 always
 }
 
 type FeaturedSet struct {
@@ -24,6 +25,13 @@ type FeaturedSet struct {
 }
 
 type BannerPool struct {
+	// The Water campaigns have no 4-star character tier. Weapon groups
+	// for one guaranteed slot are independent of the rest of the pool.
+	ArenaPickups bool
+	CostumesOnlyFour bool
+	WeaponsOnlyThree bool
+	WeaponsOnlyFour bool
+	FixedWeapons    []GachaPoolItem
 	CostumesByRarity map[int32][]GachaPoolItem
 	WeaponsByRarity  map[int32][]GachaPoolItem
 	Featured         []GachaPoolItem
@@ -46,6 +54,9 @@ type CatalogTerm struct {
 const StandardPoolTermId int32 = 1
 
 type GachaCatalog struct {
+	AllInOne                 []GachaPoolItem
+	allInOneWeapons          map[int32]int32
+	allInOneGroups           map[[2]int32]int32
 	CostumesByRarity         map[int32][]GachaPoolItem
 	WeaponsByRarity          map[int32][]GachaPoolItem
 	StandardCostumesByRarity map[int32][]GachaPoolItem
@@ -59,6 +70,8 @@ type GachaCatalog struct {
 	ShopFeaturedByMedal      map[int32][]ShopFeaturedEntry // consumableId -> paired entries
 	TermById                 map[int32]*CatalogTerm
 	TermsByStartDatetime     map[int64][]*CatalogTerm
+	eventCostumes            map[int32]bool // Bunker: bunker_general_pool.go
+	characterWeapons         map[int32]bool
 }
 
 func LoadGachaPool() (*GachaCatalog, error) {
@@ -327,7 +340,7 @@ func (pool *GachaCatalog) BuildFeaturedFromTerms(entries []store.GachaCatalogEnt
 	fromShop := 0
 	gachaEligible := 0
 	for _, entry := range entries {
-		if entry.GachaLabelType == model.GachaLabelChapter {
+		if !usesCatalogPickups(entry) {
 			continue
 		}
 		gachaEligible++
@@ -419,26 +432,38 @@ func (pool *GachaCatalog) featuredFromShop(shopEntries []ShopFeaturedEntry) (cos
 }
 
 func (pool *GachaCatalog) BuildBannerPools(entries []store.GachaCatalogEntry) {
+	pool.buildGeneralPool(entries)
+	pool.regionalFeatured(entries) // Elemental pickups use the same general pool as the preview.
+	pool.dropEventCostumes()
 	pool.BannerPools = make(map[int32]*BannerPool)
 	for _, entry := range entries {
 		fs, hasFeatured := pool.FeaturedByGacha[entry.GachaId]
 
-		bannerCostumes := cloneRarityMap(pool.StandardCostumesByRarity)
-		bannerWeapons := cloneRarityMap(pool.StandardWeaponsByRarity)
+		// Bunker: a featured item is drawn as featured, not a second time from
+		// the general pool. A character's weapon comes with the character
+		// (generateBonusItems) and is never drawn on its own.
+		featuredIds := map[int64]bool{}
+		if hasFeatured {
+			for _, c := range fs.Costumes {
+				featuredIds[int64(c.PossessionId)] = true
+			}
+			for _, w := range fs.Weapons {
+				featuredIds[-int64(w.PossessionId)] = true
+			}
+		}
+		bannerCostumes := withoutFeatured(pool.StandardCostumesByRarity, featuredIds, 1)
+		bannerWeapons := withoutFeatured(pool.StandardWeaponsByRarity, featuredIds, -1)
 
 		var allFeatured []GachaPoolItem
 		if hasFeatured {
 			for _, c := range fs.Costumes {
 				bannerCostumes[c.RarityType] = append(bannerCostumes[c.RarityType], c)
 				allFeatured = append(allFeatured, c)
-				if wid, ok := pool.CostumeWeaponMap[c.PossessionId]; ok {
-					if w, ok := pool.WeaponById[wid]; ok {
-						bannerWeapons[w.RarityType] = append(bannerWeapons[w.RarityType], w)
-						allFeatured = append(allFeatured, w)
-					}
-				}
 			}
 			for _, w := range fs.Weapons {
+				if pool.IsCharacterWeapon(w.PossessionId) {
+					continue
+				}
 				bannerWeapons[w.RarityType] = append(bannerWeapons[w.RarityType], w)
 				allFeatured = append(allFeatured, w)
 			}
@@ -449,6 +474,7 @@ func (pool *GachaCatalog) BuildBannerPools(entries []store.GachaCatalogEntry) {
 			Featured:         allFeatured,
 		}
 	}
+	pool.regionalPools(entries)
 	log.Printf("[GachaPool] banner pools: %d banners built from standard pool + per-banner featured", len(pool.BannerPools))
 }
 
@@ -488,6 +514,22 @@ func intersectItems(a, b []GachaPoolItem) []GachaPoolItem {
 		if in[x.PossessionId] {
 			out = append(out, x)
 		}
+	}
+	return out
+}
+
+// withoutFeatured copies a standard pool without the banner's featured items
+// (keys: costume ids, weapon ids negated; sign picks which).
+func withoutFeatured(m map[int32][]GachaPoolItem, featured map[int64]bool, sign int64) map[int32][]GachaPoolItem {
+	out := make(map[int32][]GachaPoolItem, len(m))
+	for r, items := range m {
+		kept := make([]GachaPoolItem, 0, len(items))
+		for _, it := range items {
+			if !featured[sign*int64(it.PossessionId)] {
+				kept = append(kept, it)
+			}
+		}
+		out[r] = kept
 	}
 	return out
 }

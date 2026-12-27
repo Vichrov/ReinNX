@@ -1,6 +1,7 @@
 package masterdata
 
 import (
+	"fmt"
 	"log"
 	"sort"
 
@@ -13,7 +14,8 @@ type TowerTier struct {
 }
 
 type TowerCatalog struct {
-	TiersByChapter map[int32][]TowerTier
+	TiersByChapter    map[int32][]TowerTier
+	QuestIdsByChapter map[int32][]int32
 }
 
 func (c *TowerCatalog) CollectRewards(chapterId, oldCount, targetCount int32) ([]RewardItem, int32) {
@@ -30,11 +32,11 @@ func (c *TowerCatalog) CollectRewards(chapterId, oldCount, targetCount int32) ([
 	return items, highest
 }
 
-func LoadTowerCatalog() *TowerCatalog {
+func LoadTowerCatalog() (*TowerCatalog, error) {
 	// chapterId -> accumulation reward group id
 	accumRewardRows, err := utils.ReadTable[EntityMEventQuestTowerAccumulationReward]("m_event_quest_tower_accumulation_reward")
 	if err != nil {
-		log.Fatalf("load event quest tower accumulation reward table: %v", err)
+		return nil, fmt.Errorf("load event quest tower accumulation reward table: %w", err)
 	}
 	groupByChapter := make(map[int32]int32, len(accumRewardRows))
 	for _, r := range accumRewardRows {
@@ -44,7 +46,7 @@ func LoadTowerCatalog() *TowerCatalog {
 	// reward group id -> reward items
 	rewardGroupRows, err := utils.ReadTable[EntityMEventQuestTowerRewardGroup]("m_event_quest_tower_reward_group")
 	if err != nil {
-		log.Fatalf("load event quest tower reward group table: %v", err)
+		return nil, fmt.Errorf("load event quest tower reward group table: %w", err)
 	}
 	itemsByRewardGroup := make(map[int32][]RewardItem)
 	for _, r := range rewardGroupRows {
@@ -58,7 +60,7 @@ func LoadTowerCatalog() *TowerCatalog {
 	// accumulation group id -> tiers (threshold + resolved reward items)
 	accumGroupRows, err := utils.ReadTable[EntityMEventQuestTowerAccumulationRewardGroup]("m_event_quest_tower_accumulation_reward_group")
 	if err != nil {
-		log.Fatalf("load event quest tower accumulation reward group table: %v", err)
+		return nil, fmt.Errorf("load event quest tower accumulation reward group table: %w", err)
 	}
 	tiersByGroup := make(map[int32][]TowerTier)
 	for _, r := range accumGroupRows {
@@ -78,7 +80,18 @@ func LoadTowerCatalog() *TowerCatalog {
 		tiersByChapter[chapterId] = tiers
 	}
 
+	questsByChapter, err := loadEventChapterQuests()
+	if err != nil {
+		return nil, err
+	}
+	questIdsByChapter := make(map[int32][]int32, len(tiersByChapter))
+	for chapterId := range tiersByChapter {
+		for _, q := range questsByChapter[chapterId] {
+			questIdsByChapter[chapterId] = append(questIdsByChapter[chapterId], q.QuestId)
+		}
+	}
+
 	log.Printf("tower catalog loaded: %d chapters", len(tiersByChapter))
 
-	return &TowerCatalog{TiersByChapter: tiersByChapter}
+	return &TowerCatalog{TiersByChapter: tiersByChapter, QuestIdsByChapter: questIdsByChapter}, nil
 }

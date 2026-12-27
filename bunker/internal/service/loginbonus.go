@@ -4,23 +4,19 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"time"
 
-	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
 )
-
-// giftTextLoginBonus is MGiftText 3, "Earned from login bonus."
-const giftTextLoginBonus int32 = 3
 
 type LoginBonusServiceServer struct {
 	pb.UnimplementedLoginBonusServiceServer
@@ -64,7 +60,7 @@ func (s *LoginBonusServiceServer) ReceiveStamp(ctx context.Context, req *emptypb
 		u.LoginBonus.LatestVersion = now
 	})
 	if err != nil {
-		return nil, fmt.Errorf("receive stamp: %w", err)
+		return nil, fmt.Errorf("login bonus receive stamp: %w", err)
 	}
 	if stampErr != nil {
 		return nil, stampErr
@@ -74,17 +70,7 @@ func (s *LoginBonusServiceServer) ReceiveStamp(ctx context.Context, req *emptypb
 
 // addLoginBonusGift puts a stamp's reward in the gift box for 30 days.
 func addLoginBonusGift(u *store.UserState, reward masterdata.LoginBonusReward, now int64) {
-	u.Gifts.NotReceived = append(u.Gifts.NotReceived, store.NotReceivedGiftState{
-		GiftCommon: store.GiftCommonState{
-			PossessionType:        reward.PossessionType,
-			PossessionId:          reward.PossessionId,
-			Count:                 reward.Count,
-			GrantDatetime:         now,
-			DescriptionGiftTextId: giftTextLoginBonus,
-		},
-		ExpirationDatetime: now + int64(30*24*time.Hour/time.Millisecond),
-		UserGiftUuid:       uuid.New().String(),
-	})
+	addGift(u, reward.PossessionType, reward.PossessionId, reward.Count, model.GiftTextIdLoginBonus, now)
 	pruneExpiredGifts(u, now)
 }
 

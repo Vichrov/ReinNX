@@ -2,7 +2,7 @@ name: Build ReinNX
 on:
   workflow_dispatch:
   push:
-    branches: [main, feat/translations, fix/battle-allocator]
+    branches: [main, feat/translations, fix/battle-allocator, test/offline-server-064]
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -31,7 +31,8 @@ jobs:
           c++ -std=c++17 -O2 -Inative tests/test_program_cache.cpp -lz -o /tmp/glcache && /tmp/glcache
           bash tests/test_gamepad.sh
           python3 bunker/audit.py
-          git diff --exit-code -- docs/ReinNX-0.5.0-API.csv bunker/test/routes.txt
+          python3 bunker/audit_current.py
+          git diff --exit-code -- docs/ReinNX-0.6.4-rc2-API.csv docs/ReinNX-0.5.0-API.csv bunker/test/routes.txt
       - name: Package Switch build
         run: |
           cp LICENSE THIRD_PARTY.md dist/
@@ -70,9 +71,32 @@ jobs:
           cache: false
       - name: Validate snapshots and upgrade transactions
         working-directory: bunker
-        run: go test -count=1 -v ./internal/store ./internal/masterdata ./internal/service ./internal/questflow -run '^(TestNX|TestJump)'
+        run: go test -count=1 -v ./internal/store ./internal/masterdata ./internal/service ./internal/questflow ./internal/campaign ./internal/userdata ./internal/gacha
+      - uses: actions/checkout@v4
+        with:
+          ref: eaa62c40dcbfc464ff6f5d1b9139463c3b21071c
+          path: .legacy
+          persist-credentials: false
+          sparse-checkout: bunker
+      - name: Exercise the Horizon dispatcher, replay and rc1 save reader
+        run: |
+          python3 -m pip install msgpack h2 -r tools/requirements-l10n.txt
+          cp bunker/test/compat/legacy.go .legacy/bunker/legacy.go
+          (cd .legacy/bunker && go run legacy.go > "$RUNNER_TEMP/rc1.gob")
+          c++ -std=c++17 -O2 tests/test_apb_save.cpp -o /tmp/slotcheck && /tmp/slotcheck "$(mktemp -d)"
+          cd bunker
+          export REIN_TEST_RC1="$RUNNER_TEMP/rc1.gob" REIN_TEST_MASTER="$RUNNER_TEMP/fixture.bin"
+          python3 test/fixture.py "$REIN_TEST_MASTER"
+          go test -count=1 -v -tags=rein_horizon ./cmd/nx
+          python3 test/fixture.py "$REIN_TEST_MASTER" --dense
+          GOMEMLIMIT=145MiB GOMAXPROCS=1 go test -count=1 -tags=rein_horizon ./cmd/nx -run '^TestCatalog$'
+          go test -count=1 -tags nxtext ./internal/masterdata/memorydb -run TestLanguageTables
+      - name: Check HTTP/2 bootstrap, resource index and Setup seed
+        run: |
+          sed -n '1,11p;27,28p' tests/run_host.sh >tests/local_rpc.sh
+          bash tests/local_rpc.sh
   windows:
-    if: github.ref != 'refs/heads/fix/battle-allocator'
+    if: github.ref != 'refs/heads/fix/battle-allocator' && github.ref != 'refs/heads/test/offline-server-064'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

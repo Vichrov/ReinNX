@@ -26,7 +26,7 @@ func (s *NotificationServiceServer) GetHeaderNotification(ctx context.Context, r
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	header, err := s.headerNotification(userId)
 	if err != nil {
-		return &pb.GetHeaderNotificationResponse{}, nil
+		return nil, err
 	}
 	return &pb.GetHeaderNotificationResponse{
 		GiftNotReceiveCount:       header.GiftNotReceiveCount,

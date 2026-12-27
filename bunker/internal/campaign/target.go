@@ -71,8 +71,9 @@ const (
 )
 
 type Filter struct {
-	NowMillis  int64
-	UserStatus TargetUserStatusType
+	NowMillis   int64
+	UserStatus  TargetUserStatusType
+	StatusSince map[TargetUserStatusType]int64
 }
 
 type PartsTarget struct {
@@ -98,4 +99,5 @@ type QuestTarget struct {
 	QuestType      QuestType
 	EventQuestType int32
 	ChapterId      int32
+	DifficultyType int32
 }

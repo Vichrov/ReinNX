@@ -22,14 +22,31 @@ func (h *GachaHandler) applyNoDuplicateFourStar(user *store.UserState, entry sto
 	if entry.GachaLabelType != model.GachaLabelPremium || !mods.Get().NoDuplicateFourStar {
 		return
 	}
-	bp := h.Pool.BannerPools[entry.GachaId]
+	bp := h.Pool.BannerPools[entry.GachaId].AsOf(masterdata.GeneralPoolTime())
 	if bp == nil {
 		bp = &masterdata.BannerPool{CostumesByRarity: h.Pool.CostumesByRarity, WeaponsByRarity: h.Pool.WeaponsByRarity}
 	}
 	swapDuplicateFourStars(user, items, bp, rand.Intn)
 }
 
+// Keep the guarantee when swapping duplicates. A Holiday Fire slot can
+// only swap for another eligible Fire weapon, or a Fire character for a
+// character. If the player already owns all of those the original result
+// is left alone.
+func (h *GachaHandler) applyJapaneseNoDuplicateFourStar(user *store.UserState, entry store.GachaCatalogEntry, items []DrawnItem, rule masterdata.PhaseRule, fixed int) {
+	if entry.GachaLabelType != model.GachaLabelPremium || !mods.Get().NoDuplicateFourStar {
+		return
+	}
+	bp := h.Pool.BannerPools[entry.GachaId].AsOf(masterdata.GeneralPoolTime())
+	allowed := guaranteeCandidates(bp, h.Pool, rule)
+	swapFourStarSlots(user, items, bp, rand.Intn, fixed, allowed)
+}
+
 func swapDuplicateFourStars(user *store.UserState, items []DrawnItem, bp *masterdata.BannerPool, intn func(int) int) {
+	swapFourStarSlots(user, items, bp, intn, 0, nil)
+}
+
+func swapFourStarSlots(user *store.UserState, items []DrawnItem, bp *masterdata.BannerPool, intn func(int) int, fixed int, allowed []masterdata.GachaPoolItem) {
 	owned := map[int32]map[int32]bool{
 		int32(model.PossessionTypeCostume): {},
 		int32(model.PossessionTypeWeapon):  {},
@@ -50,9 +67,13 @@ func swapDuplicateFourStars(user *store.UserState, items []DrawnItem, bp *master
 			if it.PossessionType == int32(model.PossessionTypeWeapon) {
 				pool = bp.WeaponsByRarity[model.RaritySSRare]
 			}
+			constrained := i >= len(items)-fixed && len(allowed) != 0
+			if constrained {
+				pool = allowed
+			}
 			var missing []masterdata.GachaPoolItem
 			for _, p := range pool {
-				if !have[p.PossessionId] {
+				if !have[p.PossessionId] && (!constrained || it.PossessionType == p.PossessionType) {
 					missing = append(missing, p)
 				}
 			}

@@ -1,6 +1,10 @@
 # Embedded Bunker server
 
-ReinNX adapts [Bunker 2.0.1](https://github.com/veritr1x/bunker/tree/609215d41487af6095dab7cfb9e8509b25b0f371) by veritr1x and its pinned [Lunar Tear revision](https://github.com/Walter-Sparrow/lunar-tear/tree/63df7d70556a7180f04312abbafc56494cf70545) by Walter-Sparrow. Both are MIT licensed. The tree includes the patched service sources, schemas, selected mobile packages, server rules, English Bunker strings and generated protobuf bindings. The original bindings used protoc 31.1, protoc-gen-go 1.36.11 and protoc-gen-go-grpc 1.5.1. You do not need protoc for a regular build.
+The 0.6.4-rc2 server merges Bunker 2.13.0 (8bc81415e47fbb34c0e51c0426d3068046604dfe) over the existing offline port. Lunar Tear is pinned at 9e88aebf39a9c0969582cc24043d7c0d004905a0. Keep the original profile, network bootstrap, bot ladder and Horizon runtime.
+
+Run `python3 bunker/audit_current.py` to regenerate the current matrix. To refresh the references, append `--refresh path/to/rc1/bunker path/to/prepared-bunker/server path/to/lunar/server path/to/global-metadata.dat` with the rc1 commit in test/server-baseline.json and the Global 3.7.1 client. The prepared server is Lunar Tear plus Bunker overlays and patches. The cached reference contains hashes, interfaces and counts only. The older matrix is a historical comparison. Review scope labels by hand whenever semantics change. Body comparisons exclude helper functions.
+
+ReinNX originally adapted [Bunker 2.0.1](https://github.com/veritr1x/bunker/tree/609215d41487af6095dab7cfb9e8509b25b0f371) by veritr1x and its pinned [Lunar Tear revision](https://github.com/Walter-Sparrow/lunar-tear/tree/63df7d70556a7180f04312abbafc56494cf70545) by Walter-Sparrow. Both are MIT licensed. The tree includes the patched service sources, schemas, selected mobile packages, server rules, English Bunker strings and generated protobuf bindings. The original bindings used protoc 31.1, protoc-gen-go 1.36.11 and protoc-gen-go-grpc 1.5.1. You do not need protoc for a regular build.
 
 ## Trace a request
 

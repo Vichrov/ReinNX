@@ -61,7 +61,7 @@ func combine(user *UserState, pieceId int32) int32 {
 		return 0
 	}
 	have := user.Materials[pieceId]
-	if have < piecesPerItem || user.Materials[whole] > 1<<31-1-have/piecesPerItem {
+	if have < piecesPerItem {
 		return 0
 	}
 	user.Materials[whole] += have / piecesPerItem

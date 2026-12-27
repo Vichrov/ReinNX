@@ -8,13 +8,16 @@ import (
 	"lunar-tear/server/internal/gacha"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/masterdata/memorydb"
+	"lunar-tear/server/internal/missionflow"
+	"lunar-tear/server/internal/party"
 	"lunar-tear/server/internal/questflow"
 	"lunar-tear/server/internal/userdata"
 )
 
 // buildCatalogs runs the full Load*/Build*/Enrich* sequence against whatever
 // memorydb currently holds and returns a fully populated *Catalogs. Called
-// once at startup and again on every reload.
+// once at startup and again on every reload. It publishes nothing itself:
+// Holder.Reload does that once the whole build succeeded.
 func buildCatalogs() (*Catalogs, error) {
 	log.Printf("master data loaded (%d tables)", memorydb.TableCount())
 
@@ -35,7 +38,10 @@ func buildCatalogs() (*Catalogs, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load quest catalog: %w", err)
 	}
-	sideStoryCatalog := masterdata.LoadSideStoryCatalog()
+	sideStoryCatalog, err := masterdata.LoadSideStoryCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load side story catalog: %w", err)
+	}
 	campaignCatalog, err := campaign.Load()
 	if err != nil {
 		return nil, fmt.Errorf("load campaign catalog: %w", err)
@@ -47,7 +53,6 @@ func buildCatalogs() (*Catalogs, error) {
 	}
 	log.Printf("character rebirth catalog loaded: %d characters", len(characterRebirthCatalog.StepGroupByCharacterId))
 	questHandler := questflow.NewQuestHandler(questCatalog, gameConfig, sideStoryCatalog, campaignCatalog, characterRebirthCatalog)
-	userdata.SetQuestHandler(questHandler)
 
 	gachaEntries, medalInfo, err := masterdata.LoadGachaCatalog()
 	if err != nil {
@@ -77,6 +82,11 @@ func buildCatalogs() (*Catalogs, error) {
 	gachaPool.BuildBannerPools(gachaEntries)
 	masterdata.EnrichCatalogPromotions(gachaEntries, gachaPool)
 	masterdata.ApplyPanelPromotions(gachaEntries, gachaPool)
+	err = gachaPool.LoadAllInOnePool(questCatalog)
+	if err != nil {
+		return nil, fmt.Errorf("load All in One pool: %w", err)
+	}
+	gachaEntries = masterdata.WithAllInOne(gachaEntries, gachaPool)
 
 	dupExchange, err := masterdata.LoadDupExchange()
 	if err != nil {
@@ -87,18 +97,36 @@ func buildCatalogs() (*Catalogs, error) {
 		return nil, fmt.Errorf("enrich dup exchange: %w", err)
 	}
 	log.Printf("dup exchange loaded: %d entries (%d derived from limit-break materials)", len(dupExchange), dupAdded)
+	log.Printf("dup exchange: %d awakening stones added", masterdata.AddDupAwakenStones(dupExchange)) // Bunker: bunker_dup_awaken.go
 
 	gachaHandler := gacha.NewGachaHandler(gachaPool, gameConfig, questHandler.Granter, medalInfo, dupExchange)
+
+	portalCageFruit, err := masterdata.LoadPortalCageFruit()
+	if err != nil {
+		return nil, fmt.Errorf("load portal cage fruit: %w", err)
+	}
 
 	conditionResolver, err := masterdata.LoadConditionResolver()
 	if err != nil {
 		return nil, fmt.Errorf("load condition resolver: %w", err)
 	}
 
-	cageOrnamentCatalog := masterdata.LoadCageOrnamentCatalog()
-	loginBonusCatalog := masterdata.LoadLoginBonusCatalog()
-	characterViewerCatalog := masterdata.LoadCharacterViewerCatalog(conditionResolver)
-	omikujiCatalog := masterdata.LoadOmikujiCatalog()
+	cageOrnamentCatalog, err := masterdata.LoadCageOrnamentCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load cage ornament catalog: %w", err)
+	}
+	loginBonusCatalog, err := masterdata.LoadLoginBonusCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load login bonus catalog: %w", err)
+	}
+	characterViewerCatalog, err := masterdata.LoadCharacterViewerCatalog(conditionResolver)
+	if err != nil {
+		return nil, fmt.Errorf("load character viewer catalog: %w", err)
+	}
+	omikujiCatalog, err := masterdata.LoadOmikujiCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load omikuji catalog: %w", err)
+	}
 
 	materialCatalog, err := masterdata.LoadMaterialCatalog()
 	if err != nil {
@@ -118,8 +146,17 @@ func buildCatalogs() (*Catalogs, error) {
 	}
 	log.Printf("costume catalog loaded: %d costumes, %d materials, %d rarity curves", len(costumeCatalog.Costumes), len(costumeCatalog.Materials), len(costumeCatalog.ExpByRarity))
 
+	// Bunker: duplicate conversion, possession limits and mod item rewrites
+	// (granter.go); its ApplyCostumeAwaken is upstream's ApplyAwakenEffect.
 	if err := wireGranter(questHandler.Granter, gameConfig, costumeCatalog); err != nil {
 		return nil, err
+	}
+	questHandler.Granter.ApplyCostumeAwaken = costumeCatalog.ApplyAwakenEffect
+	questHandler.Granter.CostumeDuplicateExchange = masterdata.RepeatExchange(dupExchange) // Bunker: a repeat pays as a summon's (bunker_dup_awaken.go)
+
+	costumeBonusCatalog, err := masterdata.LoadCostumeBonusCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load costume bonus catalog: %w", err)
 	}
 
 	weaponCatalog, err := masterdata.LoadWeaponCatalog(materialCatalog)
@@ -151,41 +188,90 @@ func buildCatalogs() (*Catalogs, error) {
 	}
 	log.Printf("companion catalog loaded: %d companions, %d categories", len(companionCatalog.CompanionById), len(companionCatalog.GoldCostByCategory))
 
-	bigHuntCatalog := masterdata.LoadBigHuntCatalog()
+	bigHuntCatalog, err := masterdata.LoadBigHuntCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load big hunt catalog: %w", err)
+	}
 
-	towerCatalog := masterdata.LoadTowerCatalog()
+	towerCatalog, err := masterdata.LoadTowerCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load tower catalog: %w", err)
+	}
 
 	labyrinthCatalog := masterdata.LoadLabyrinthCatalog()
 
+	pvpCatalog, err := masterdata.LoadPvpCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load pvp catalog: %w", err)
+	}
+	log.Printf("pvp catalog loaded: %d seasons, %d grade groups", len(pvpCatalog.Seasons), len(pvpCatalog.GradesByGroup))
+
+	pvpOpponentCatalog, err := masterdata.LoadPvpOpponentCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load pvp opponent catalog: %w", err)
+	}
+
+	deckPowerCatalog, err := masterdata.LoadDeckPowerCatalog(costumeCatalog, weaponCatalog, companionCatalog, partsCatalog, pvpOpponentCatalog)
+	if err != nil {
+		return nil, fmt.Errorf("load deck power catalog: %w", err)
+	}
+	// Bunker: quests work out a party's force themselves (bunker_party_force.go)
+	questHandler.MeasureForce(party.OpponentCatalogs{
+		Opponent: pvpOpponentCatalog, Costume: costumeCatalog, CostumeBonus: costumeBonusCatalog,
+		CharacterBoard: characterBoardCatalog, Weapon: weaponCatalog, Parts: partsCatalog,
+		Companion: companionCatalog, DeckPower: deckPowerCatalog,
+	})
+
+	webviewPanelMissionCatalog, err := masterdata.LoadWebviewPanelMissionCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("load webview panel mission catalog: %w", err)
+	}
+	log.Printf("webview panel mission catalog loaded: %d anecdotes, %d pages, pages missing from the footage file: %v", len(webviewPanelMissionCatalog.Anecdotes), len(webviewPanelMissionCatalog.Pages), webviewPanelMissionCatalog.MissingFootage)
+
+	missionCatalog, err := missionflow.Load(characterBoardCatalog, questCatalog, shopCatalog, exploreCatalog, costumeCatalog, gachaEntries, webviewPanelMissionCatalog, gameConfig.ConsumableItemIdForGold)
+	if err != nil {
+		return nil, fmt.Errorf("load mission catalog: %w", err)
+	}
+	webviewPanelMissionCatalog.AttachConditions(missionCatalog.PanelConditions())
+	log.Printf("mission catalog loaded: %d served missions", missionCatalog.ServedCount())
+
 	return &Catalogs{
-		GameConfig:        gameConfig,
-		Parts:             partsCatalog,
-		Quest:             questCatalog,
-		GachaEntries:      gachaEntries,
-		GachaMedals:       medalInfo,
-		GachaPool:         gachaPool,
-		Shop:              shopCatalog,
-		DupExchange:       dupExchange,
-		ConditionResolver: conditionResolver,
-		CageOrnament:      cageOrnamentCatalog,
-		LoginBonus:        loginBonusCatalog,
-		CharacterViewer:   characterViewerCatalog,
-		Omikuji:           omikujiCatalog,
-		Material:          materialCatalog,
-		ConsumableItem:    consumableItemCatalog,
-		Costume:           costumeCatalog,
-		Weapon:            weaponCatalog,
-		Explore:           exploreCatalog,
-		Gimmick:           gimmickCatalog,
-		CharacterBoard:    characterBoardCatalog,
-		CharacterRebirth:  characterRebirthCatalog,
-		Companion:         companionCatalog,
-		SideStory:         sideStoryCatalog,
-		BigHunt:           bigHuntCatalog,
-		Tower:             towerCatalog,
-		Labyrinth:         labyrinthCatalog,
-		Campaign:          campaignCatalog,
-		QuestHandler:      questHandler,
-		GachaHandler:      gachaHandler,
+		GameConfig:          gameConfig,
+		Parts:               partsCatalog,
+		Quest:               questCatalog,
+		GachaEntries:        gachaEntries,
+		GachaMedals:         medalInfo,
+		GachaPool:           gachaPool,
+		Shop:                shopCatalog,
+		DupExchange:         dupExchange,
+		ConditionResolver:   conditionResolver,
+		CageOrnament:        cageOrnamentCatalog,
+		LoginBonus:          loginBonusCatalog,
+		CharacterViewer:     characterViewerCatalog,
+		Omikuji:             omikujiCatalog,
+		Material:            materialCatalog,
+		ConsumableItem:      consumableItemCatalog,
+		Costume:             costumeCatalog,
+		CostumeBonus:        costumeBonusCatalog,
+		Weapon:              weaponCatalog,
+		Explore:             exploreCatalog,
+		Gimmick:             gimmickCatalog,
+		CharacterBoard:      characterBoardCatalog,
+		CharacterRebirth:    characterRebirthCatalog,
+		Companion:           companionCatalog,
+		SideStory:           sideStoryCatalog,
+		BigHunt:             bigHuntCatalog,
+		Tower:               towerCatalog,
+		Labyrinth:           labyrinthCatalog,
+		Pvp:                 pvpCatalog,
+		PvpOpponent:         pvpOpponentCatalog,
+		DeckPower:           deckPowerCatalog,
+		Campaign:            campaignCatalog,
+		Mission:             missionCatalog,
+		WebviewPanelMission: webviewPanelMissionCatalog,
+		UserdataRefs:        userdata.NewMasterRefs(questHandler, costumeBonusCatalog, labyrinthCatalog, portalCageFruit),
+		PortalCageFruit:     portalCageFruit,
+		QuestHandler:        questHandler,
+		GachaHandler:        gachaHandler,
 	}, nil
 }

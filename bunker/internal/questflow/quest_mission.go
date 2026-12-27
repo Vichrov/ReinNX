@@ -113,7 +113,7 @@ func (h *QuestHandler) missionDeckFor(user *store.UserState, questId int32) miss
 	if !ok {
 		return missionDeck{}
 	}
-	md := missionDeck{power: d.Power}
+	md := missionDeck{power: h.deckForce(user, d)} // Bunker: bunker_party_force.go
 	for _, dcUuid := range deckCharacterUuids(d) {
 		dc, ok := user.DeckCharacters[dcUuid]
 		if !ok || dc.UserCostumeUuid == "" {
@@ -318,9 +318,8 @@ func (h *QuestHandler) missionConditionMet(m masterdata.EntityMQuestMission, dec
 	}
 }
 
-// judgeQuestMissions fills the outcome's mission rewards after a win: each
-// regular mission not cleared before whose condition this run met pays its
-// reward, and the COMPLETE mission pays once every regular mission is cleared.
+// A winning party with Force Bonus clears any outstanding missions it
+// missed. Only those IDs need the client's delayed bonus animation.
 func (h *QuestHandler) judgeQuestMissions(user *store.UserState, questId int32, outcome *FinishOutcome) {
 	missionIds := h.MissionIdsByQuestId[questId]
 	if len(missionIds) == 0 {
@@ -328,6 +327,13 @@ func (h *QuestHandler) judgeQuestMissions(user *store.UserState, questId int32, 
 	}
 	deck := h.missionDeckFor(user, questId)
 	battle := user.Ext.Quest.Battle
+	quest := h.QuestById[questId]
+	power, rental := h.RentalDeckPowerByQuestId[questId]
+	if !rental {
+		power = deck.power
+	}
+	outcome.IsBigWin = quest.IsBigWinTarget && h.Config != nil && h.Config.QuestMissionBigWinBonusPower > 0 &&
+		int64(power) >= int64(quest.RecommendedDeckPower)+int64(h.Config.QuestMissionBigWinBonusPower)
 
 	regular, cleared := 0, 0
 	for _, id := range missionIds {
@@ -341,7 +347,10 @@ func (h *QuestHandler) judgeQuestMissions(user *store.UserState, questId int32, 
 			continue
 		}
 		if !h.missionConditionMet(def, deck, battle) {
-			continue
+			if !outcome.IsBigWin {
+				continue
+			}
+			outcome.BigWinClearedQuestMissionIds = append(outcome.BigWinClearedQuestMissionIds, id)
 		}
 		cleared++
 		outcome.clearedMissionIds = append(outcome.clearedMissionIds, id)
@@ -360,9 +369,11 @@ func (h *QuestHandler) judgeQuestMissions(user *store.UserState, questId int32, 
 		}
 		outcome.clearedMissionIds = append(outcome.clearedMissionIds, id)
 		outcome.MissionClearCompleteRewards = appendMissionRewards(outcome.MissionClearCompleteRewards, h.MissionRewardsByMissionId[def.QuestMissionRewardId])
-		outcome.BigWinClearedQuestMissionIds = append(outcome.BigWinClearedQuestMissionIds, id)
+		// COMPLETE follows the last regular mission, including a bonus clear.
+		if len(outcome.BigWinClearedQuestMissionIds) > 0 {
+			outcome.BigWinClearedQuestMissionIds = append(outcome.BigWinClearedQuestMissionIds, id)
+		}
 	}
-	outcome.IsBigWin = len(outcome.BigWinClearedQuestMissionIds) > 0
 }
 
 // markMissionsCleared records the missions a win cleared.
@@ -377,4 +388,28 @@ func (h *QuestHandler) markMissionsCleared(user *store.UserState, questId int32,
 		mission.LatestClearDatetime = nowMillis
 		user.QuestMissions[key] = mission
 	}
+}
+
+// recordQuestMissions settles a finished battle's invisible missions (the
+// conditions a quest's hidden story or lost archive waits for), judged like
+// its visible ones (upstream Lunar Tear 1ef90d1, 5f504b9). The visible
+// missions are settled with the rewards (judgeQuestMissions).
+func (h *QuestHandler) recordQuestMissions(user *store.UserState, questId int32, isVictory bool, nowMillis int64) {
+	ids := h.InvisibleMissionIdsByQuestId[questId]
+	if !isVictory || len(ids) == 0 {
+		return
+	}
+	deck := h.missionDeckFor(user, questId)
+	battle := user.Ext.Quest.Battle
+	var met []int32
+	for _, id := range ids {
+		def, ok := h.MissionById[id]
+		if !ok || user.QuestMissions[store.QuestMissionKey{QuestId: questId, QuestMissionId: id}].IsClear {
+			continue
+		}
+		if h.missionConditionMet(def, deck, battle) {
+			met = append(met, id)
+		}
+	}
+	h.markMissionsCleared(user, questId, met, nowMillis)
 }

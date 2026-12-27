@@ -41,11 +41,11 @@ type WeaponCatalog struct {
 	LimitBreakCostByMaterialByEnhanceId map[int32]NumericalFunc
 	LimitBreakMaterialsByRarity         map[int32][]EntityMWeaponRarityLimitBreakMaterialGroup
 	LimitBreakMaterialsByGroup          map[int32][]EntityMWeaponSpecificLimitBreakMaterialGroup
-	SeedWeaponIdByWeaponId              map[int32]int32
 	BaseExpByEnhanceId                  map[int32]int32
 	ReleaseConditionsByGroupId          map[int32][]EntityMWeaponStoryReleaseConditionGroup
 
 	LevelingEnhanceIdByWeaponId map[int32]int32
+	SeedWeaponIdByWeaponId      map[int32]int32
 
 	AwakenByWeaponId         map[int32]EntityMWeaponAwaken
 	AwakenMaterialsByGroupId map[int32][]EntityMWeaponAwakenMaterialGroup
@@ -66,7 +66,6 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load weapon rarity table: %w", err)
 	}
-
 	rarityLimitBreakRows, err := utils.ReadTable[EntityMWeaponRarityLimitBreakMaterialGroup]("m_weapon_rarity_limit_break_material_group")
 	if err != nil {
 		return nil, fmt.Errorf("load weapon rarity limit break material table: %w", err)
@@ -75,6 +74,7 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load weapon specific limit break material table: %w", err)
 	}
+
 	paramMapRows, err := LoadParameterMap()
 	if err != nil {
 		return nil, err
@@ -114,9 +114,9 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load weapon ability enhancement material table: %w", err)
 	}
-	releaseConditions, err := utils.ReadTable[EntityMWeaponStoryReleaseConditionGroup]("m_weapon_story_release_condition_group")
+	releaseConditions, err := readWeaponStoryReleaseConditions()
 	if err != nil {
-		return nil, fmt.Errorf("load weapon story release condition table: %w", err)
+		return nil, err
 	}
 
 	awakenRows, err := utils.ReadTable[EntityMWeaponAwaken]("m_weapon_awaken")
@@ -154,11 +154,11 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 		LimitBreakCostByMaterialByEnhanceId: make(map[int32]NumericalFunc, len(enhanceRows)),
 		LimitBreakMaterialsByRarity:         make(map[int32][]EntityMWeaponRarityLimitBreakMaterialGroup),
 		LimitBreakMaterialsByGroup:          make(map[int32][]EntityMWeaponSpecificLimitBreakMaterialGroup),
-		SeedWeaponIdByWeaponId:              make(map[int32]int32, len(weapons)),
 		BaseExpByEnhanceId:                  make(map[int32]int32, len(enhanceRows)),
 		ReleaseConditionsByGroupId:          make(map[int32][]EntityMWeaponStoryReleaseConditionGroup),
 
 		LevelingEnhanceIdByWeaponId: make(map[int32]int32, len(weapons)),
+		SeedWeaponIdByWeaponId:      make(map[int32]int32, len(weapons)),
 
 		AwakenByWeaponId:         make(map[int32]EntityMWeaponAwaken, len(awakenRows)),
 		AwakenMaterialsByGroupId: make(map[int32][]EntityMWeaponAwakenMaterialGroup),
@@ -167,7 +167,6 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 	for _, w := range weapons {
 		catalog.Weapons[w.WeaponId] = w
 	}
-
 	for _, row := range rarityLimitBreakRows {
 		catalog.LimitBreakMaterialsByRarity[row.RarityType] = append(catalog.LimitBreakMaterialsByRarity[row.RarityType], row)
 	}
@@ -175,6 +174,7 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 		gid := row.WeaponSpecificLimitBreakMaterialGroupId
 		catalog.LimitBreakMaterialsByGroup[gid] = append(catalog.LimitBreakMaterialsByGroup[gid], row)
 	}
+
 	for _, r := range enhanceRows {
 		if _, ok := catalog.ExpByEnhanceId[r.WeaponSpecificEnhanceId]; !ok {
 			catalog.ExpByEnhanceId[r.WeaponSpecificEnhanceId] = BuildExpThresholds(paramMapRows, r.RequiredExpForLevelUpNumericalParameterMapId)
@@ -381,8 +381,8 @@ func LoadWeaponCatalog(matCatalog *MaterialCatalog) (*WeaponCatalog, error) {
 		}
 		rootEnhanceId := rootMaster.WeaponSpecificEnhanceId
 		for _, row := range rows {
-			catalog.SeedWeaponIdByWeaponId[row.WeaponId] = rootMaster.WeaponId
 			catalog.LevelingEnhanceIdByWeaponId[row.WeaponId] = rootEnhanceId
+			catalog.SeedWeaponIdByWeaponId[row.WeaponId] = rootMaster.WeaponId
 		}
 	}
 	for wid, w := range catalog.Weapons {
@@ -428,4 +428,49 @@ func (c *WeaponCatalog) LimitBreakMaterials(weapon EntityMWeapon, limitBreakCoun
 		accepted[row.MaterialId] = row.Count
 	}
 	return accepted
+}
+
+// An OR operation group is flattened into one plain row per member sharing the
+// story index, so every consumer unlocks the story when any member holds.
+func readWeaponStoryReleaseConditions() ([]EntityMWeaponStoryReleaseConditionGroup, error) {
+	rows, err := utils.ReadTable[EntityMWeaponStoryReleaseConditionGroup]("m_weapon_story_release_condition_group")
+	if err != nil {
+		return nil, fmt.Errorf("load weapon story release condition table: %w", err)
+	}
+
+	opGroups, err := utils.ReadTable[EntityMWeaponStoryReleaseConditionOperationGroup]("m_weapon_story_release_condition_operation_group")
+	if err != nil {
+		return nil, fmt.Errorf("load weapon story release condition operation group table: %w", err)
+	}
+
+	ops, err := utils.ReadTable[EntityMWeaponStoryReleaseConditionOperation]("m_weapon_story_release_condition_operation")
+	if err != nil {
+		return nil, fmt.Errorf("load weapon story release condition operation table: %w", err)
+	}
+
+	opTypeByGroup := make(map[int32]model.ConditionOperationType, len(opGroups))
+	for _, g := range opGroups {
+		opTypeByGroup[g.WeaponStoryReleaseConditionOperationGroupId] = model.ConditionOperationType(g.ConditionOperationType)
+	}
+	opsByGroup := make(map[int32][]EntityMWeaponStoryReleaseConditionOperation, len(opGroups))
+	for _, op := range ops {
+		opsByGroup[op.WeaponStoryReleaseConditionOperationGroupId] = append(opsByGroup[op.WeaponStoryReleaseConditionOperationGroupId], op)
+	}
+
+	flattened := make([]EntityMWeaponStoryReleaseConditionGroup, 0, len(rows))
+	for _, row := range rows {
+		if row.WeaponStoryReleaseConditionOperationGroupId == 0 || opTypeByGroup[row.WeaponStoryReleaseConditionOperationGroupId] != model.ConditionOperationTypeOr {
+			flattened = append(flattened, row)
+			continue
+		}
+		for _, op := range opsByGroup[row.WeaponStoryReleaseConditionOperationGroupId] {
+			member := row
+			member.WeaponStoryReleaseConditionType = op.WeaponStoryReleaseConditionType
+			member.ConditionValue = op.ConditionValue
+			member.WeaponStoryReleaseConditionOperationGroupId = 0
+			flattened = append(flattened, member)
+		}
+	}
+
+	return flattened, nil
 }

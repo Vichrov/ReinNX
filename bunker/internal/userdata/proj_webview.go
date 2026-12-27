@@ -1,30 +1,37 @@
 package userdata
 
 import (
-	"lunar-tear/server/internal/bunkercache"
-	"lunar-tear/server/internal/masterdata"
+	"sort"
+
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
 
-var webviewPanelMissionCatalog = bunkercache.Value(masterdata.LoadWebviewPanelMissionCatalog)
-
 func init() {
 	register("IUserWebviewPanelMission", func(user store.UserState) string {
+		// Bunker: its missions engine reports the completed Anecdote pages
+		// (service/bunker_panel_missions.go); without it, upstream's stored rows.
 		if PanelPagesDone != nil {
 			return panelPagesDone(user)
 		}
-		pageIds := webviewPanelMissionCatalog().PageIds
+		pageIds := make([]int, 0, len(user.WebviewPanelMissions))
+		for pageId := range user.WebviewPanelMissions {
+			pageIds = append(pageIds, int(pageId))
+		}
+		sort.Ints(pageIds)
+
 		records := make([]map[string]any, 0, len(pageIds))
 		for _, pageId := range pageIds {
+			row := user.WebviewPanelMissions[int32(pageId)]
 			records = append(records, map[string]any{
 				"userId":                    user.UserId,
-				"webviewPanelMissionPageId": pageId,
-				"rewardReceiveDatetime":     user.GameStartDatetime,
-				"latestVersion":             user.GameStartDatetime,
+				"webviewPanelMissionPageId": row.WebviewPanelMissionPageId,
+				"rewardReceiveDatetime":     row.RewardReceiveDatetime,
+				"latestVersion":             row.LatestVersion,
 			})
 		}
 		s, _ := utils.EncodeJSONMaps(records...)
+
 		return s
 	})
 }

@@ -146,7 +146,7 @@ func TestQuestMissionsClearOnlyOnWinAndPayOnce(t *testing.T) {
 	if len(out.MissionClearRewards) != 1 || out.MissionClearRewards[0].PossessionId != 1 {
 		t.Fatalf("replay rewards %+v", out.MissionClearRewards)
 	}
-	if !out.IsBigWin || len(out.MissionClearCompleteRewards) != 1 || out.BigWinClearedQuestMissionIds[0] != 3 {
+	if out.IsBigWin || len(out.MissionClearCompleteRewards) != 1 || len(out.BigWinClearedQuestMissionIds) != 0 {
 		t.Fatalf("complete reward %+v bigwin %v", out.MissionClearCompleteRewards, out.IsBigWin)
 	}
 
@@ -172,6 +172,22 @@ func TestQuestSkipGuards(t *testing.T) {
 	u.Status.Level = 1
 	u.Status.StaminaMilliValue = 25000
 	u.ConsumableItems[2003] = 5
+
+	// A quest that takes no skip tickets, then one not yet cleared, then one
+	// whose daily clears are used up (Lunar Tear 3bea489).
+	if _, err := h.HandleQuestSkip(u, testQuest, 0, 1, 1, 0); !errors.Is(err, ErrSkipRefused) {
+		t.Fatalf("quest without skip tickets: %v", err)
+	}
+	h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, Stamina: 10, IsUsableSkipTicket: true}
+	if _, err := h.HandleQuestSkip(u, testQuest, 0, 1, 1, 0); !errors.Is(err, ErrSkipRefused) {
+		t.Fatalf("quest not cleared: %v", err)
+	}
+	u.Quests[testQuest] = store.UserQuestState{QuestId: testQuest, QuestStateType: model.UserQuestStateTypeCleared}
+	h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, Stamina: 10, IsUsableSkipTicket: true, DailyClearableCount: 1}
+	if _, err := h.HandleQuestSkip(u, testQuest, 0, 2, 1, 0); !errors.Is(err, ErrSkipRefused) {
+		t.Fatalf("2 skips with 1 daily clear: %v", err)
+	}
+	h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, Stamina: 10, IsUsableSkipTicket: true}
 
 	for _, n := range []int32{0, 101, 3, 6} { // bad counts, too little stamina (30 > 25), too few tickets
 		if _, err := h.HandleQuestSkip(u, testQuest, 0, n, 1, 0); !errors.Is(err, ErrSkipRefused) {

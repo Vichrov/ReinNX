@@ -2,6 +2,9 @@ package gametime
 
 import "time"
 
+// clientDayStartUTC is where the game day starts in UTC (upstream d48ef4a).
+const clientDayStartUTC = 8 * time.Hour
+
 // Zone is the game's day boundary: the global client's BaseTimeZone is
 // PacificStandardTime with zone id "Etc/GMT+8", a fixed UTC-8 with no
 // daylight saving. Daily sets start at 08:00 UTC all year and weekly
@@ -26,6 +29,22 @@ func NowMillis() int64 {
 	return Now().UnixMilli()
 }
 
+// StartOfDayMillisAt is upstream's name for StartOfDay: the start of the game
+// day containing millis, honouring Bunker's Start a new day (bunker_day.go).
+func StartOfDayMillisAt(millis int64) int64 {
+	return StartOfDay(millis)
+}
+
+// The client's base time zone is 8h behind UTC; the day boundary sits at its midnight.
+func BaseTime(millis int64) time.Time {
+	return time.UnixMilli(millis).UTC().Add(-clientDayStartUTC)
+}
+
+func StartOfMonthMillisAt(millis int64) int64 {
+	t := time.UnixMilli(millis).UTC().Add(-clientDayStartUTC)
+	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC).Add(clientDayStartUTC).UnixMilli()
+}
+
 // BaseStartOfDay returns the start (00:00 GMT-8) of the game day containing
 // millis, without a press of Start a new day (StartOfDay, bunker_day.go).
 func BaseStartOfDay(millis int64) int64 {
@@ -48,6 +67,11 @@ func WeeklyVersion(millis int64) int64 {
 	}
 	monday := time.Date(t.Year(), t.Month(), t.Day()-(weekday-1), 0, 0, 0, 0, Zone)
 	return monday.UnixMilli()
+}
+
+// PreviousWeeklyVersion is the week before weeklyVersion.
+func PreviousWeeklyVersion(weeklyVersion int64) int64 {
+	return WeeklyVersion(weeklyVersion - 1)
 }
 
 // Older saves keyed days and weeks by UTC midnight (00:00 UTC, Monday for

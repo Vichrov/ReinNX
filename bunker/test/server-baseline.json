@@ -1,0 +1,5056 @@
+{
+ "bunker": {
+  "bannerservice/GetMamaBanner": [
+   "/apb.api.banner.BannerService/GetMamaBanner",
+   "GetMamaBannerRequest",
+   "GetMamaBannerResponse",
+   "banner.proto",
+   true,
+   "internal/service/banner.go:25",
+   "c859ecd01647cee3641b48731594fa65a48fae8cf2f6e095104321b1f3631500"
+  ],
+  "battleservice/FinishWave": [
+   "/apb.api.battle.BattleService/FinishWave",
+   "FinishWaveRequest",
+   "FinishWaveResponse",
+   "battle.proto",
+   true,
+   "internal/service/battle.go:41",
+   "71cd2557b08eeb2c18512a8f6ccffe07b08aeb8156eba98b7e2f6fa6cd749ddf"
+  ],
+  "battleservice/StartWave": [
+   "/apb.api.battle.BattleService/StartWave",
+   "StartWaveRequest",
+   "StartWaveResponse",
+   "battle.proto",
+   true,
+   "internal/service/battle.go:24",
+   "12eaaad212eb8f7d6a5362af52735cb1a33e9cc505b926e7ef13b0002bfffccf"
+  ],
+  "bighuntservice/FinishBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/FinishBigHuntQuest",
+   "FinishBigHuntQuestRequest",
+   "FinishBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:102",
+   "b7a99da5e658e30d7943defb8829f09de5d995695348abe89a5389861de0b615"
+  ],
+  "bighuntservice/GetBigHuntTopData": [
+   "/apb.api.bighunt.BigHuntService/GetBigHuntTopData",
+   "google.protobuf.Empty",
+   "GetBigHuntTopDataResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:451",
+   "8d2d52042ab269d654f902e624d1fea439c44b85a6fffb3d8891fd4bb0b4f9dc"
+  ],
+  "bighuntservice/RestartBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/RestartBigHuntQuest",
+   "RestartBigHuntQuestRequest",
+   "RestartBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:273",
+   "1fb45b51b355a76bba81a2dc4a62aaeac54716c679eefc80b88437636340e942"
+  ],
+  "bighuntservice/SaveBigHuntBattleInfo": [
+   "/apb.api.bighunt.BigHuntService/SaveBigHuntBattleInfo",
+   "SaveBigHuntBattleInfoRequest",
+   "SaveBigHuntBattleInfoResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:372",
+   "368c8ea459df1ccdf67216f3731a0e7530187d1e20ecc875c56cace2df1ef48e"
+  ],
+  "bighuntservice/SkipBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/SkipBigHuntQuest",
+   "SkipBigHuntQuestRequest",
+   "SkipBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:306",
+   "d36d5847cb5cfb95520b300ef756aa6ac6b98abfe64aadd79fd69513dfbe3fd7"
+  ],
+  "bighuntservice/StartBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/StartBigHuntQuest",
+   "StartBigHuntQuestRequest",
+   "StartBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:40",
+   "b64ba3603266528fae0e27e19735ea59086b7ca576dc1b6d5fde47a42af49d66"
+  ],
+  "bighuntservice/UpdateBigHuntQuestSceneProgress": [
+   "/apb.api.bighunt.BigHuntService/UpdateBigHuntQuestSceneProgress",
+   "UpdateBigHuntQuestSceneProgressRequest",
+   "UpdateBigHuntQuestSceneProgressResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:86",
+   "00ff072a503f7c6821c003eb83b135909fcd66283ac3e542577ac7c1121a0d01"
+  ],
+  "cageornamentservice/ReceiveReward": [
+   "/apb.api.cageornament.CageOrnamentService/ReceiveReward",
+   "ReceiveRewardRequest",
+   "ReceiveRewardResponse",
+   "cageornament.proto",
+   true,
+   "internal/service/cageornament.go:26",
+   "56c5e578970d93520a515efd30be680d00b41e1832009edd793e3c95b36bf9ef"
+  ],
+  "cageornamentservice/RecordAccess": [
+   "/apb.api.cageornament.CageOrnamentService/RecordAccess",
+   "RecordAccessRequest",
+   "RecordAccessResponse",
+   "cageornament.proto",
+   true,
+   "internal/service/cageornament.go:80",
+   "13a8e4ce646329d130a5495d840eb8f8aab0d16cd1315f5f7f421e4cddc53de5"
+  ],
+  "characterboardservice/ReleasePanel": [
+   "/apb.api.characterboard.CharacterBoardService/ReleasePanel",
+   "ReleasePanelRequest",
+   "ReleasePanelResponse",
+   "characterboard.proto",
+   true,
+   "internal/service/characterboard.go:26",
+   "50609fc28f4171a4315f26c08656d505021405ca63ee5e2c54708ad9c0efd14d"
+  ],
+  "characterservice/Rebirth": [
+   "/apb.api.character.CharacterService/Rebirth",
+   "RebirthRequest",
+   "RebirthResponse",
+   "character.proto",
+   true,
+   "internal/service/character.go:30",
+   "0ea786c94f1662470e7fde349cb242e3a0a2256f69802c81e3e2f20f0507b85c"
+  ],
+  "characterviewerservice/CharacterViewerTop": [
+   "/apb.api.characterviewer.CharacterViewerService/CharacterViewerTop",
+   "google.protobuf.Empty",
+   "CharacterViewerTopResponse",
+   "characterviewer.proto",
+   true,
+   "internal/service/characterviewer.go:27",
+   "f31576ecc6eea864e3c6a58f9ac821faf07792c0920224d444a92f66862be124"
+  ],
+  "companionservice/Enhance": [
+   "/apb.api.companion.CompanionService/Enhance",
+   "CompanionEnhanceRequest",
+   "CompanionEnhanceResponse",
+   "companion.proto",
+   true,
+   "internal/service/companion.go:29",
+   "4c0dec372cbabe325b9f0a3bd5c06ab81f7fd428afad4eda3c268e29e3c51018"
+  ],
+  "configservice/GetReviewServerConfig": [
+   "/apb.api.config.ConfigService/GetReviewServerConfig",
+   "google.protobuf.Empty",
+   "GetReviewServerConfigResponse",
+   "config.proto",
+   true,
+   "internal/service/config.go:23",
+   "3ae9a962805ff5e164a99db52678a50ebfb662c675794da9afd4cc53e759d7a2"
+  ],
+  "consumableitemservice/Sell": [
+   "/apb.api.consumableitem.ConsumableItemService/Sell",
+   "ConsumableItemSellRequest",
+   "ConsumableItemSellResponse",
+   "consumableitem.proto",
+   true,
+   "internal/service/consumableitem.go:60",
+   "2c43d9c3446909da8542f7a2c3754a2dbd47f72d50b91ac14d5c43a90cfe7b8b"
+  ],
+  "consumableitemservice/UseEffectItem": [
+   "/apb.api.consumableitem.ConsumableItemService/UseEffectItem",
+   "ConsumableItemUseEffectItemRequest",
+   "ConsumableItemUseEffectItemResponse",
+   "consumableitem.proto",
+   true,
+   "internal/service/consumableitem.go:28",
+   "761efd10b6dd9c91af7b3db90699610aaf10c9b136703b529ea628620293e8c3"
+  ],
+  "contentsstoryservice/RegisterPlayed": [
+   "/apb.api.contentsstory.ContentsStoryService/RegisterPlayed",
+   "ContentsStoryRegisterPlayedRequest",
+   "ContentsStoryRegisterPlayedResponse",
+   "contentsstory.proto",
+   true,
+   "internal/service/contentsstory.go:23",
+   "81305e67312bf21666d70c2edcfb90d93da0c3839cf4978ca58de928c2b56035"
+  ],
+  "costumeservice/Awaken": [
+   "/apb.api.costume.CostumeService/Awaken",
+   "AwakenRequest",
+   "AwakenResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:120",
+   "2f6459aa2e8ef563cc55fe01684a09624249219a9cbcb39e7f030da1e8a34bd5"
+  ],
+  "costumeservice/ConfirmLotteryEffect": [
+   "/apb.api.costume.CostumeService/ConfirmLotteryEffect",
+   "ConfirmLotteryEffectRequest",
+   "ConfirmLotteryEffectResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:489",
+   "2fa75882966c236138598b237d31f9579dec8ae669850387df71df38803be6ce"
+  ],
+  "costumeservice/DrawLotteryEffect": [
+   "/apb.api.costume.CostumeService/DrawLotteryEffect",
+   "DrawLotteryEffectRequest",
+   "DrawLotteryEffectResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:396",
+   "e2d1eb87f11d05ec1917aab7aa49acd8ee2ec643b13fd1369398bea7152f8f61"
+  ],
+  "costumeservice/Enhance": [
+   "/apb.api.costume.CostumeService/Enhance",
+   "EnhanceRequest",
+   "EnhanceResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:31",
+   "e4632d27b9161fd05f4d1dd47c594400c691c0d2765dd9f9b3e18159b2545797"
+  ],
+  "costumeservice/EnhanceActiveSkill": [
+   "/apb.api.costume.CostumeService/EnhanceActiveSkill",
+   "EnhanceActiveSkillRequest",
+   "EnhanceActiveSkillResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:173",
+   "a4166c1a71b332b3b853caf99e4bcca2a84e6a327be8ea2dea6ffc168ed742f9"
+  ],
+  "costumeservice/LimitBreak": [
+   "/apb.api.costume.CostumeService/LimitBreak",
+   "LimitBreakRequest",
+   "LimitBreakResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:264",
+   "3c3e9728ad75f452f09091faa951155af56a0f405580976256dd3e51d82dbf95"
+  ],
+  "costumeservice/RegisterLevelBonusConfirmed": [
+   "/apb.api.costume.CostumeService/RegisterLevelBonusConfirmed",
+   "RegisterLevelBonusConfirmedRequest",
+   "RegisterLevelBonusConfirmedResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:527",
+   "3fc3c23fb2b728fca2da04dba0ca0f637aeb12fadb18f66955e13d65bf02ba36"
+  ],
+  "costumeservice/UnlockLotteryEffectSlot": [
+   "/apb.api.costume.CostumeService/UnlockLotteryEffectSlot",
+   "UnlockLotteryEffectSlotRequest",
+   "UnlockLotteryEffectSlotResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:331",
+   "230f29ab756072df9ddf350fe1d2b8e4be833420689e6e0441486005334c528e"
+  ],
+  "dataservice/GetLatestMasterDataVersion": [
+   "/apb.api.data.DataService/GetLatestMasterDataVersion",
+   "google.protobuf.Empty",
+   "MasterDataGetLatestVersionResponse",
+   "data.proto",
+   true,
+   "internal/service/data.go:54",
+   "2837b1d43ac7c09f871f283adfbb891179a9208a0ef502431193d4fa42e05636"
+  ],
+  "dataservice/GetUserData": [
+   "/apb.api.data.DataService/GetUserData",
+   "UserDataGetRequest",
+   "UserDataGetResponse",
+   "data.proto",
+   true,
+   "internal/service/data.go:133",
+   "8b6815d69796afb90bd5507997a9adb5b335ecc89be6f040a3bc3188c245f3e1"
+  ],
+  "dataservice/GetUserDataNameV2": [
+   "/apb.api.data.DataService/GetUserDataNameV2",
+   "google.protobuf.Empty",
+   "UserDataGetNameResponseV2",
+   "data.proto",
+   true,
+   "internal/service/data.go:124",
+   "1494f7b8da8a0bec30754572f31ddab5dd3b696fa68e35ea32fc1f9fb7112881"
+  ],
+  "deckservice/CopyDeck": [
+   "/apb.api.deck.DeckService/CopyDeck",
+   "CopyDeckRequest",
+   "CopyDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:320",
+   "1cbea1893fc0f25e7df769a80d986988d39cf379ff69226676150eee7f62b3eb"
+  ],
+  "deckservice/RefreshDeckPower": [
+   "/apb.api.deck.DeckService/RefreshDeckPower",
+   "RefreshDeckPowerRequest",
+   "RefreshDeckPowerResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:67",
+   "1228394400b7b2c7a8301bbecabf9704a111f2f83037684736de7a5726f42577"
+  ],
+  "deckservice/RefreshMultiDeckPower": [
+   "/apb.api.deck.DeckService/RefreshMultiDeckPower",
+   "RefreshMultiDeckPowerRequest",
+   "RefreshMultiDeckPowerResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:123",
+   "1ed2576f45589ef9221f15e3cc02830901e8f4679b599125a911e6517c5ec60b"
+  ],
+  "deckservice/RemoveDeck": [
+   "/apb.api.deck.DeckService/RemoveDeck",
+   "RemoveDeckRequest",
+   "RemoveDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:306",
+   "c7fa6c0949b543b155b0a7f497630dd5ff70603563cb7947f3fc24f64b29bb12"
+  ],
+  "deckservice/ReplaceDeck": [
+   "/apb.api.deck.DeckService/ReplaceDeck",
+   "ReplaceDeckRequest",
+   "ReplaceDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:192",
+   "b77691f9d6dffd59b8d1e0c84b4480a312eab8fe7aa07fe1f7e8151492d90015"
+  ],
+  "deckservice/ReplaceMultiDeck": [
+   "/apb.api.deck.DeckService/ReplaceMultiDeck",
+   "ReplaceMultiDeckRequest",
+   "ReplaceMultiDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:285",
+   "a373e68abf10ce654c7e8fee3458211c942e5da79d20cd5f25ce4c7e727134bc"
+  ],
+  "deckservice/ReplaceTripleDeck": [
+   "/apb.api.deck.DeckService/ReplaceTripleDeck",
+   "ReplaceTripleDeckRequest",
+   "ReplaceTripleDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:218",
+   "94b4bd8851dc2122c6bd6d8409c867ed0831462a10320f1f8e28a997b2463d25"
+  ],
+  "deckservice/SetPvpDefenseDeck": [
+   "/apb.api.deck.DeckService/SetPvpDefenseDeck",
+   "SetPvpDefenseDeckRequest",
+   "SetPvpDefenseDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:44",
+   "f8d68ff95d476e3b6822b2cd77520b90766a4ab19abe5f104a63a30db83527a6"
+  ],
+  "deckservice/UpdateName": [
+   "/apb.api.deck.DeckService/UpdateName",
+   "UpdateNameRequest",
+   "UpdateNameResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:27",
+   "975c27debf267fd5690e9b7058ef1c701cc57bdbf6e999302fc8788cc3121567"
+  ],
+  "deckservice/UpdateTripleDeckName": [
+   "/apb.api.deck.DeckService/UpdateTripleDeckName",
+   "UpdateTripleDeckNameRequest",
+   "UpdateTripleDeckNameResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:265",
+   "9026ab933e003d7f35865f2d395231cd1e8b4554bcaa2bbc449aa7af02802a8e"
+  ],
+  "dokanservice/RegisterDokanConfirmed": [
+   "/apb.api.dokan.DokanService/RegisterDokanConfirmed",
+   "RegisterDokanConfirmedRequest",
+   "RegisterDokanConfirmedResponse",
+   "dokan.proto",
+   true,
+   "internal/service/dokan.go:22",
+   "f2bfaa59cc5199c455d1504a9e2f9d2423f9dd5c25cc51cbb2bf4adbe23176e9"
+  ],
+  "exploreservice/FinishExplore": [
+   "/apb.api.explore.ExploreService/FinishExplore",
+   "FinishExploreRequest",
+   "FinishExploreResponse",
+   "explore.proto",
+   true,
+   "internal/service/explore.go:71",
+   "390a27169fc74fef39f24f7ea7091da90390d28650fe5b071bccadbb7c4253ba"
+  ],
+  "exploreservice/RetireExplore": [
+   "/apb.api.explore.ExploreService/RetireExplore",
+   "RetireExploreRequest",
+   "RetireExploreResponse",
+   "explore.proto",
+   true,
+   "internal/service/explore.go:153",
+   "fbb7eb6e4fbbeb7432519578e80a80d69d99081d705c512d4ad35126fb4291b2"
+  ],
+  "exploreservice/StartExplore": [
+   "/apb.api.explore.ExploreService/StartExplore",
+   "StartExploreRequest",
+   "StartExploreResponse",
+   "explore.proto",
+   true,
+   "internal/service/explore.go:27",
+   "343144b6dcec504b9d45097ea760149d63a37a176346a7c9a3fd3e48592ddf27"
+  ],
+  "friendservice/AcceptFriendRequest": [
+   "/apb.api.friend.FriendService/AcceptFriendRequest",
+   "AcceptFriendRequestRequest",
+   "AcceptFriendRequestResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:282",
+   "2323f737c87783a87efa3d643c1de7fdabb39a107a1965fb302fbf3ac3fa0975"
+  ],
+  "friendservice/BulkCheerFriend": [
+   "/apb.api.friend.FriendService/BulkCheerFriend",
+   "google.protobuf.Empty",
+   "BulkCheerFriendResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:374",
+   "62799b70d1688f7cd6b36f02f4cfd52b3f40a9008ea22b41243ab34776877ceb"
+  ],
+  "friendservice/BulkReceiveCheer": [
+   "/apb.api.friend.FriendService/BulkReceiveCheer",
+   "google.protobuf.Empty",
+   "BulkReceiveCheerResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:429",
+   "df3855c8422b9c83bced2116047e03107a83e4e122f09a32a488993a6b172509"
+  ],
+  "friendservice/CheerFriend": [
+   "/apb.api.friend.FriendService/CheerFriend",
+   "CheerFriendRequest",
+   "CheerFriendResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:342",
+   "3326313156b1756a287ac4375756e464032ad4687175a40b57892a3dd46bc160"
+  ],
+  "friendservice/DeclineFriendRequest": [
+   "/apb.api.friend.FriendService/DeclineFriendRequest",
+   "DeclineFriendRequestRequest",
+   "DeclineFriendRequestResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:302",
+   "dc1ff923e74650b3ac4997141b3d2d2f762f3f00ae4f96c673b73b9150c5df9b"
+  ],
+  "friendservice/DeleteFriend": [
+   "/apb.api.friend.FriendService/DeleteFriend",
+   "DeleteFriendRequest",
+   "DeleteFriendResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:322",
+   "f3a420b1a4dbe78adf17a88e2759f9197ab213d95ba121b37dd9b33c94e5e9e0"
+  ],
+  "friendservice/GetFriendList": [
+   "/apb.api.friend.FriendService/GetFriendList",
+   "GetFriendListRequest",
+   "GetFriendListResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:170",
+   "c4354f97b10be27f78e41eb2a4a91d0a4b2f43408a2b2eb998aa85e9a87a01b8"
+  ],
+  "friendservice/GetFriendRequestList": [
+   "/apb.api.friend.FriendService/GetFriendRequestList",
+   "google.protobuf.Empty",
+   "GetFriendRequestListResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:222",
+   "5efaf1748be3f73fd65436b94b7d4dec30e0a141b70c68962b6a1584cf467143"
+  ],
+  "friendservice/GetUser": [
+   "/apb.api.friend.FriendService/GetUser",
+   "GetUserRequest",
+   "GetUserResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:142",
+   "f82bd0001dd7b28dcfe6774c5f93b62cc57dee2037b9fe033e1a5144edd4f96f"
+  ],
+  "friendservice/ReceiveCheer": [
+   "/apb.api.friend.FriendService/ReceiveCheer",
+   "ReceiveCheerRequest",
+   "ReceiveCheerResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:401",
+   "6eeb4f1e8f369343983dcda44a8c8dc1cb5a03bd6bb816c1eec6531c1e078844"
+  ],
+  "friendservice/SearchRecommendedUsers": [
+   "/apb.api.friend.FriendService/SearchRecommendedUsers",
+   "google.protobuf.Empty",
+   "SearchRecommendedUsersResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:239",
+   "1e08f7f961c0d79bd9e4d1a58021d8e44310e32843ff44cb8c72e94b26125640"
+  ],
+  "friendservice/SendFriendRequest": [
+   "/apb.api.friend.FriendService/SendFriendRequest",
+   "SendFriendRequestRequest",
+   "SendFriendRequestResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:258",
+   "08339d626e0a66e26cbbd738edbf697796984eb66f040dd046432d9a8ec2df10"
+  ],
+  "gachaservice/Draw": [
+   "/apb.api.gacha.GachaService/Draw",
+   "DrawRequest",
+   "DrawResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:177",
+   "90f7b90852d1087f541d9b02721168225fcb15c6daa86024aac1a6bf4a95dd1f"
+  ],
+  "gachaservice/GetGacha": [
+   "/apb.api.gacha.GachaService/GetGacha",
+   "GetGachaRequest",
+   "GetGachaResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:150",
+   "524b6f6dbf919c3ef37fae0cf6de7d1f098818b64d87fa3fe9989975abee117e"
+  ],
+  "gachaservice/GetGachaList": [
+   "/apb.api.gacha.GachaService/GetGachaList",
+   "GetGachaListRequest",
+   "GetGachaListResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:44",
+   "d5f00af8befa3927133c201f71702bcbfc9b71a24a08156516fb042deb1e34d0"
+  ],
+  "gachaservice/GetRewardGacha": [
+   "/apb.api.gacha.GachaService/GetRewardGacha",
+   "google.protobuf.Empty",
+   "GetRewardGachaResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:373",
+   "eba604d0a2a51207e84644d0db02b7a610c7235f398781a37fda60caa6a35694"
+  ],
+  "gachaservice/ResetBoxGacha": [
+   "/apb.api.gacha.GachaService/ResetBoxGacha",
+   "ResetBoxGachaRequest",
+   "ResetBoxGachaResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:346",
+   "d81bae7be20f7df2f397f73d5cd1b394d612c66db5367da0348a829bc8c7b0fb"
+  ],
+  "gachaservice/RewardDraw": [
+   "/apb.api.gacha.GachaService/RewardDraw",
+   "RewardDrawRequest",
+   "RewardDrawResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:399",
+   "e129472cc3532498d1ab80157d1a8e011f17689d24df7a0913c55d1fa990b87e"
+  ],
+  "gameplayservice/CheckBeforeGamePlay": [
+   "/apb.api.gameplay.GamePlayService/CheckBeforeGamePlay",
+   "CheckBeforeGamePlayRequest",
+   "CheckBeforeGamePlayResponse",
+   "gameplay.proto",
+   true,
+   "internal/service/gameplay.go:24",
+   "001936b2b7f62002760d641dc798a6915c5c0d480ed0a7d860e6c651e5d227a1"
+  ],
+  "giftservice/GetGiftList": [
+   "/apb.api.gift.GiftService/GetGiftList",
+   "GetGiftListRequest",
+   "GetGiftListResponse",
+   "gift.proto",
+   true,
+   "internal/service/gift.go:189",
+   "f41857438d13dab8d1ec8dfc7931ebad89d9b548add908d59944f8db46329117"
+  ],
+  "giftservice/GetGiftReceiveHistoryList": [
+   "/apb.api.gift.GiftService/GetGiftReceiveHistoryList",
+   "google.protobuf.Empty",
+   "GetGiftReceiveHistoryListResponse",
+   "gift.proto",
+   true,
+   "internal/service/gift.go:335",
+   "f3d00cd89e0d706f52953db550fd0b6814453dde7ea7477ce2e53028fc1b1a97"
+  ],
+  "giftservice/ReceiveGift": [
+   "/apb.api.gift.GiftService/ReceiveGift",
+   "ReceiveGiftRequest",
+   "ReceiveGiftResponse",
+   "gift.proto",
+   true,
+   "internal/service/gift.go:78",
+   "83d5bc1e7f7ca51172cd7a5d7de8a9e6ca87ffe8909d49852b68d506af6e2789"
+  ],
+  "gimmickservice/InitSequenceSchedule": [
+   "/apb.api.gimmick.GimmickService/InitSequenceSchedule",
+   "google.protobuf.Empty",
+   "InitSequenceScheduleResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:259",
+   "9a903606686a500e4e4ac4245455809456352e967251512ee3bda0abc5feecfa"
+  ],
+  "gimmickservice/Unlock": [
+   "/apb.api.gimmick.GimmickService/Unlock",
+   "UnlockRequest",
+   "UnlockResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:277",
+   "38c6e40feb9d8b2a6ef7ae214568747aa799eca2214cc16fc49575128a972e6f"
+  ],
+  "gimmickservice/UpdateGimmickProgress": [
+   "/apb.api.gimmick.GimmickService/UpdateGimmickProgress",
+   "UpdateGimmickProgressRequest",
+   "UpdateGimmickProgressResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:93",
+   "6f4bd027bfc6b005f6d277ba5fa6766cdaf3f3ab9bded1dfffa3d943084f11f3"
+  ],
+  "gimmickservice/UpdateSequence": [
+   "/apb.api.gimmick.GimmickService/UpdateSequence",
+   "UpdateSequenceRequest",
+   "UpdateSequenceResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:31",
+   "bc9536e51d85362a98919fef8ffe402147c393596156d2894cabeff81b5fb554"
+  ],
+  "individualpopservice/GetUnreadPop": [
+   "/apb.api.individualpop.IndividualPopService/GetUnreadPop",
+   "google.protobuf.Empty",
+   "GetUnreadPopResponse",
+   "individualpop.proto",
+   true,
+   "internal/service/bunker_handlers.go:178",
+   "3e3b7a95211e1fcc55348484f4e2257f187632e09ef5c4245ad0acdaadd34c8c"
+  ],
+  "labyrinthservice/ReceiveStageAccumulationReward": [
+   "/apb.api.labyrinth.LabyrinthService/ReceiveStageAccumulationReward",
+   "ReceiveStageAccumulationRewardRequest",
+   "ReceiveStageAccumulationRewardResponse",
+   "labyrinth.proto",
+   true,
+   "internal/service/labyrinth.go:29",
+   "d50c9b442ec069452fbcd657f9ce5bca9fa4ed0ec8e52afcfa8461a091829144"
+  ],
+  "labyrinthservice/ReceiveStageClearReward": [
+   "/apb.api.labyrinth.LabyrinthService/ReceiveStageClearReward",
+   "ReceiveStageClearRewardRequest",
+   "ReceiveStageClearRewardResponse",
+   "labyrinth.proto",
+   true,
+   "internal/service/labyrinth.go:93",
+   "e5dbe5463fc9200059289284d11ced357b37ceebfa686cfcdc7e2da91cc4a5a1"
+  ],
+  "labyrinthservice/UpdateSeasonData": [
+   "/apb.api.labyrinth.LabyrinthService/UpdateSeasonData",
+   "UpdateSeasonDataRequest",
+   "UpdateSeasonDataResponse",
+   "labyrinth.proto",
+   true,
+   "internal/service/labyrinth.go:142",
+   "54b618e5deab1495cb663dc6d0d98811adf0e9b3f8333aa20aca292f025ee5f1"
+  ],
+  "loginbonusservice/ReceiveStamp": [
+   "/apb.api.loginBonus.LoginBonusService/ReceiveStamp",
+   "google.protobuf.Empty",
+   "ReceiveStampResponse",
+   "loginbonus.proto",
+   true,
+   "internal/service/loginbonus.go:32",
+   "bf2a176c2e48f8cbc1e84dae9aa67a002ef15f3d8b458fdce7683ca566aeb6d7"
+  ],
+  "materialservice/Sell": [
+   "/apb.api.material.MaterialService/Sell",
+   "MaterialSellRequest",
+   "MaterialSellResponse",
+   "material.proto",
+   true,
+   "internal/service/material.go:27",
+   "4dc0922332f0908c1834fdaec6307169b285f84f564807b0daf614dbd036346e"
+  ],
+  "missionservice/ReceiveMissionPassRewards": [
+   "/apb.api.mission.MissionService/ReceiveMissionPassRewards",
+   "ReceiveMissionPassRewardsRequest",
+   "ReceiveMissionPassRewardsResponse",
+   "mission.proto",
+   true,
+   "internal/service/bunker_handlers.go:76",
+   "3364172adf9822556c901ae0411cf41456b2b1763f722dd69a1251e7360b3c5f"
+  ],
+  "missionservice/ReceiveMissionRewardsById": [
+   "/apb.api.mission.MissionService/ReceiveMissionRewardsById",
+   "ReceiveMissionRewardsByIdRequest",
+   "ReceiveMissionRewardsResponse",
+   "mission.proto",
+   true,
+   "internal/service/bunker_handlers.go:54",
+   "916dab9c235070051632ac8f4c91bca2275607a741117e14c41898ca76f5b24e"
+  ],
+  "missionservice/UpdateMissionProgress": [
+   "/apb.api.mission.MissionService/UpdateMissionProgress",
+   "UpdateMissionProgressRequest",
+   "UpdateMissionProgressResponse",
+   "mission.proto",
+   true,
+   "internal/service/mission.go:80",
+   "5b7922d75dfd84408ce7cc876cda25073d13ca01250cf7c20d1e8bf697e2205e"
+  ],
+  "movieservice/SaveViewedMovie": [
+   "/apb.api.movie.MovieService/SaveViewedMovie",
+   "SaveViewedMovieRequest",
+   "SaveViewedMovieResponse",
+   "movie.proto",
+   true,
+   "internal/service/movie.go:23",
+   "3be32eb3c1f0960a2da0f86e91b9972e9289826e26bd353ed9acf88bab38a882"
+  ],
+  "navicutinservice/RegisterPlayed": [
+   "/apb.api.navicutin.NaviCutInService/RegisterPlayed",
+   "RegisterPlayedRequest",
+   "RegisterPlayedResponse",
+   "navicutin.proto",
+   true,
+   "internal/service/navicutin.go:22",
+   "fa4ac685b45f9afabe0e704a9bce95c046807b432365d48de6fd88686d02173e"
+  ],
+  "notificationservice/GetHeaderNotification": [
+   "/apb.api.notification.NotificationService/GetHeaderNotification",
+   "google.protobuf.Empty",
+   "GetHeaderNotificationResponse",
+   "notification.proto",
+   true,
+   "internal/service/notification.go:26",
+   "07fb800f1f8d582e87a24ee1dd10c2a5279b6306035f50f8a0dfe4a4ac9ba932"
+  ],
+  "omikujiservice/OmikujiDraw": [
+   "/apb.api.omikuji.OmikujiService/OmikujiDraw",
+   "OmikujiDrawRequest",
+   "OmikujiDrawResponse",
+   "omikuji.proto",
+   true,
+   "internal/service/omikuji.go:25",
+   "5cb80a96875059f030a5c3b5312e191be5dc6a3a571d1d924e9776f218df879a"
+  ],
+  "partsservice/CopyPreset": [
+   "/apb.api.parts.PartsService/CopyPreset",
+   "PartsCopyPresetRequest",
+   "PartsCopyPresetResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:377",
+   "08ccbe3db82f4d8a81334327d85e273d9cd651d82f6a0b5bb28fa284ce2ea553"
+  ],
+  "partsservice/Enhance": [
+   "/apb.api.parts.PartsService/Enhance",
+   "PartsEnhanceRequest",
+   "PartsEnhanceResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:140",
+   "0b017d3170ea7050808cb4fb30621a60239f1efaf5af7d1ae70cb426db6d8996"
+  ],
+  "partsservice/Protect": [
+   "/apb.api.parts.PartsService/Protect",
+   "PartsProtectRequest",
+   "PartsProtectResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:34",
+   "51f5a07e7e3af393fe715e0cd973873843d52a07443041cbd173f91a4c09f293"
+  ],
+  "partsservice/RemovePreset": [
+   "/apb.api.parts.PartsService/RemovePreset",
+   "PartsRemovePresetRequest",
+   "PartsRemovePresetResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:401",
+   "64856a319e324b3e06223c45a711c78a400a223b8b6255e341a006898d989597"
+  ],
+  "partsservice/ReplacePreset": [
+   "/apb.api.parts.PartsService/ReplacePreset",
+   "PartsReplacePresetRequest",
+   "PartsReplacePresetResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:294",
+   "7780faa4721eb91cada7acb8f50446b1b90e748c3697fcdc93201e33bd585d1c"
+  ],
+  "partsservice/Sell": [
+   "/apb.api.parts.PartsService/Sell",
+   "PartsSellRequest",
+   "PartsSellResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:84",
+   "bb17392037eca75fb0a9a8d54c47633a3a2a68baa2ff2cf98c183dd817e8442b"
+  ],
+  "partsservice/Unprotect": [
+   "/apb.api.parts.PartsService/Unprotect",
+   "PartsUnprotectRequest",
+   "PartsUnprotectResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:59",
+   "17cbb13d30eb62d40b1d11d6b17b1bbda5d7d9e3a06aeb9b5acb444b99dc0326"
+  ],
+  "partsservice/UpdatePresetName": [
+   "/apb.api.parts.PartsService/UpdatePresetName",
+   "PartsUpdatePresetNameRequest",
+   "PartsUpdatePresetNameResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:317",
+   "8696c12615ea795a1876df6bbdff2659bdaa8b7d24564cb70346fe3944c3f449"
+  ],
+  "partsservice/UpdatePresetTagName": [
+   "/apb.api.parts.PartsService/UpdatePresetTagName",
+   "PartsUpdatePresetTagNameRequest",
+   "PartsUpdatePresetTagNameResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:357",
+   "0d464471205d6c645156592d161710f1ecd2b109a0fbafbf8e1c3f6d5d2ec3f6"
+  ],
+  "partsservice/UpdatePresetTagNumber": [
+   "/apb.api.parts.PartsService/UpdatePresetTagNumber",
+   "PartsUpdatePresetTagNumberRequest",
+   "PartsUpdatePresetTagNumberResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:337",
+   "24223ee0c1996845b7841827f731b40d9a5497573bbbc315311102249e62cb1b"
+  ],
+  "portalcageservice/GetDropItem": [
+   "/apb.api.portalcage.PortalCageService/GetDropItem",
+   "google.protobuf.Empty",
+   "GetDropItemResponse",
+   "portalcage.proto",
+   true,
+   "internal/service/portalcage.go:57",
+   "728d2ec82b599717cdd2d068eed5a0d59087f218e1fc17a55b9c42920f5b483f"
+  ],
+  "portalcageservice/UpdatePortalCageSceneProgress": [
+   "/apb.api.portalcage.PortalCageService/UpdatePortalCageSceneProgress",
+   "UpdatePortalCageSceneProgressRequest",
+   "UpdatePortalCageSceneProgressResponse",
+   "portalcage.proto",
+   true,
+   "internal/service/portalcage.go:30",
+   "89a72dc34efd5e0df46b4658c650aa861bf694c86649ba39f8b4d4355107eb0d"
+  ],
+  "pvpservice/FinishBattle": [
+   "/apb.api.pvp.PvpService/FinishBattle",
+   "FinishBattleRequest",
+   "FinishBattleResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp_battle.go:112",
+   "545c6e17d2ec5b9d0ee6bc2043d9a87a1eca87c73a7b5a07fe9403744304b32a"
+  ],
+  "pvpservice/GetAttackLogList": [
+   "/apb.api.pvp.PvpService/GetAttackLogList",
+   "google.protobuf.Empty",
+   "GetAttackLogListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp.go:233",
+   "688aab0c5ad2a9328339bd3ed34d0af3b41c31b092dbf1e5708808d39ec8f0dd"
+  ],
+  "pvpservice/GetDefenseLogList": [
+   "/apb.api.pvp.PvpService/GetDefenseLogList",
+   "google.protobuf.Empty",
+   "GetDefenseLogListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp.go:258",
+   "1d82f7500560f844b74a69165607abafafe336b598099b2deba23cef6ad2f1f1"
+  ],
+  "pvpservice/GetMatchingList": [
+   "/apb.api.pvp.PvpService/GetMatchingList",
+   "google.protobuf.Empty",
+   "GetMatchingListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp_matching.go:24",
+   "68e8271c1362c6adfc0da6969ffa5e234dcf2adc5b99ae3b9453dfbbf2375eed"
+  ],
+  "pvpservice/GetRanking": [
+   "/apb.api.pvp.PvpService/GetRanking",
+   "GetRankingRequest",
+   "GetRankingResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp.go:135",
+   "f8178d6264cb3b8f5a17e07752acd2ab9a06ea1fce509c5b08e3a9e83f6ed2ee"
+  ],
+  "pvpservice/GetSeasonResult": [
+   "/apb.api.pvp.PvpService/GetSeasonResult",
+   "google.protobuf.Empty",
+   "GetSeasonResultResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp.go:207",
+   "cfb4400a0420df546ca3e26754d69fe4efbf559121ec06b4e1d570a2002f1d0f"
+  ],
+  "pvpservice/GetTopData": [
+   "/apb.api.pvp.PvpService/GetTopData",
+   "google.protobuf.Empty",
+   "GetTopDataResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp.go:91",
+   "31b5368be76fade74a2a334555fcdea747a4a3e214a892d1461c99a7cff1482e"
+  ],
+  "pvpservice/StartBattle": [
+   "/apb.api.pvp.PvpService/StartBattle",
+   "StartBattleRequest",
+   "StartBattleResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp_battle.go:34",
+   "ddcf7ed833a01c7868f4ddf75a5fdcd8940b61d5081c5341d9187f6195eb0981"
+  ],
+  "pvpservice/UpdateMatchingList": [
+   "/apb.api.pvp.PvpService/UpdateMatchingList",
+   "google.protobuf.Empty",
+   "UpdateMatchingListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp_matching.go:56",
+   "5b9fcce549fdf261373ac28f167c630506d44f60a85453ca8f7950adb52115b6"
+  ],
+  "questservice/FinishAutoOrbit": [
+   "/apb.api.quest.QuestService/FinishAutoOrbit",
+   "google.protobuf.Empty",
+   "FinishAutoOrbitResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:233",
+   "2c875bc23cf7431bf1a3576cdc3bd20c5f7bdb026fe64281ae55e262af4fa0f3"
+  ],
+  "questservice/FinishEventQuest": [
+   "/apb.api.quest.QuestService/FinishEventQuest",
+   "FinishEventQuestRequest",
+   "FinishEventQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:59",
+   "353ce0afa7a63e3e4fede2d09cf9cd676494181fd4faab0c8d08539659820691"
+  ],
+  "questservice/FinishExtraQuest": [
+   "/apb.api.quest.QuestService/FinishExtraQuest",
+   "FinishExtraQuestRequest",
+   "FinishExtraQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:48",
+   "2b331c37d2e182049e51dac8b97581204ff3f4c55c770d00c0c660bce2da5ad1"
+  ],
+  "questservice/FinishMainQuest": [
+   "/apb.api.quest.QuestService/FinishMainQuest",
+   "FinishMainQuestRequest",
+   "FinishMainQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:155",
+   "3cdd3565a3af13642aaed3917f6e174cf380b74fba968776403a48e040de6a0b"
+  ],
+  "questservice/ReceiveDailyQuestGroupCompleteReward": [
+   "/apb.api.quest.QuestService/ReceiveDailyQuestGroupCompleteReward",
+   "google.protobuf.Empty",
+   "ReceiveDailyQuestGroupCompleteRewardResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_daily_group.go:36",
+   "464b2e1f60472b383b6d7d54664e2410ea1587dea97222079c4cec0da3b21269"
+  ],
+  "questservice/ReceiveTowerAccumulationReward": [
+   "/apb.api.quest.QuestService/ReceiveTowerAccumulationReward",
+   "ReceiveTowerAccumulationRewardRequest",
+   "ReceiveTowerAccumulationRewardResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_tower.go:14",
+   "486e83696fbbc9009fc3b93e2debe765d4022cd87da76837aa6b53f8d624a6e7"
+  ],
+  "questservice/ResetLimitContentQuestProgress": [
+   "/apb.api.quest.QuestService/ResetLimitContentQuestProgress",
+   "ResetLimitContentQuestProgressRequest",
+   "ResetLimitContentQuestProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:368",
+   "ef44661b5288168435d50ab7337b21469b52f473e04a4b4637da3fe14e5dea83"
+  ],
+  "questservice/RestartEventQuest": [
+   "/apb.api.quest.QuestService/RestartEventQuest",
+   "RestartEventQuestRequest",
+   "RestartEventQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:102",
+   "87ae52a957bdb704737dd5aa3bbd1a7ea5875ea224620f7c21c95e22abea5c64"
+  ],
+  "questservice/RestartExtraQuest": [
+   "/apb.api.quest.QuestService/RestartExtraQuest",
+   "RestartExtraQuestRequest",
+   "RestartExtraQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:80",
+   "dca829409b3f777792dfa0854bd53cc13a672402d395f7e8b4d8ccdc8416ac95"
+  ],
+  "questservice/RestartMainQuest": [
+   "/apb.api.quest.QuestService/RestartMainQuest",
+   "RestartMainQuestRequest",
+   "RestartMainQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:203",
+   "987453ce6424fc245e607f4d4130695521eb480227ef38357d570d98b2d44ac5"
+  ],
+  "questservice/SetAutoSaleSetting": [
+   "/apb.api.quest.QuestService/SetAutoSaleSetting",
+   "SetAutoSaleSettingRequest",
+   "SetAutoSaleSettingResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:406",
+   "00930ca29b86fa0d910b209e2c641ed98f0d985ac740f342cad23741f6069b4e"
+  ],
+  "questservice/SetQuestSceneChoice": [
+   "/apb.api.quest.QuestService/SetQuestSceneChoice",
+   "SetQuestSceneChoiceRequest",
+   "SetQuestSceneChoiceResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:342",
+   "18dbd895a62e4254a14d421ff761d1545962d39ec69465735a5cea5fd4d6bc1a"
+  ],
+  "questservice/SetRoute": [
+   "/apb.api.quest.QuestService/SetRoute",
+   "SetRouteRequest",
+   "SetRouteResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:316",
+   "1418fce0984a7fc534eab631c2d9c32ceaa0c3e9aee804f07148f66376737ace"
+  ],
+  "questservice/SkipQuest": [
+   "/apb.api.quest.QuestService/SkipQuest",
+   "SkipQuestRequest",
+   "SkipQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:260",
+   "ebfce6a7bce5b87ba955acc8813dcb593f6062365a9d4f666b46a7b7df036b11"
+  ],
+  "questservice/SkipQuestBulk": [
+   "/apb.api.quest.QuestService/SkipQuestBulk",
+   "SkipQuestBulkRequest",
+   "SkipQuestBulkResponse",
+   "quest.proto",
+   true,
+   "internal/service/bunker_handlers.go:150",
+   "f47e0a12785e1080d43bbacd73eb1addd9ee58d77237ffb64d9c2314f0e654e6"
+  ],
+  "questservice/StartEventQuest": [
+   "/apb.api.quest.QuestService/StartEventQuest",
+   "StartEventQuestRequest",
+   "StartEventQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:20",
+   "551f4cc1317dd76db39310b5066f937af92753ee1fbbce355bfb27625d27961e"
+  ],
+  "questservice/StartExtraQuest": [
+   "/apb.api.quest.QuestService/StartExtraQuest",
+   "StartExtraQuestRequest",
+   "StartExtraQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:19",
+   "a1a03215e277ab4066f5fc1fd7d66b9553d11c054e41fdc0cb739627788c65b1"
+  ],
+  "questservice/StartGuerrillaFreeOpen": [
+   "/apb.api.quest.QuestService/StartGuerrillaFreeOpen",
+   "google.protobuf.Empty",
+   "StartGuerrillaFreeOpenResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:134",
+   "51d283cf9539d4585867223057a333e87dd874008250d572db87c187cd238c14"
+  ],
+  "questservice/StartMainQuest": [
+   "/apb.api.quest.QuestService/StartMainQuest",
+   "StartMainQuestRequest",
+   "StartMainQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:83",
+   "152647001eab85e17363590d2a4791af045bfa12e22b4af314e6b1fc7e6f9b09"
+  ],
+  "questservice/UpdateEventQuestSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateEventQuestSceneProgress",
+   "UpdateEventQuestSceneProgressRequest",
+   "UpdateEventQuestSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:119",
+   "b16cd578fa22daa202395c84406541ca767804181bae166f5483b864a9aa06a5"
+  ],
+  "questservice/UpdateExtraQuestSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateExtraQuestSceneProgress",
+   "UpdateExtraQuestSceneProgressRequest",
+   "UpdateExtraQuestSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:110",
+   "0ff7b1d0ba9ed1f8be807b8ad39613582414f96847de2f0d14a41218973d8213"
+  ],
+  "questservice/UpdateMainFlowSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateMainFlowSceneProgress",
+   "UpdateMainFlowSceneProgressRequest",
+   "UpdateMainFlowSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:38",
+   "1573ac03ef13143ec8b39ee09f5e1631704f63680082ec386c7636fd36ace696"
+  ],
+  "questservice/UpdateMainQuestSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateMainQuestSceneProgress",
+   "UpdateMainQuestSceneProgressRequest",
+   "UpdateMainQuestSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:68",
+   "4e1653f8681e8427a064ea0c3d88ab05b99cad02444b93181111b62612a4d1df"
+  ],
+  "questservice/UpdateReplayFlowSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateReplayFlowSceneProgress",
+   "UpdateReplayFlowSceneProgressRequest",
+   "UpdateReplayFlowSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:53",
+   "9ec92c510b13b6742ceb16320351d195cbcd926fafc2b2f65ce5266512ba3c4a"
+  ],
+  "rewardservice/ReceiveBigHuntReward": [
+   "/apb.api.reward.RewardService/ReceiveBigHuntReward",
+   "google.protobuf.Empty",
+   "ReceiveBigHuntRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/reward.go:38",
+   "b96bfe69bfbc05c992c2f716a644e555d6c7b74e08ebe73ecd239f1b6b978af1"
+  ],
+  "rewardservice/ReceiveLabyrinthSeasonReward": [
+   "/apb.api.reward.RewardService/ReceiveLabyrinthSeasonReward",
+   "google.protobuf.Empty",
+   "ReceiveLabyrinthSeasonRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/bunker_handlers.go:128",
+   "bd518a4a7f486de5e6cec97feb31a85e779b4c755193f8e4044db5879760345f"
+  ],
+  "rewardservice/ReceiveMissionPassRemainingReward": [
+   "/apb.api.reward.RewardService/ReceiveMissionPassRemainingReward",
+   "google.protobuf.Empty",
+   "ReceiveMissionPassRemainingRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/bunker_handlers.go:98",
+   "7c5503f7ef8c093fe198744667c797076aa285a8d8124fb442d32b07f8bf34f9"
+  ],
+  "rewardservice/ReceivePvpReward": [
+   "/apb.api.reward.RewardService/ReceivePvpReward",
+   "google.protobuf.Empty",
+   "ReceivePvpRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/reward_pvp.go:30",
+   "4c689386f613d9c58b49b2226856c8af382d16e546f47b51252576e103eb2740"
+  ],
+  "shopservice/Buy": [
+   "/apb.api.shop.ShopService/Buy",
+   "BuyRequest",
+   "BuyResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:34",
+   "86012c6d82f3498155cbfd720c360554c2e247f51eefdb1134a414c7bfdf4ca6"
+  ],
+  "shopservice/CreatePurchaseTransaction": [
+   "/apb.api.shop.ShopService/CreatePurchaseTransaction",
+   "CreatePurchaseTransactionRequest",
+   "CreatePurchaseTransactionResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:271",
+   "ef42a6fa1818c792d19ecba8001c1b59fb6da80e40e53ae386e785f9789da247"
+  ],
+  "shopservice/GetCesaLimit": [
+   "/apb.api.shop.ShopService/GetCesaLimit",
+   "google.protobuf.Empty",
+   "GetCesaLimitResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:264",
+   "34e59080e924ecec459ff12bdd29e1daf3d6350f7b43ce08dffc6b97a66cddc6"
+  ],
+  "shopservice/PurchaseGooglePlayStoreProduct": [
+   "/apb.api.shop.ShopService/PurchaseGooglePlayStoreProduct",
+   "PurchaseGooglePlayStoreProductRequest",
+   "PurchaseGooglePlayStoreProductResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:351",
+   "3719c6706708ef6dd67f1aeefc617e28d4f200eb615c154154a62cc919a18e9a"
+  ],
+  "shopservice/RefreshUserData": [
+   "/apb.api.shop.ShopService/RefreshUserData",
+   "RefreshRequest",
+   "RefreshResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:214",
+   "b5ee55527f18093c22b6263c4d910891e8ed768d28a67e218e22418093c9da3f"
+  ],
+  "sidestoryquestservice/MoveSideStoryQuestProgress": [
+   "/apb.api.sidestoryquest.SideStoryQuestService/MoveSideStoryQuestProgress",
+   "MoveSideStoryQuestRequest",
+   "MoveSideStoryQuestResponse",
+   "sidestoryquest.proto",
+   true,
+   "internal/service/quest_sidestory.go:84",
+   "4a138f570b6c5a2d9ce8857e5c711b3a5798c298cebb99d44ed1c8d1ddccc4f5"
+  ],
+  "sidestoryquestservice/UpdateSideStoryQuestSceneProgress": [
+   "/apb.api.sidestoryquest.SideStoryQuestService/UpdateSideStoryQuestSceneProgress",
+   "UpdateSideStoryQuestSceneProgressRequest",
+   "UpdateSideStoryQuestSceneProgressResponse",
+   "sidestoryquest.proto",
+   true,
+   "internal/service/quest_sidestory.go:121",
+   "4456a4627676225373d3eecad694b343582137a49b3f3c77484eec7238ee06a2"
+  ],
+  "tutorialservice/SetTutorialProgress": [
+   "/apb.api.tutorial.TutorialService/SetTutorialProgress",
+   "SetTutorialProgressRequest",
+   "SetTutorialProgressResponse",
+   "tutorial.proto",
+   true,
+   "internal/service/tutorial.go:27",
+   "18711a7fb5afcc621ccd50fdcc3f16fd29e27f9b0cbf0ac797a97c5aaab7a4b5"
+  ],
+  "tutorialservice/SetTutorialProgressAndReplaceDeck": [
+   "/apb.api.tutorial.TutorialService/SetTutorialProgressAndReplaceDeck",
+   "SetTutorialProgressAndReplaceDeckRequest",
+   "SetTutorialProgressAndReplaceDeckResponse",
+   "tutorial.proto",
+   true,
+   "internal/service/tutorial.go:64",
+   "b0d0bf4d2e4028de1aa08c54c8fc7914fca1922e44bbc243e6e3e3a556ab4e0a"
+  ],
+  "userservice/Auth": [
+   "/apb.api.user.UserService/Auth",
+   "AuthUserRequest",
+   "AuthUserResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:76",
+   "334be46f8cb00be89f6d20cc3d7ffb0c5eb52ea0e8bedb8d6c76ae57c4ff8e78"
+  ],
+  "userservice/CheckTransferSetting": [
+   "/apb.api.user.UserService/CheckTransferSetting",
+   "google.protobuf.Empty",
+   "CheckTransferSettingResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:385",
+   "1229785f6c6a39ca6ef59940e24a32cd5012dc20fe11e462dc737b0aaf8f6001"
+  ],
+  "userservice/GameStart": [
+   "/apb.api.user.UserService/GameStart",
+   "google.protobuf.Empty",
+   "GameStartResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:135",
+   "89edb2c56ec07185b8f6c6cc5261eff09a65309a9bc89436caab2530b4bb2b0d"
+  ],
+  "userservice/GetAndroidArgs": [
+   "/apb.api.user.UserService/GetAndroidArgs",
+   "GetAndroidArgsRequest",
+   "GetAndroidArgsResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:372",
+   "0ffa5bf5ff6b3849d67d7e4b2d5f7511c9b1002b8355e82f0525b9ada8ce7326"
+  ],
+  "userservice/GetBackupToken": [
+   "/apb.api.user.UserService/GetBackupToken",
+   "GetBackupTokenRequest",
+   "GetBackupTokenResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:376",
+   "4f7a858d665c7248ab17d45c77daea823056e66220dcc6eacb809068d5cf010d"
+  ],
+  "userservice/GetBirthYearMonth": [
+   "/apb.api.user.UserService/GetBirthYearMonth",
+   "google.protobuf.Empty",
+   "GetBirthYearMonthResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:342",
+   "e1c1ecaaa3193db640664f24dda432520c85ad1cefa6cebd53bb594b88f4a571"
+  ],
+  "userservice/GetChargeMoney": [
+   "/apb.api.user.UserService/GetChargeMoney",
+   "google.protobuf.Empty",
+   "GetChargeMoneyResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:351",
+   "a39f96b5ef1502b7b37ebfe1895ffc071a26523fac0193e471ea0a9f65ec5e2e"
+  ],
+  "userservice/GetUserGamePlayNote": [
+   "/apb.api.user.UserService/GetUserGamePlayNote",
+   "GetUserGamePlayNoteRequest",
+   "GetUserGamePlayNoteResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:392",
+   "6a2d103edf67839a6802e520a167691940a01573a6565699381ca2786b82e06a"
+  ],
+  "userservice/GetUserProfile": [
+   "/apb.api.user.UserService/GetUserProfile",
+   "GetUserProfileRequest",
+   "GetUserProfileResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:231",
+   "e539f966311928a8a6ef2a99ba2939990a3fbd96652e7b6d46fda21c50e5e5d9"
+  ],
+  "userservice/RegisterUser": [
+   "/apb.api.user.UserService/RegisterUser",
+   "RegisterUserRequest",
+   "RegisterUserResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:52",
+   "cbb2425a2dd2d7f257534cac261e83a85df17baa4d95f28c035250ccd785b987"
+  ],
+  "userservice/SetAppleAccount": [
+   "/apb.api.user.UserService/SetAppleAccount",
+   "SetAppleAccountRequest",
+   "SetAppleAccountResponse",
+   "user.proto",
+   true,
+   "",
+   ""
+  ],
+  "userservice/SetBirthYearMonth": [
+   "/apb.api.user.UserService/SetBirthYearMonth",
+   "SetBirthYearMonthRequest",
+   "SetBirthYearMonthResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:329",
+   "e272b25debb64384c9521254fa61da10c9380d42b88a35668fd03d8307774f0a"
+  ],
+  "userservice/SetFacebookAccount": [
+   "/apb.api.user.UserService/SetFacebookAccount",
+   "SetFacebookAccountRequest",
+   "SetFacebookAccountResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:438",
+   "4fa23b029732d5a56fdd3fcd17b510b2ac79fe4865aa3470356041583598425b"
+  ],
+  "userservice/SetUserFavoriteCostumeId": [
+   "/apb.api.user.UserService/SetUserFavoriteCostumeId",
+   "SetUserFavoriteCostumeIdRequest",
+   "SetUserFavoriteCostumeIdResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:217",
+   "24944b13bee84e7bf5c05b265a1d95094a5f7ec21b48cf927fe9fdb5ac97cd69"
+  ],
+  "userservice/SetUserMessage": [
+   "/apb.api.user.UserService/SetUserMessage",
+   "SetUserMessageRequest",
+   "SetUserMessageResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:203",
+   "c8f680528c22036ae8826a6c6caca0112ecd32c31c91b649ef8bd02b1721427e"
+  ],
+  "userservice/SetUserName": [
+   "/apb.api.user.UserService/SetUserName",
+   "SetUserNameRequest",
+   "SetUserNameResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:189",
+   "8984dd0ef24aae1a7a4f58b7a254b7eecf922a6db04d34d570c92f5893d056f1"
+  ],
+  "userservice/SetUserSetting": [
+   "/apb.api.user.UserService/SetUserSetting",
+   "SetUserSettingRequest",
+   "SetUserSettingResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:360",
+   "d82c475921987da2f5f70665dd4db441986499a574fd0ebdb546b7d845c320da"
+  ],
+  "userservice/TransferUser": [
+   "/apb.api.user.UserService/TransferUser",
+   "TransferUserRequest",
+   "TransferUserResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:173",
+   "15d50b9b81b57010bbc0578b258e39690254c110fe05ddec4e2ab041281e536a"
+  ],
+  "userservice/TransferUserByApple": [
+   "/apb.api.user.UserService/TransferUserByApple",
+   "TransferUserByAppleRequest",
+   "TransferUserByAppleResponse",
+   "user.proto",
+   true,
+   "",
+   ""
+  ],
+  "userservice/TransferUserByFacebook": [
+   "/apb.api.user.UserService/TransferUserByFacebook",
+   "TransferUserByFacebookRequest",
+   "TransferUserByFacebookResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:465",
+   "57b62bfd8c0ccb33b6ff9276a8fdde398c64e014f38c5434e1ddaedf10db17dd"
+  ],
+  "userservice/UnsetFacebookAccount": [
+   "/apb.api.user.UserService/UnsetFacebookAccount",
+   "google.protobuf.Empty",
+   "UnsetFacebookAccountResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:454",
+   "4956f5c64da7d597b840c46250796ee8a449027f0089079905fb76597da8abca"
+  ],
+  "weaponservice/Awaken": [
+   "/apb.api.weapon.WeaponService/Awaken",
+   "WeaponAwakenRequest",
+   "WeaponAwakenResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:927",
+   "cb4adc7634e93b28d3e7cb78d98259262260a83c62c138110f372b7a441729f6"
+  ],
+  "weaponservice/EnhanceAbility": [
+   "/apb.api.weapon.WeaponService/EnhanceAbility",
+   "EnhanceAbilityRequest",
+   "EnhanceAbilityResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:464",
+   "67ad3843abaefb17130b2f0b1c99f71a2169e60eaf1666c82a02a2440aec10eb"
+  ],
+  "weaponservice/EnhanceByMaterial": [
+   "/apb.api.weapon.WeaponService/EnhanceByMaterial",
+   "EnhanceByMaterialRequest",
+   "EnhanceByMaterialResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:79",
+   "8e78161c812fa00b8ddfef0ceba4218fcf8e4f338c0007200df79c2d382aa8c9"
+  ],
+  "weaponservice/EnhanceByWeapon": [
+   "/apb.api.weapon.WeaponService/EnhanceByWeapon",
+   "EnhanceByWeaponRequest",
+   "EnhanceByWeaponResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:738",
+   "d6ec7d37edc62117d34add30dde0e8da2a3703dc8aca1daad8304459ae09e7b8"
+  ],
+  "weaponservice/EnhanceSkill": [
+   "/apb.api.weapon.WeaponService/EnhanceSkill",
+   "EnhanceSkillRequest",
+   "EnhanceSkillResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:361",
+   "933f791b61425638a235e96db995e1dd84c0deebf51c50981c6d5060ca2d1b65"
+  ],
+  "weaponservice/Evolve": [
+   "/apb.api.weapon.WeaponService/Evolve",
+   "EvolveRequest",
+   "EvolveResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:229",
+   "d378247c7b79d466dc2fa3a3a721ed80767a6935d596ec479e18c3a8b6801949"
+  ],
+  "weaponservice/LimitBreakByMaterial": [
+   "/apb.api.weapon.WeaponService/LimitBreakByMaterial",
+   "LimitBreakByMaterialRequest",
+   "LimitBreakByMaterialResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:566",
+   "7e5d909ee8b6bd9f63f2e99879e9f6be4a491ae79d69c4f59dfff32e9005fa8a"
+  ],
+  "weaponservice/LimitBreakByWeapon": [
+   "/apb.api.weapon.WeaponService/LimitBreakByWeapon",
+   "LimitBreakByWeaponRequest",
+   "LimitBreakByWeaponResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:642",
+   "1e421501fbc039b66a7c7b198a202ca2f1be05d1e0fb54a123f45bfa3e2219e2"
+  ],
+  "weaponservice/Protect": [
+   "/apb.api.weapon.WeaponService/Protect",
+   "ProtectRequest",
+   "ProtectResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:29",
+   "5538ccbe38b0d87016d8e28b843bf3549d9eab6ecc95a795b1e46e6db517156d"
+  ],
+  "weaponservice/Sell": [
+   "/apb.api.weapon.WeaponService/Sell",
+   "SellRequest",
+   "SellResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:178",
+   "07bd65ff6a773a6827b4722c3876b2456206d0f9d46f23864bdc39dc791d6199"
+  ],
+  "weaponservice/Unprotect": [
+   "/apb.api.weapon.WeaponService/Unprotect",
+   "UnprotectRequest",
+   "UnprotectResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:54",
+   "45afe6da950848cb6c0dd7856e6ca5990fd0707a646f65bb94ab76bbd08367b7"
+  ]
+ },
+ "bunker_schemas": {
+  "banner.proto": "754a765f661684fc515be4cbe03b8b93e56d9fe570f98ba3d17e94e1632c4fff",
+  "battle.proto": "dc52840512ac261e800380fd6ae232925f6e72fa47e0257f21bfa380b0b43565",
+  "bighunt.proto": "d5c2393f5bfd480efc5d322c69422c808207e60057e2f217c5aaa5996f014989",
+  "cageornament.proto": "13395c672147a6aed7016a22247a1b093a5d9cf6062f318d17eeb26d25272ef6",
+  "character.proto": "1e3b2c6cd4d5e447d99b30eabfa86fe9f50debb81e43a6616e7e250e0b48c5c8",
+  "characterboard.proto": "3cd51f3cdf41e9261120b46b0cde025fe2390d3f1f81489d71412316074858db",
+  "characterviewer.proto": "79854e836b834b7b45c60b254c507353548f1f3f20e3a41b49065c3653794ec8",
+  "companion.proto": "803f815f15b50cf9c9f41712fc1508666e5e4c4447b5142db5e0ff3440cb9b92",
+  "config.proto": "825aef3c2dc0fdd0598eaf36162dcb6a338c37958e242f8ddffb0bc9aaf75d6e",
+  "consumableitem.proto": "14b2f19def1b050aa1f7cf43973585401296a99924a7342f9ba9b2a041d736fa",
+  "contentsstory.proto": "c0dd2d7bc186ab4cc9251b3ad76451b045c4669a96e840dd717d37fe36e44405",
+  "costume.proto": "02da6f848e3dd690f98b13f1a9655dafa4356bd74911b23a78c0cafa058e64d1",
+  "data.proto": "d788f0076fad92131a681ffe29767eeea4942618caec252325e6bb225d13cafe",
+  "deck.proto": "bb29cafe3d8837663228741b2524b8262910c103009b0a8367406be8c421cc78",
+  "dokan.proto": "76e771ccc2b8ea6e572cb5887759e78626bcaa18bfc77fe10623d84e8133b010",
+  "explore.proto": "cd3798f81bd13dfbe1d9663b10a26dfad59c68bd7ff38355efba844f3288bd80",
+  "friend.proto": "59f34ca1f536335e39e59a6f04c68aed7d95a84b123f92721ece08f4e23af1a7",
+  "gacha.proto": "2ade1d79b0b194cd665d202613ebf45bf4b52cbbc685a2817f2224ab57d32917",
+  "gameplay.proto": "3d9d8c7bbb76cb5289d38cb722d44a0a7adab7c573d95ed33d581676e8e532b7",
+  "gift.proto": "2b3658ba4a3684d0ace82d474d29c38e07153e7f0ebe692ae79cec7da015deb8",
+  "gimmick.proto": "8f34e22b94a1a9ee35facc634be63fbada1605397a70706898ccdf7ddf7077d6",
+  "individualpop.proto": "7a6ba53285662eab812a2060902cff7efda6e66c0337c9108e1335c83d0fe95f",
+  "labyrinth.proto": "332d40e938a7c75d064f390de0f3257c6eb3419c40b35e4f0d257606e22cd541",
+  "loginbonus.proto": "8fe9aabe289dd9a2f713313b662523c9f3f13165f97c50d059fca1e8ae156b59",
+  "material.proto": "4d3f6b7b366aa9efd6ee48a80b9012786470e6b4f19c3d73e8d239f81cd84158",
+  "mission.proto": "5490fefc384885d9d28ee78e70e84d865a8d60bf420211beb089b7a50d6506d4",
+  "movie.proto": "fe564fa4a0bd5232959417912a044f512fc31830a628017fc1e17a5ca230ca20",
+  "navicutin.proto": "b255d511bcc6d1f12748a3ce9ba06caf660545ed75d2c1a135141f4f0c7b9d8a",
+  "notification.proto": "ce758f0d6f577203d8606fd4eb72774a5dc5e93c6a5c6e8dae01dbde529b463a",
+  "omikuji.proto": "fef6d6f6a5163dcd9f6264593bb1052781995f02c357dc38d1b299f505e1420f",
+  "parts.proto": "8155a143b29261cff4fecfb6aaf4bc80534f1de252bee786d5d4b8798ddaf08a",
+  "portalcage.proto": "bdb6266e51a0a54af35f8380eec556edf1cc2d3bbbb135e24042635e7d1ed915",
+  "pvp.proto": "6675d3fbc5c4904db8a8b367361a580ecd9f5a7a820026a9c6ccdfdf6ed39a23",
+  "quest.proto": "e0cce3c9319e8526cc223eae8adb9e1286f6aaa355c9df54abea5f477b4809a6",
+  "reward.proto": "2884a7682db088df37d06783b7d05e7bd41efee70daef00f62b502022d88d6c7",
+  "shop.proto": "18637d670392f77d4ab0d13f1cc13459a97960591a969a7e66544b273b401ed6",
+  "sidestoryquest.proto": "70fcb06e047d4b2a4d3b9bb0e18e0296f7931bbb34c723e157a9edfdb8e9975b",
+  "tutorial.proto": "d6d2fb3344a9c7f7272e8a2d6b493b347a6cb1711cb1345cea4f9c82eec6130a",
+  "user.proto": "58d6ff5117e256197184ba552e582709819bd48d797edd9b3b45b6b9c3494f52",
+  "weapon.proto": "32e55e24f7f469fc93a4ec8669a81fd52a54744b126271b6e0d5d69f7a88bffe"
+ },
+ "clients": {
+  "bannerservice/GetMamaBanner": 2,
+  "battleservice/FinishWave": 2,
+  "battleservice/StartWave": 2,
+  "bighuntservice/FinishBigHuntQuest": 2,
+  "bighuntservice/GetBigHuntTopData": 2,
+  "bighuntservice/RestartBigHuntQuest": 2,
+  "bighuntservice/SaveBigHuntBattleInfo": 2,
+  "bighuntservice/SkipBigHuntQuest": 2,
+  "bighuntservice/StartBigHuntQuest": 2,
+  "bighuntservice/UpdateBigHuntQuestSceneProgress": 2,
+  "cageornamentservice/ReceiveReward": 2,
+  "cageornamentservice/RecordAccess": 2,
+  "characterboardservice/ReleasePanel": 2,
+  "characterservice/Rebirth": 2,
+  "characterviewerservice/CharacterViewerTop": 2,
+  "companionservice/Enhance": 2,
+  "configservice/GetReviewServerConfig": 2,
+  "consumableitemservice/Sell": 2,
+  "consumableitemservice/UseEffectItem": 2,
+  "contentsstoryservice/RegisterPlayed": 2,
+  "costumeservice/Awaken": 2,
+  "costumeservice/ConfirmLotteryEffect": 2,
+  "costumeservice/DrawLotteryEffect": 2,
+  "costumeservice/Enhance": 2,
+  "costumeservice/EnhanceActiveSkill": 2,
+  "costumeservice/LimitBreak": 2,
+  "costumeservice/RegisterLevelBonusConfirmed": 2,
+  "costumeservice/UnlockLotteryEffectSlot": 2,
+  "dataservice/GetLatestMasterDataVersion": 2,
+  "dataservice/GetUserData": 2,
+  "dataservice/GetUserDataNameV2": 2,
+  "deckservice/CopyDeck": 2,
+  "deckservice/RefreshDeckPower": 2,
+  "deckservice/RefreshMultiDeckPower": 2,
+  "deckservice/RemoveDeck": 2,
+  "deckservice/ReplaceDeck": 2,
+  "deckservice/ReplaceMultiDeck": 2,
+  "deckservice/ReplaceTripleDeck": 2,
+  "deckservice/SetPvpDefenseDeck": 2,
+  "deckservice/UpdateName": 2,
+  "deckservice/UpdateTripleDeckName": 2,
+  "dokanservice/RegisterDokanConfirmed": 2,
+  "exploreservice/FinishExplore": 2,
+  "exploreservice/RetireExplore": 2,
+  "exploreservice/StartExplore": 2,
+  "friendservice/AcceptFriendRequest": 2,
+  "friendservice/BulkCheerFriend": 2,
+  "friendservice/BulkReceiveCheer": 2,
+  "friendservice/CheerFriend": 2,
+  "friendservice/DeclineFriendRequest": 2,
+  "friendservice/DeleteFriend": 2,
+  "friendservice/GetFriendList": 2,
+  "friendservice/GetFriendRequestList": 2,
+  "friendservice/GetUser": 2,
+  "friendservice/ReceiveCheer": 2,
+  "friendservice/SearchRecommendedUsers": 2,
+  "friendservice/SendFriendRequest": 2,
+  "gachaservice/Draw": 2,
+  "gachaservice/GetGacha": 2,
+  "gachaservice/GetGachaList": 2,
+  "gachaservice/GetRewardGacha": 2,
+  "gachaservice/ResetBoxGacha": 2,
+  "gachaservice/RewardDraw": 2,
+  "gameplayservice/CheckBeforeGamePlay": 2,
+  "giftservice/GetGiftList": 2,
+  "giftservice/GetGiftReceiveHistoryList": 2,
+  "giftservice/ReceiveGift": 2,
+  "gimmickservice/InitSequenceSchedule": 2,
+  "gimmickservice/Unlock": 2,
+  "gimmickservice/UpdateGimmickProgress": 2,
+  "gimmickservice/UpdateSequence": 2,
+  "individualpopservice/GetUnreadPop": 2,
+  "labyrinthservice/ReceiveStageAccumulationReward": 2,
+  "labyrinthservice/ReceiveStageClearReward": 2,
+  "labyrinthservice/UpdateSeasonData": 2,
+  "loginbonusservice/ReceiveStamp": 2,
+  "materialservice/Sell": 2,
+  "missionservice/ReceiveMissionPassRewards": 2,
+  "missionservice/ReceiveMissionRewardsById": 2,
+  "missionservice/UpdateMissionProgress": 2,
+  "movieservice/SaveViewedMovie": 2,
+  "navicutinservice/RegisterPlayed": 2,
+  "notificationservice/GetHeaderNotification": 2,
+  "omikujiservice/OmikujiDraw": 2,
+  "partsservice/CopyPreset": 2,
+  "partsservice/Enhance": 2,
+  "partsservice/Protect": 2,
+  "partsservice/RemovePreset": 2,
+  "partsservice/ReplacePreset": 2,
+  "partsservice/Sell": 2,
+  "partsservice/Unprotect": 2,
+  "partsservice/UpdatePresetName": 2,
+  "partsservice/UpdatePresetTagName": 2,
+  "partsservice/UpdatePresetTagNumber": 2,
+  "portalcageservice/GetDropItem": 2,
+  "portalcageservice/UpdatePortalCageSceneProgress": 2,
+  "pvpservice/FinishBattle": 2,
+  "pvpservice/GetAttackLogList": 2,
+  "pvpservice/GetDefenseLogList": 2,
+  "pvpservice/GetMatchingList": 2,
+  "pvpservice/GetRanking": 2,
+  "pvpservice/GetSeasonResult": 2,
+  "pvpservice/GetTopData": 2,
+  "pvpservice/StartBattle": 2,
+  "pvpservice/UpdateMatchingList": 2,
+  "questservice/FinishAutoOrbit": 2,
+  "questservice/FinishEventQuest": 2,
+  "questservice/FinishExtraQuest": 2,
+  "questservice/FinishMainQuest": 2,
+  "questservice/ReceiveDailyQuestGroupCompleteReward": 2,
+  "questservice/ReceiveTowerAccumulationReward": 2,
+  "questservice/ResetLimitContentQuestProgress": 2,
+  "questservice/RestartEventQuest": 2,
+  "questservice/RestartExtraQuest": 2,
+  "questservice/RestartMainQuest": 2,
+  "questservice/SetAutoSaleSetting": 2,
+  "questservice/SetQuestSceneChoice": 2,
+  "questservice/SetRoute": 2,
+  "questservice/SkipQuest": 2,
+  "questservice/SkipQuestBulk": 2,
+  "questservice/StartEventQuest": 2,
+  "questservice/StartExtraQuest": 2,
+  "questservice/StartGuerrillaFreeOpen": 2,
+  "questservice/StartMainQuest": 2,
+  "questservice/UpdateEventQuestSceneProgress": 2,
+  "questservice/UpdateExtraQuestSceneProgress": 2,
+  "questservice/UpdateMainFlowSceneProgress": 2,
+  "questservice/UpdateMainQuestSceneProgress": 2,
+  "questservice/UpdateReplayFlowSceneProgress": 2,
+  "rewardservice/ReceiveBigHuntReward": 2,
+  "rewardservice/ReceiveLabyrinthSeasonReward": 2,
+  "rewardservice/ReceiveMissionPassRemainingReward": 2,
+  "rewardservice/ReceivePvpReward": 2,
+  "shopservice/Buy": 2,
+  "shopservice/CreatePurchaseTransaction": 2,
+  "shopservice/GetCesaLimit": 2,
+  "shopservice/PurchaseGooglePlayStoreProduct": 2,
+  "shopservice/RefreshUserData": 2,
+  "sidestoryquestservice/MoveSideStoryQuestProgress": 2,
+  "sidestoryquestservice/UpdateSideStoryQuestSceneProgress": 2,
+  "tutorialservice/SetTutorialProgress": 2,
+  "tutorialservice/SetTutorialProgressAndReplaceDeck": 2,
+  "userservice/Auth": 2,
+  "userservice/CheckTransferSetting": 2,
+  "userservice/GameStart": 2,
+  "userservice/GetAndroidArgs": 2,
+  "userservice/GetBackupToken": 2,
+  "userservice/GetBirthYearMonth": 2,
+  "userservice/GetChargeMoney": 2,
+  "userservice/GetUserGamePlayNote": 2,
+  "userservice/GetUserProfile": 2,
+  "userservice/RegisterUser": 2,
+  "userservice/SetAppleAccount": 2,
+  "userservice/SetBirthYearMonth": 2,
+  "userservice/SetFacebookAccount": 2,
+  "userservice/SetUserFavoriteCostumeId": 2,
+  "userservice/SetUserMessage": 2,
+  "userservice/SetUserName": 2,
+  "userservice/SetUserSetting": 2,
+  "userservice/TransferUser": 2,
+  "userservice/TransferUserByApple": 2,
+  "userservice/TransferUserByFacebook": 2,
+  "userservice/UnsetFacebookAccount": 2,
+  "weaponservice/Awaken": 2,
+  "weaponservice/EnhanceAbility": 2,
+  "weaponservice/EnhanceByMaterial": 2,
+  "weaponservice/EnhanceByWeapon": 2,
+  "weaponservice/EnhanceSkill": 2,
+  "weaponservice/Evolve": 2,
+  "weaponservice/LimitBreakByMaterial": 2,
+  "weaponservice/LimitBreakByWeapon": 2,
+  "weaponservice/Protect": 2,
+  "weaponservice/Sell": 2,
+  "weaponservice/Unprotect": 2
+ },
+ "lunar": {
+  "bannerservice/GetMamaBanner": [
+   "/apb.api.banner.BannerService/GetMamaBanner",
+   "GetMamaBannerRequest",
+   "GetMamaBannerResponse",
+   "banner.proto",
+   true,
+   "internal/service/banner.go:24",
+   "4929984934b27b01076efc760ccd4700fb8dd0acfee8e663938840eb9a8a27ae"
+  ],
+  "battleservice/FinishWave": [
+   "/apb.api.battle.BattleService/FinishWave",
+   "FinishWaveRequest",
+   "FinishWaveResponse",
+   "battle.proto",
+   true,
+   "internal/service/battle.go:39",
+   "95177cfb900244c7d9260c0981ec30a1993ba1a7e8364c89de4e8d4e50ceb45c"
+  ],
+  "battleservice/StartWave": [
+   "/apb.api.battle.BattleService/StartWave",
+   "StartWaveRequest",
+   "StartWaveResponse",
+   "battle.proto",
+   true,
+   "internal/service/battle.go:23",
+   "9b417867d6f02665b8a3fb45b835d2abb02b79c3f64c775d603d774c304439fb"
+  ],
+  "bighuntservice/FinishBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/FinishBigHuntQuest",
+   "FinishBigHuntQuestRequest",
+   "FinishBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:94",
+   "e19e8cd67966bead17d8f11b651ed03f50694365cf0db0717b8b29c039291bd6"
+  ],
+  "bighuntservice/GetBigHuntTopData": [
+   "/apb.api.bighunt.BigHuntService/GetBigHuntTopData",
+   "google.protobuf.Empty",
+   "GetBigHuntTopDataResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:429",
+   "8d2d52042ab269d654f902e624d1fea439c44b85a6fffb3d8891fd4bb0b4f9dc"
+  ],
+  "bighuntservice/RestartBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/RestartBigHuntQuest",
+   "RestartBigHuntQuestRequest",
+   "RestartBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:262",
+   "1fb45b51b355a76bba81a2dc4a62aaeac54716c679eefc80b88437636340e942"
+  ],
+  "bighuntservice/SaveBigHuntBattleInfo": [
+   "/apb.api.bighunt.BigHuntService/SaveBigHuntBattleInfo",
+   "SaveBigHuntBattleInfoRequest",
+   "SaveBigHuntBattleInfoResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:358",
+   "4c8ad2598739783d10f1bb4e2223551c53351de45cb59fdedca7ef6fd6bf1213"
+  ],
+  "bighuntservice/SkipBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/SkipBigHuntQuest",
+   "SkipBigHuntQuestRequest",
+   "SkipBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:295",
+   "899f81ce0f6b5110195d1bebc883074c46d91fad4841f8c20893728598b40885"
+  ],
+  "bighuntservice/StartBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/StartBigHuntQuest",
+   "StartBigHuntQuestRequest",
+   "StartBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:37",
+   "fa1ef0edd5cc0c7c166707edd3f9be205d0a79ae39687e1b59aaaef339ed78fd"
+  ],
+  "bighuntservice/UpdateBigHuntQuestSceneProgress": [
+   "/apb.api.bighunt.BigHuntService/UpdateBigHuntQuestSceneProgress",
+   "UpdateBigHuntQuestSceneProgressRequest",
+   "UpdateBigHuntQuestSceneProgressResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:78",
+   "00ff072a503f7c6821c003eb83b135909fcd66283ac3e542577ac7c1121a0d01"
+  ],
+  "cageornamentservice/ReceiveReward": [
+   "/apb.api.cageornament.CageOrnamentService/ReceiveReward",
+   "ReceiveRewardRequest",
+   "ReceiveRewardResponse",
+   "cageornament.proto",
+   true,
+   "internal/service/cageornament.go:26",
+   "56c5e578970d93520a515efd30be680d00b41e1832009edd793e3c95b36bf9ef"
+  ],
+  "cageornamentservice/RecordAccess": [
+   "/apb.api.cageornament.CageOrnamentService/RecordAccess",
+   "RecordAccessRequest",
+   "RecordAccessResponse",
+   "cageornament.proto",
+   true,
+   "internal/service/cageornament.go:76",
+   "eae5eadc9b5058abb265847391a495de41b62f9cd75c42ea8bdc5a4a8787a594"
+  ],
+  "characterboardservice/ReleasePanel": [
+   "/apb.api.characterboard.CharacterBoardService/ReleasePanel",
+   "ReleasePanelRequest",
+   "ReleasePanelResponse",
+   "characterboard.proto",
+   true,
+   "internal/service/characterboard.go:26",
+   "50609fc28f4171a4315f26c08656d505021405ca63ee5e2c54708ad9c0efd14d"
+  ],
+  "characterservice/Rebirth": [
+   "/apb.api.character.CharacterService/Rebirth",
+   "RebirthRequest",
+   "RebirthResponse",
+   "character.proto",
+   true,
+   "internal/service/character.go:27",
+   "d3df4e26a77f5dc461d1432e4a0bb0f87359b9c7e8cc3e267518ec671ad766ee"
+  ],
+  "characterviewerservice/CharacterViewerTop": [
+   "/apb.api.characterviewer.CharacterViewerService/CharacterViewerTop",
+   "google.protobuf.Empty",
+   "CharacterViewerTopResponse",
+   "characterviewer.proto",
+   true,
+   "internal/service/characterviewer.go:26",
+   "47702501f909d7c196d8010d93c3b9d7333a3e4d48df51e9116238183880dbd9"
+  ],
+  "companionservice/Enhance": [
+   "/apb.api.companion.CompanionService/Enhance",
+   "CompanionEnhanceRequest",
+   "CompanionEnhanceResponse",
+   "companion.proto",
+   true,
+   "internal/service/companion.go:29",
+   "4c0dec372cbabe325b9f0a3bd5c06ab81f7fd428afad4eda3c268e29e3c51018"
+  ],
+  "configservice/GetReviewServerConfig": [
+   "/apb.api.config.ConfigService/GetReviewServerConfig",
+   "google.protobuf.Empty",
+   "GetReviewServerConfigResponse",
+   "config.proto",
+   true,
+   "internal/service/config.go:23",
+   "3ae9a962805ff5e164a99db52678a50ebfb662c675794da9afd4cc53e759d7a2"
+  ],
+  "consumableitemservice/Sell": [
+   "/apb.api.consumableitem.ConsumableItemService/Sell",
+   "ConsumableItemSellRequest",
+   "ConsumableItemSellResponse",
+   "consumableitem.proto",
+   true,
+   "internal/service/consumableitem.go:60",
+   "2c43d9c3446909da8542f7a2c3754a2dbd47f72d50b91ac14d5c43a90cfe7b8b"
+  ],
+  "consumableitemservice/UseEffectItem": [
+   "/apb.api.consumableitem.ConsumableItemService/UseEffectItem",
+   "ConsumableItemUseEffectItemRequest",
+   "ConsumableItemUseEffectItemResponse",
+   "consumableitem.proto",
+   true,
+   "internal/service/consumableitem.go:28",
+   "761efd10b6dd9c91af7b3db90699610aaf10c9b136703b529ea628620293e8c3"
+  ],
+  "contentsstoryservice/RegisterPlayed": [
+   "/apb.api.contentsstory.ContentsStoryService/RegisterPlayed",
+   "ContentsStoryRegisterPlayedRequest",
+   "ContentsStoryRegisterPlayedResponse",
+   "contentsstory.proto",
+   true,
+   "internal/service/contentsstory.go:23",
+   "81305e67312bf21666d70c2edcfb90d93da0c3839cf4978ca58de928c2b56035"
+  ],
+  "costumeservice/Awaken": [
+   "/apb.api.costume.CostumeService/Awaken",
+   "AwakenRequest",
+   "AwakenResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:120",
+   "355b7ba2624e4e2864dafda6f0304bf69d036249a47308da5f7189cca981191c"
+  ],
+  "costumeservice/ConfirmLotteryEffect": [
+   "/apb.api.costume.CostumeService/ConfirmLotteryEffect",
+   "ConfirmLotteryEffectRequest",
+   "ConfirmLotteryEffectResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:488",
+   "2fa75882966c236138598b237d31f9579dec8ae669850387df71df38803be6ce"
+  ],
+  "costumeservice/DrawLotteryEffect": [
+   "/apb.api.costume.CostumeService/DrawLotteryEffect",
+   "DrawLotteryEffectRequest",
+   "DrawLotteryEffectResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:395",
+   "e2d1eb87f11d05ec1917aab7aa49acd8ee2ec643b13fd1369398bea7152f8f61"
+  ],
+  "costumeservice/Enhance": [
+   "/apb.api.costume.CostumeService/Enhance",
+   "EnhanceRequest",
+   "EnhanceResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:31",
+   "e4632d27b9161fd05f4d1dd47c594400c691c0d2765dd9f9b3e18159b2545797"
+  ],
+  "costumeservice/EnhanceActiveSkill": [
+   "/apb.api.costume.CostumeService/EnhanceActiveSkill",
+   "EnhanceActiveSkillRequest",
+   "EnhanceActiveSkillResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:172",
+   "a4166c1a71b332b3b853caf99e4bcca2a84e6a327be8ea2dea6ffc168ed742f9"
+  ],
+  "costumeservice/LimitBreak": [
+   "/apb.api.costume.CostumeService/LimitBreak",
+   "LimitBreakRequest",
+   "LimitBreakResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:263",
+   "3c3e9728ad75f452f09091faa951155af56a0f405580976256dd3e51d82dbf95"
+  ],
+  "costumeservice/RegisterLevelBonusConfirmed": [
+   "/apb.api.costume.CostumeService/RegisterLevelBonusConfirmed",
+   "RegisterLevelBonusConfirmedRequest",
+   "RegisterLevelBonusConfirmedResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:526",
+   "3fc3c23fb2b728fca2da04dba0ca0f637aeb12fadb18f66955e13d65bf02ba36"
+  ],
+  "costumeservice/UnlockLotteryEffectSlot": [
+   "/apb.api.costume.CostumeService/UnlockLotteryEffectSlot",
+   "UnlockLotteryEffectSlotRequest",
+   "UnlockLotteryEffectSlotResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:330",
+   "230f29ab756072df9ddf350fe1d2b8e4be833420689e6e0441486005334c528e"
+  ],
+  "dataservice/GetLatestMasterDataVersion": [
+   "/apb.api.data.DataService/GetLatestMasterDataVersion",
+   "google.protobuf.Empty",
+   "MasterDataGetLatestVersionResponse",
+   "data.proto",
+   true,
+   "internal/service/data.go:32",
+   "135e3ddfd9e7000daf9b30879e07cdea28b156ff5000560952148a7aa97c3de5"
+  ],
+  "dataservice/GetUserData": [
+   "/apb.api.data.DataService/GetUserData",
+   "UserDataGetRequest",
+   "UserDataGetResponse",
+   "data.proto",
+   true,
+   "internal/service/data.go:49",
+   "71c9727961d8a3ea8c139db17cbebd01af0345a3cba623b7196cae057dd3c13f"
+  ],
+  "dataservice/GetUserDataNameV2": [
+   "/apb.api.data.DataService/GetUserDataNameV2",
+   "google.protobuf.Empty",
+   "UserDataGetNameResponseV2",
+   "data.proto",
+   true,
+   "internal/service/data.go:40",
+   "1494f7b8da8a0bec30754572f31ddab5dd3b696fa68e35ea32fc1f9fb7112881"
+  ],
+  "deckservice/CopyDeck": [
+   "/apb.api.deck.DeckService/CopyDeck",
+   "CopyDeckRequest",
+   "CopyDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:311",
+   "4b7bffa93646114208697313f219e1da64e8c01a6addd8e7d554a331ebabe3d4"
+  ],
+  "deckservice/RefreshDeckPower": [
+   "/apb.api.deck.DeckService/RefreshDeckPower",
+   "RefreshDeckPowerRequest",
+   "RefreshDeckPowerResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:64",
+   "4f26a40e979e2c120a3a7dfbfbe5041336f14b4b82b4b6fdb3092152e036f7c1"
+  ],
+  "deckservice/RefreshMultiDeckPower": [
+   "/apb.api.deck.DeckService/RefreshMultiDeckPower",
+   "RefreshMultiDeckPowerRequest",
+   "RefreshMultiDeckPowerResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:114",
+   "1ed2576f45589ef9221f15e3cc02830901e8f4679b599125a911e6517c5ec60b"
+  ],
+  "deckservice/RemoveDeck": [
+   "/apb.api.deck.DeckService/RemoveDeck",
+   "RemoveDeckRequest",
+   "RemoveDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:297",
+   "c7fa6c0949b543b155b0a7f497630dd5ff70603563cb7947f3fc24f64b29bb12"
+  ],
+  "deckservice/ReplaceDeck": [
+   "/apb.api.deck.DeckService/ReplaceDeck",
+   "ReplaceDeckRequest",
+   "ReplaceDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:183",
+   "b77691f9d6dffd59b8d1e0c84b4480a312eab8fe7aa07fe1f7e8151492d90015"
+  ],
+  "deckservice/ReplaceMultiDeck": [
+   "/apb.api.deck.DeckService/ReplaceMultiDeck",
+   "ReplaceMultiDeckRequest",
+   "ReplaceMultiDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:276",
+   "a373e68abf10ce654c7e8fee3458211c942e5da79d20cd5f25ce4c7e727134bc"
+  ],
+  "deckservice/ReplaceTripleDeck": [
+   "/apb.api.deck.DeckService/ReplaceTripleDeck",
+   "ReplaceTripleDeckRequest",
+   "ReplaceTripleDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:209",
+   "94b4bd8851dc2122c6bd6d8409c867ed0831462a10320f1f8e28a997b2463d25"
+  ],
+  "deckservice/SetPvpDefenseDeck": [
+   "/apb.api.deck.DeckService/SetPvpDefenseDeck",
+   "SetPvpDefenseDeckRequest",
+   "SetPvpDefenseDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:41",
+   "f8d68ff95d476e3b6822b2cd77520b90766a4ab19abe5f104a63a30db83527a6"
+  ],
+  "deckservice/UpdateName": [
+   "/apb.api.deck.DeckService/UpdateName",
+   "UpdateNameRequest",
+   "UpdateNameResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:24",
+   "975c27debf267fd5690e9b7058ef1c701cc57bdbf6e999302fc8788cc3121567"
+  ],
+  "deckservice/UpdateTripleDeckName": [
+   "/apb.api.deck.DeckService/UpdateTripleDeckName",
+   "UpdateTripleDeckNameRequest",
+   "UpdateTripleDeckNameResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:256",
+   "9026ab933e003d7f35865f2d395231cd1e8b4554bcaa2bbc449aa7af02802a8e"
+  ],
+  "dokanservice/RegisterDokanConfirmed": [
+   "/apb.api.dokan.DokanService/RegisterDokanConfirmed",
+   "RegisterDokanConfirmedRequest",
+   "RegisterDokanConfirmedResponse",
+   "dokan.proto",
+   true,
+   "internal/service/dokan.go:22",
+   "f2bfaa59cc5199c455d1504a9e2f9d2423f9dd5c25cc51cbb2bf4adbe23176e9"
+  ],
+  "exploreservice/FinishExplore": [
+   "/apb.api.explore.ExploreService/FinishExplore",
+   "FinishExploreRequest",
+   "FinishExploreResponse",
+   "explore.proto",
+   true,
+   "internal/service/explore.go:73",
+   "ca7abd3aca74c914c54b54cd9e0b9cba5da287ddfd9b724a2760ef05251864cf"
+  ],
+  "exploreservice/RetireExplore": [
+   "/apb.api.explore.ExploreService/RetireExplore",
+   "RetireExploreRequest",
+   "RetireExploreResponse",
+   "explore.proto",
+   true,
+   "internal/service/explore.go:156",
+   "fbb7eb6e4fbbeb7432519578e80a80d69d99081d705c512d4ad35126fb4291b2"
+  ],
+  "exploreservice/StartExplore": [
+   "/apb.api.explore.ExploreService/StartExplore",
+   "StartExploreRequest",
+   "StartExploreResponse",
+   "explore.proto",
+   true,
+   "internal/service/explore.go:32",
+   "5e9d88822112da91f84eabf264b2679586ce10e2be93472203cad65e3ae32284"
+  ],
+  "friendservice/AcceptFriendRequest": [
+   "/apb.api.friend.FriendService/AcceptFriendRequest",
+   "AcceptFriendRequestRequest",
+   "AcceptFriendRequestResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:264",
+   "2323f737c87783a87efa3d643c1de7fdabb39a107a1965fb302fbf3ac3fa0975"
+  ],
+  "friendservice/BulkCheerFriend": [
+   "/apb.api.friend.FriendService/BulkCheerFriend",
+   "google.protobuf.Empty",
+   "BulkCheerFriendResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:348",
+   "6f526030c01c515134fa71a80b070912087f2f2dc5ff6121ed9d63919f54cf2f"
+  ],
+  "friendservice/BulkReceiveCheer": [
+   "/apb.api.friend.FriendService/BulkReceiveCheer",
+   "google.protobuf.Empty",
+   "BulkReceiveCheerResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:397",
+   "de4b6a853b97f75dc74ae0bbb2513a0250f439573697b0a9316d45fbb7ec2815"
+  ],
+  "friendservice/CheerFriend": [
+   "/apb.api.friend.FriendService/CheerFriend",
+   "CheerFriendRequest",
+   "CheerFriendResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:320",
+   "608191ece907992d4ebc0cacb18d11af6003b73002ffc5a9e187e48ed0dec0b0"
+  ],
+  "friendservice/DeclineFriendRequest": [
+   "/apb.api.friend.FriendService/DeclineFriendRequest",
+   "DeclineFriendRequestRequest",
+   "DeclineFriendRequestResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:284",
+   "dc1ff923e74650b3ac4997141b3d2d2f762f3f00ae4f96c673b73b9150c5df9b"
+  ],
+  "friendservice/DeleteFriend": [
+   "/apb.api.friend.FriendService/DeleteFriend",
+   "DeleteFriendRequest",
+   "DeleteFriendResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:304",
+   "816e9fc5d7b6fae352637277e29b33284eb602c9a825365454dda0a8cab974ad"
+  ],
+  "friendservice/GetFriendList": [
+   "/apb.api.friend.FriendService/GetFriendList",
+   "GetFriendListRequest",
+   "GetFriendListResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:161",
+   "5922e8a5fce223b895edc9c2666a80846548f5cc9cd7d2ddded6eb3c56933d69"
+  ],
+  "friendservice/GetFriendRequestList": [
+   "/apb.api.friend.FriendService/GetFriendRequestList",
+   "google.protobuf.Empty",
+   "GetFriendRequestListResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:210",
+   "5efaf1748be3f73fd65436b94b7d4dec30e0a141b70c68962b6a1584cf467143"
+  ],
+  "friendservice/GetUser": [
+   "/apb.api.friend.FriendService/GetUser",
+   "GetUserRequest",
+   "GetUserResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:141",
+   "3c62a67d0d79dc8efeb04fdaf8c983781b3af676379c8f956f2fcd6dd9133421"
+  ],
+  "friendservice/ReceiveCheer": [
+   "/apb.api.friend.FriendService/ReceiveCheer",
+   "ReceiveCheerRequest",
+   "ReceiveCheerResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:373",
+   "5918ec747cfb71388eb2eb735f4953bd9b4b99f32b320b4e4923460be0d92f02"
+  ],
+  "friendservice/SearchRecommendedUsers": [
+   "/apb.api.friend.FriendService/SearchRecommendedUsers",
+   "google.protobuf.Empty",
+   "SearchRecommendedUsersResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:227",
+   "4b548249d2c658fc5eadb69916c3f5258b866a20cb33a1a97cf9542d0fdc9253"
+  ],
+  "friendservice/SendFriendRequest": [
+   "/apb.api.friend.FriendService/SendFriendRequest",
+   "SendFriendRequestRequest",
+   "SendFriendRequestResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:244",
+   "4e4ea05b6f7724cb94fa2a29821090b7fa04e29e70f856f9c1b06f7d2fa7bd7d"
+  ],
+  "gachaservice/Draw": [
+   "/apb.api.gacha.GachaService/Draw",
+   "DrawRequest",
+   "DrawResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:153",
+   "33855ea76e0296b7d11cf15204c4cd4ac2d19b359bd83043b6286076822928c1"
+  ],
+  "gachaservice/GetGacha": [
+   "/apb.api.gacha.GachaService/GetGacha",
+   "GetGachaRequest",
+   "GetGachaResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:121",
+   "8edeee634f4add0f86c44e0b42f14c377050d4dc944636c8d1b177e6150d887b"
+  ],
+  "gachaservice/GetGachaList": [
+   "/apb.api.gacha.GachaService/GetGachaList",
+   "GetGachaListRequest",
+   "GetGachaListResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:40",
+   "fe95d221cfcfaf472b64f1680e9784c5d1204fa62827891fc688628039840282"
+  ],
+  "gachaservice/GetRewardGacha": [
+   "/apb.api.gacha.GachaService/GetRewardGacha",
+   "google.protobuf.Empty",
+   "GetRewardGachaResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:334",
+   "eba604d0a2a51207e84644d0db02b7a610c7235f398781a37fda60caa6a35694"
+  ],
+  "gachaservice/ResetBoxGacha": [
+   "/apb.api.gacha.GachaService/ResetBoxGacha",
+   "ResetBoxGachaRequest",
+   "ResetBoxGachaResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:307",
+   "cd9225bcb805bcafe9b15cef1dd5c7467de3537e569e214f4f8bfa6469fceb1c"
+  ],
+  "gachaservice/RewardDraw": [
+   "/apb.api.gacha.GachaService/RewardDraw",
+   "RewardDrawRequest",
+   "RewardDrawResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:360",
+   "1cea720f278f08855b0e19aaa429c247673f4e6e0953f830ca928788149f9e5d"
+  ],
+  "gameplayservice/CheckBeforeGamePlay": [
+   "/apb.api.gameplay.GamePlayService/CheckBeforeGamePlay",
+   "CheckBeforeGamePlayRequest",
+   "CheckBeforeGamePlayResponse",
+   "gameplay.proto",
+   true,
+   "internal/service/gameplay.go:18",
+   "5077f7d8cc034a95386a9a57f04bfb6a4c7625a0e663242581ec87b273344570"
+  ],
+  "giftservice/GetGiftList": [
+   "/apb.api.gift.GiftService/GetGiftList",
+   "GetGiftListRequest",
+   "GetGiftListResponse",
+   "gift.proto",
+   true,
+   "internal/service/gift.go:124",
+   "58e9476500dd87a58c845ed8ee90b8592d7f0f7cd32d68d8f0207e1c36ad9641"
+  ],
+  "giftservice/GetGiftReceiveHistoryList": [
+   "/apb.api.gift.GiftService/GetGiftReceiveHistoryList",
+   "google.protobuf.Empty",
+   "GetGiftReceiveHistoryListResponse",
+   "gift.proto",
+   true,
+   "internal/service/gift.go:162",
+   "33469217b37ae4b13fb94579677ef0c2ed5993f3dd1fc1f13620604448c6977a"
+  ],
+  "giftservice/ReceiveGift": [
+   "/apb.api.gift.GiftService/ReceiveGift",
+   "ReceiveGiftRequest",
+   "ReceiveGiftResponse",
+   "gift.proto",
+   true,
+   "internal/service/gift.go:51",
+   "b785c72d37d5b6d71362d5727b0121a160b70c43cca5a0cbf18f8c05b8635387"
+  ],
+  "gimmickservice/InitSequenceSchedule": [
+   "/apb.api.gimmick.GimmickService/InitSequenceSchedule",
+   "google.protobuf.Empty",
+   "InitSequenceScheduleResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:196",
+   "68442cd53b3f9608319c81de96c31bb7ffd414bbd9ea0effcfa51d41bca29d16"
+  ],
+  "gimmickservice/Unlock": [
+   "/apb.api.gimmick.GimmickService/Unlock",
+   "UnlockRequest",
+   "UnlockResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:239",
+   "38c6e40feb9d8b2a6ef7ae214568747aa799eca2214cc16fc49575128a972e6f"
+  ],
+  "gimmickservice/UpdateGimmickProgress": [
+   "/apb.api.gimmick.GimmickService/UpdateGimmickProgress",
+   "UpdateGimmickProgressRequest",
+   "UpdateGimmickProgressResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:48",
+   "cb59717e001af4fc1878ff049f3944ea6cfbe23e251b532b9d95877192e5e822"
+  ],
+  "gimmickservice/UpdateSequence": [
+   "/apb.api.gimmick.GimmickService/UpdateSequence",
+   "UpdateSequenceRequest",
+   "UpdateSequenceResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:29",
+   "bac5eebc5e044eacb4ccfc2637d0a8d3ed6e6036319550793576f6fe744e2a55"
+  ],
+  "individualpopservice/GetUnreadPop": [
+   "/apb.api.individualpop.IndividualpopService/GetUnreadPop",
+   "google.protobuf.Empty",
+   "GetUnreadPopResponse",
+   "individualpop.proto",
+   true,
+   "internal/service/individualpop.go:20",
+   "3442f56b4518cf315422cb6a4a9c0a222e512a926c137d6d74d917ffaa825755"
+  ],
+  "labyrinthservice/ReceiveStageAccumulationReward": [
+   "/apb.api.labyrinth.LabyrinthService/ReceiveStageAccumulationReward",
+   "ReceiveStageAccumulationRewardRequest",
+   "ReceiveStageAccumulationRewardResponse",
+   "labyrinth.proto",
+   true,
+   "internal/service/labyrinth.go:29",
+   "d50c9b442ec069452fbcd657f9ce5bca9fa4ed0ec8e52afcfa8461a091829144"
+  ],
+  "labyrinthservice/ReceiveStageClearReward": [
+   "/apb.api.labyrinth.LabyrinthService/ReceiveStageClearReward",
+   "ReceiveStageClearRewardRequest",
+   "ReceiveStageClearRewardResponse",
+   "labyrinth.proto",
+   true,
+   "internal/service/labyrinth.go:93",
+   "e5dbe5463fc9200059289284d11ced357b37ceebfa686cfcdc7e2da91cc4a5a1"
+  ],
+  "labyrinthservice/UpdateSeasonData": [
+   "/apb.api.labyrinth.LabyrinthService/UpdateSeasonData",
+   "UpdateSeasonDataRequest",
+   "UpdateSeasonDataResponse",
+   "labyrinth.proto",
+   true,
+   "internal/service/labyrinth.go:138",
+   "09371af190c44df6fd1b8144489e6cf43286ca9a5e166333b49f65df759a5dee"
+  ],
+  "loginbonusservice/ReceiveStamp": [
+   "/apb.api.loginBonus.LoginBonusService/ReceiveStamp",
+   "google.protobuf.Empty",
+   "ReceiveStampResponse",
+   "loginbonus.proto",
+   true,
+   "internal/service/loginbonus.go:32",
+   "d029116d28432a487d94345ad47d953c80f4aed39f79f99c37a923fa13791441"
+  ],
+  "materialservice/Sell": [
+   "/apb.api.material.MaterialService/Sell",
+   "MaterialSellRequest",
+   "MaterialSellResponse",
+   "material.proto",
+   true,
+   "internal/service/material.go:27",
+   "4dc0922332f0908c1834fdaec6307169b285f84f564807b0daf614dbd036346e"
+  ],
+  "missionservice/ReceiveMissionPassRewards": [
+   "/apb.api.mission.MissionService/ReceiveMissionPassRewards",
+   "ReceiveMissionPassRewardsRequest",
+   "ReceiveMissionPassRewardsResponse",
+   "mission.proto",
+   true,
+   "internal/service/mission.go:98",
+   "aebb3c29fa7e943868f2afcad3d07815a74be87fea94ca9399ead04df6c7b74c"
+  ],
+  "missionservice/ReceiveMissionRewardsById": [
+   "/apb.api.mission.MissionService/ReceiveMissionRewardsById",
+   "ReceiveMissionRewardsByIdRequest",
+   "ReceiveMissionRewardsResponse",
+   "mission.proto",
+   true,
+   "internal/service/mission.go:27",
+   "6e24ed698e316cd39743ea2a5501f225968c8b69d1b72bb6824c813ff4eb668e"
+  ],
+  "missionservice/UpdateMissionProgress": [
+   "/apb.api.mission.MissionService/UpdateMissionProgress",
+   "UpdateMissionProgressRequest",
+   "UpdateMissionProgressResponse",
+   "mission.proto",
+   true,
+   "internal/service/mission.go:141",
+   "5b7922d75dfd84408ce7cc876cda25073d13ca01250cf7c20d1e8bf697e2205e"
+  ],
+  "movieservice/SaveViewedMovie": [
+   "/apb.api.movie.MovieService/SaveViewedMovie",
+   "SaveViewedMovieRequest",
+   "SaveViewedMovieResponse",
+   "movie.proto",
+   true,
+   "internal/service/movie.go:23",
+   "3be32eb3c1f0960a2da0f86e91b9972e9289826e26bd353ed9acf88bab38a882"
+  ],
+  "navicutinservice/RegisterPlayed": [
+   "/apb.api.navicutin.NaviCutInService/RegisterPlayed",
+   "RegisterPlayedRequest",
+   "RegisterPlayedResponse",
+   "navicutin.proto",
+   true,
+   "internal/service/navicutin.go:22",
+   "fa4ac685b45f9afabe0e704a9bce95c046807b432365d48de6fd88686d02173e"
+  ],
+  "notificationservice/GetHeaderNotification": [
+   "/apb.api.notification.NotificationService/GetHeaderNotification",
+   "google.protobuf.Empty",
+   "GetHeaderNotificationResponse",
+   "notification.proto",
+   true,
+   "internal/service/notification.go:26",
+   "5f6506c63621f5768a5d74d633ff73f8d6dcbefe4a198983d91d3922778f47df"
+  ],
+  "omikujiservice/OmikujiDraw": [
+   "/apb.api.omikuji.OmikujiService/OmikujiDraw",
+   "OmikujiDrawRequest",
+   "OmikujiDrawResponse",
+   "omikuji.proto",
+   true,
+   "internal/service/omikuji.go:25",
+   "9f8c342fff062ab4d822dfd8e5b58295e12c2ce83e2e3fc917612d52620e42ac"
+  ],
+  "partsservice/CopyPreset": [
+   "/apb.api.parts.PartsService/CopyPreset",
+   "PartsCopyPresetRequest",
+   "PartsCopyPresetResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:377",
+   "08ccbe3db82f4d8a81334327d85e273d9cd651d82f6a0b5bb28fa284ce2ea553"
+  ],
+  "partsservice/Enhance": [
+   "/apb.api.parts.PartsService/Enhance",
+   "PartsEnhanceRequest",
+   "PartsEnhanceResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:140",
+   "0b017d3170ea7050808cb4fb30621a60239f1efaf5af7d1ae70cb426db6d8996"
+  ],
+  "partsservice/Protect": [
+   "/apb.api.parts.PartsService/Protect",
+   "PartsProtectRequest",
+   "PartsProtectResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:34",
+   "51f5a07e7e3af393fe715e0cd973873843d52a07443041cbd173f91a4c09f293"
+  ],
+  "partsservice/RemovePreset": [
+   "/apb.api.parts.PartsService/RemovePreset",
+   "PartsRemovePresetRequest",
+   "PartsRemovePresetResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:401",
+   "64856a319e324b3e06223c45a711c78a400a223b8b6255e341a006898d989597"
+  ],
+  "partsservice/ReplacePreset": [
+   "/apb.api.parts.PartsService/ReplacePreset",
+   "PartsReplacePresetRequest",
+   "PartsReplacePresetResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:294",
+   "7780faa4721eb91cada7acb8f50446b1b90e748c3697fcdc93201e33bd585d1c"
+  ],
+  "partsservice/Sell": [
+   "/apb.api.parts.PartsService/Sell",
+   "PartsSellRequest",
+   "PartsSellResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:84",
+   "bb17392037eca75fb0a9a8d54c47633a3a2a68baa2ff2cf98c183dd817e8442b"
+  ],
+  "partsservice/Unprotect": [
+   "/apb.api.parts.PartsService/Unprotect",
+   "PartsUnprotectRequest",
+   "PartsUnprotectResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:59",
+   "17cbb13d30eb62d40b1d11d6b17b1bbda5d7d9e3a06aeb9b5acb444b99dc0326"
+  ],
+  "partsservice/UpdatePresetName": [
+   "/apb.api.parts.PartsService/UpdatePresetName",
+   "PartsUpdatePresetNameRequest",
+   "PartsUpdatePresetNameResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:317",
+   "8696c12615ea795a1876df6bbdff2659bdaa8b7d24564cb70346fe3944c3f449"
+  ],
+  "partsservice/UpdatePresetTagName": [
+   "/apb.api.parts.PartsService/UpdatePresetTagName",
+   "PartsUpdatePresetTagNameRequest",
+   "PartsUpdatePresetTagNameResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:357",
+   "0d464471205d6c645156592d161710f1ecd2b109a0fbafbf8e1c3f6d5d2ec3f6"
+  ],
+  "partsservice/UpdatePresetTagNumber": [
+   "/apb.api.parts.PartsService/UpdatePresetTagNumber",
+   "PartsUpdatePresetTagNumberRequest",
+   "PartsUpdatePresetTagNumberResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:337",
+   "24223ee0c1996845b7841827f731b40d9a5497573bbbc315311102249e62cb1b"
+  ],
+  "portalcageservice/GetDropItem": [
+   "/apb.api.portalcage.PortalCageService/GetDropItem",
+   "google.protobuf.Empty",
+   "GetDropItemResponse",
+   "portalcage.proto",
+   true,
+   "internal/service/portalcage.go:56",
+   "2865b46fe42fd3e91ea7df84d65266951f9dcec42f2d44484f0ec576269fa6d0"
+  ],
+  "portalcageservice/UpdatePortalCageSceneProgress": [
+   "/apb.api.portalcage.PortalCageService/UpdatePortalCageSceneProgress",
+   "UpdatePortalCageSceneProgressRequest",
+   "UpdatePortalCageSceneProgressResponse",
+   "portalcage.proto",
+   true,
+   "internal/service/portalcage.go:29",
+   "89a72dc34efd5e0df46b4658c650aa861bf694c86649ba39f8b4d4355107eb0d"
+  ],
+  "pvpservice/FinishBattle": [
+   "/apb.api.pvp.PvpService/FinishBattle",
+   "FinishBattleRequest",
+   "FinishBattleResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp_battle.go:112",
+   "8a03fb93cec29dba34bd5beca22be9ade4f34e0ded14bac87e45f2fd261d2ef6"
+  ],
+  "pvpservice/GetAttackLogList": [
+   "/apb.api.pvp.PvpService/GetAttackLogList",
+   "google.protobuf.Empty",
+   "GetAttackLogListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp.go:225",
+   "688aab0c5ad2a9328339bd3ed34d0af3b41c31b092dbf1e5708808d39ec8f0dd"
+  ],
+  "pvpservice/GetDefenseLogList": [
+   "/apb.api.pvp.PvpService/GetDefenseLogList",
+   "google.protobuf.Empty",
+   "GetDefenseLogListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp.go:250",
+   "6281142eea34a2f27fb581c9564ad3a1a6676fe7d5835ac4706ed6424662668b"
+  ],
+  "pvpservice/GetMatchingList": [
+   "/apb.api.pvp.PvpService/GetMatchingList",
+   "google.protobuf.Empty",
+   "GetMatchingListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp_matching.go:24",
+   "68e8271c1362c6adfc0da6969ffa5e234dcf2adc5b99ae3b9453dfbbf2375eed"
+  ],
+  "pvpservice/GetRanking": [
+   "/apb.api.pvp.PvpService/GetRanking",
+   "GetRankingRequest",
+   "GetRankingResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp.go:127",
+   "f8178d6264cb3b8f5a17e07752acd2ab9a06ea1fce509c5b08e3a9e83f6ed2ee"
+  ],
+  "pvpservice/GetSeasonResult": [
+   "/apb.api.pvp.PvpService/GetSeasonResult",
+   "google.protobuf.Empty",
+   "GetSeasonResultResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp.go:199",
+   "cfb4400a0420df546ca3e26754d69fe4efbf559121ec06b4e1d570a2002f1d0f"
+  ],
+  "pvpservice/GetTopData": [
+   "/apb.api.pvp.PvpService/GetTopData",
+   "google.protobuf.Empty",
+   "GetTopDataResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp.go:94",
+   "bd98d6d7de0d236262ac2195d1f55b54538e165ac7bc725a5103baff0cc05c63"
+  ],
+  "pvpservice/StartBattle": [
+   "/apb.api.pvp.PvpService/StartBattle",
+   "StartBattleRequest",
+   "StartBattleResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp_battle.go:34",
+   "ddcf7ed833a01c7868f4ddf75a5fdcd8940b61d5081c5341d9187f6195eb0981"
+  ],
+  "pvpservice/UpdateMatchingList": [
+   "/apb.api.pvp.PvpService/UpdateMatchingList",
+   "google.protobuf.Empty",
+   "UpdateMatchingListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/pvp_matching.go:56",
+   "5b9fcce549fdf261373ac28f167c630506d44f60a85453ca8f7950adb52115b6"
+  ],
+  "questservice/FinishAutoOrbit": [
+   "/apb.api.quest.QuestService/FinishAutoOrbit",
+   "google.protobuf.Empty",
+   "FinishAutoOrbitResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:221",
+   "2c875bc23cf7431bf1a3576cdc3bd20c5f7bdb026fe64281ae55e262af4fa0f3"
+  ],
+  "questservice/FinishEventQuest": [
+   "/apb.api.quest.QuestService/FinishEventQuest",
+   "FinishEventQuestRequest",
+   "FinishEventQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:47",
+   "2d39f39f159b5884c4989d0b7f5418c54df5b8ab4c2ec8fecfc246d48285fd66"
+  ],
+  "questservice/FinishExtraQuest": [
+   "/apb.api.quest.QuestService/FinishExtraQuest",
+   "FinishExtraQuestRequest",
+   "FinishExtraQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:43",
+   "2ab9774ac962ecb1218ad5369803db839cf0c2133366725007950560790aff0b"
+  ],
+  "questservice/FinishMainQuest": [
+   "/apb.api.quest.QuestService/FinishMainQuest",
+   "FinishMainQuestRequest",
+   "FinishMainQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:148",
+   "f800ffeb01fc77941723f496370d4c963d14e0fc9190b9d90f5f578a73dd1638"
+  ],
+  "questservice/ReceiveDailyQuestGroupCompleteReward": [
+   "/apb.api.quest.QuestService/ReceiveDailyQuestGroupCompleteReward",
+   "google.protobuf.Empty",
+   "ReceiveDailyQuestGroupCompleteRewardResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_daily_group.go:36",
+   "c3c0e7fe6c87059a4b6afd8137f500c17f616c0c80b5df1e357e2453027af7e1"
+  ],
+  "questservice/ReceiveTowerAccumulationReward": [
+   "/apb.api.quest.QuestService/ReceiveTowerAccumulationReward",
+   "ReceiveTowerAccumulationRewardRequest",
+   "ReceiveTowerAccumulationRewardResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_tower.go:14",
+   "994116528133c877d687d18012f37134e35dfe0a64531f0d0156cd20cb957240"
+  ],
+  "questservice/ResetLimitContentQuestProgress": [
+   "/apb.api.quest.QuestService/ResetLimitContentQuestProgress",
+   "ResetLimitContentQuestProgressRequest",
+   "ResetLimitContentQuestProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:405",
+   "4ab65ccfccc7b13062e1e2610587ee0bbb320578ed36a6471f99d143becbae89"
+  ],
+  "questservice/RestartEventQuest": [
+   "/apb.api.quest.QuestService/RestartEventQuest",
+   "RestartEventQuestRequest",
+   "RestartEventQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:89",
+   "87ae52a957bdb704737dd5aa3bbd1a7ea5875ea224620f7c21c95e22abea5c64"
+  ],
+  "questservice/RestartExtraQuest": [
+   "/apb.api.quest.QuestService/RestartExtraQuest",
+   "RestartExtraQuestRequest",
+   "RestartExtraQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:74",
+   "dca829409b3f777792dfa0854bd53cc13a672402d395f7e8b4d8ccdc8416ac95"
+  ],
+  "questservice/RestartMainQuest": [
+   "/apb.api.quest.QuestService/RestartMainQuest",
+   "RestartMainQuestRequest",
+   "RestartMainQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:191",
+   "987453ce6424fc245e607f4d4130695521eb480227ef38357d570d98b2d44ac5"
+  ],
+  "questservice/SetAutoSaleSetting": [
+   "/apb.api.quest.QuestService/SetAutoSaleSetting",
+   "SetAutoSaleSettingRequest",
+   "SetAutoSaleSettingResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:435",
+   "592681d8d326808deea58084e295456de6ab2ad77692467dc7a4bf55b1992382"
+  ],
+  "questservice/SetQuestSceneChoice": [
+   "/apb.api.quest.QuestService/SetQuestSceneChoice",
+   "SetQuestSceneChoiceRequest",
+   "SetQuestSceneChoiceResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:383",
+   "18dbd895a62e4254a14d421ff761d1545962d39ec69465735a5cea5fd4d6bc1a"
+  ],
+  "questservice/SetRoute": [
+   "/apb.api.quest.QuestService/SetRoute",
+   "SetRouteRequest",
+   "SetRouteResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:357",
+   "1418fce0984a7fc534eab631c2d9c32ceaa0c3e9aee804f07148f66376737ace"
+  ],
+  "questservice/SkipQuest": [
+   "/apb.api.quest.QuestService/SkipQuest",
+   "SkipQuestRequest",
+   "SkipQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:248",
+   "e487ffe7b7f98cb0f7b3d4fa2fd486bf89c308d414d76b6d27aeb8f88bbf26a8"
+  ],
+  "questservice/SkipQuestBulk": [
+   "/apb.api.quest.QuestService/SkipQuestBulk",
+   "SkipQuestBulkRequest",
+   "SkipQuestBulkResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:268",
+   "878e51757e6f2e37a5fbf5cb10b3e9ca1770618e01da975690c467e96cb4db63"
+  ],
+  "questservice/StartEventQuest": [
+   "/apb.api.quest.QuestService/StartEventQuest",
+   "StartEventQuestRequest",
+   "StartEventQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:17",
+   "3500b5785cfdb093ad9d0f63a4a4d29eb67eff2b0fcedfcb6c41dd5eab0d9d19"
+  ],
+  "questservice/StartExtraQuest": [
+   "/apb.api.quest.QuestService/StartExtraQuest",
+   "StartExtraQuestRequest",
+   "StartExtraQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:15",
+   "2e1b96f4dd6a1f3f222c409c4ad4870b89eb357b767d3a82b11eba3f63cb72f3"
+  ],
+  "questservice/StartGuerrillaFreeOpen": [
+   "/apb.api.quest.QuestService/StartGuerrillaFreeOpen",
+   "google.protobuf.Empty",
+   "StartGuerrillaFreeOpenResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:121",
+   "5045984c85b16f439d8b808620fae6cb2763de325843bb9c97e9e259c8e116e6"
+  ],
+  "questservice/StartMainQuest": [
+   "/apb.api.quest.QuestService/StartMainQuest",
+   "StartMainQuestRequest",
+   "StartMainQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:77",
+   "72241f1efba1f4a7d4732b4c6fadcfff3aecf79776930adf83cb62ab9237f2b7"
+  ],
+  "questservice/UpdateEventQuestSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateEventQuestSceneProgress",
+   "UpdateEventQuestSceneProgressRequest",
+   "UpdateEventQuestSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:106",
+   "b16cd578fa22daa202395c84406541ca767804181bae166f5483b864a9aa06a5"
+  ],
+  "questservice/UpdateExtraQuestSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateExtraQuestSceneProgress",
+   "UpdateExtraQuestSceneProgressRequest",
+   "UpdateExtraQuestSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:104",
+   "0ff7b1d0ba9ed1f8be807b8ad39613582414f96847de2f0d14a41218973d8213"
+  ],
+  "questservice/UpdateMainFlowSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateMainFlowSceneProgress",
+   "UpdateMainFlowSceneProgressRequest",
+   "UpdateMainFlowSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:32",
+   "1573ac03ef13143ec8b39ee09f5e1631704f63680082ec386c7636fd36ace696"
+  ],
+  "questservice/UpdateMainQuestSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateMainQuestSceneProgress",
+   "UpdateMainQuestSceneProgressRequest",
+   "UpdateMainQuestSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:62",
+   "4e1653f8681e8427a064ea0c3d88ab05b99cad02444b93181111b62612a4d1df"
+  ],
+  "questservice/UpdateReplayFlowSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateReplayFlowSceneProgress",
+   "UpdateReplayFlowSceneProgressRequest",
+   "UpdateReplayFlowSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:47",
+   "9ec92c510b13b6742ceb16320351d195cbcd926fafc2b2f65ce5266512ba3c4a"
+  ],
+  "rewardservice/ReceiveBigHuntReward": [
+   "/apb.api.reward.RewardService/ReceiveBigHuntReward",
+   "google.protobuf.Empty",
+   "ReceiveBigHuntRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/reward.go:38",
+   "b96bfe69bfbc05c992c2f716a644e555d6c7b74e08ebe73ecd239f1b6b978af1"
+  ],
+  "rewardservice/ReceiveLabyrinthSeasonReward": [
+   "/apb.api.reward.RewardService/ReceiveLabyrinthSeasonReward",
+   "google.protobuf.Empty",
+   "ReceiveLabyrinthSeasonRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/reward.go:124",
+   "56ea1fc33d7ee33537ed9a95ce0b41d4af6ad6e7dbdd0a6683b52fcd84b5a2f9"
+  ],
+  "rewardservice/ReceiveMissionPassRemainingReward": [
+   "/apb.api.reward.RewardService/ReceiveMissionPassRemainingReward",
+   "google.protobuf.Empty",
+   "ReceiveMissionPassRemainingRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/reward.go:131",
+   "c9343b7e9fef68c74ecdc54495c10861ccffa4404befa65d778732ab57d9241e"
+  ],
+  "rewardservice/ReceivePvpReward": [
+   "/apb.api.reward.RewardService/ReceivePvpReward",
+   "google.protobuf.Empty",
+   "ReceivePvpRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/reward_pvp.go:30",
+   "4c689386f613d9c58b49b2226856c8af382d16e546f47b51252576e103eb2740"
+  ],
+  "shopservice/Buy": [
+   "/apb.api.shop.ShopService/Buy",
+   "BuyRequest",
+   "BuyResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:32",
+   "a6da4c11f04e92af0e848c3a6d02e7f49a3c204c889fcd59ffd34e7d462517cc"
+  ],
+  "shopservice/CreatePurchaseTransaction": [
+   "/apb.api.shop.ShopService/CreatePurchaseTransaction",
+   "CreatePurchaseTransactionRequest",
+   "CreatePurchaseTransactionResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:164",
+   "fab69b9a1faf24d02a0b692d4a79a98e52b380ef6d49c2e1f97cc0d85e8f37c5"
+  ],
+  "shopservice/GetCesaLimit": [
+   "/apb.api.shop.ShopService/GetCesaLimit",
+   "google.protobuf.Empty",
+   "GetCesaLimitResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:157",
+   "34e59080e924ecec459ff12bdd29e1daf3d6350f7b43ce08dffc6b97a66cddc6"
+  ],
+  "shopservice/PurchaseGooglePlayStoreProduct": [
+   "/apb.api.shop.ShopService/PurchaseGooglePlayStoreProduct",
+   "PurchaseGooglePlayStoreProductRequest",
+   "PurchaseGooglePlayStoreProductResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:225",
+   "3719c6706708ef6dd67f1aeefc617e28d4f200eb615c154154a62cc919a18e9a"
+  ],
+  "shopservice/RefreshUserData": [
+   "/apb.api.shop.ShopService/RefreshUserData",
+   "RefreshRequest",
+   "RefreshResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:107",
+   "73f7c0ae7c42832e35f78550374e4947869ff37d20493db3007c492a15fc7da9"
+  ],
+  "sidestoryquestservice/MoveSideStoryQuestProgress": [
+   "/apb.api.sidestoryquest.SideStoryQuestService/MoveSideStoryQuestProgress",
+   "MoveSideStoryQuestRequest",
+   "MoveSideStoryQuestResponse",
+   "sidestoryquest.proto",
+   true,
+   "internal/service/quest_sidestory.go:84",
+   "4a138f570b6c5a2d9ce8857e5c711b3a5798c298cebb99d44ed1c8d1ddccc4f5"
+  ],
+  "sidestoryquestservice/UpdateSideStoryQuestSceneProgress": [
+   "/apb.api.sidestoryquest.SideStoryQuestService/UpdateSideStoryQuestSceneProgress",
+   "UpdateSideStoryQuestSceneProgressRequest",
+   "UpdateSideStoryQuestSceneProgressResponse",
+   "sidestoryquest.proto",
+   true,
+   "internal/service/quest_sidestory.go:121",
+   "4456a4627676225373d3eecad694b343582137a49b3f3c77484eec7238ee06a2"
+  ],
+  "tutorialservice/SetTutorialProgress": [
+   "/apb.api.tutorial.TutorialService/SetTutorialProgress",
+   "SetTutorialProgressRequest",
+   "SetTutorialProgressResponse",
+   "tutorial.proto",
+   true,
+   "internal/service/tutorial.go:27",
+   "18711a7fb5afcc621ccd50fdcc3f16fd29e27f9b0cbf0ac797a97c5aaab7a4b5"
+  ],
+  "tutorialservice/SetTutorialProgressAndReplaceDeck": [
+   "/apb.api.tutorial.TutorialService/SetTutorialProgressAndReplaceDeck",
+   "SetTutorialProgressAndReplaceDeckRequest",
+   "SetTutorialProgressAndReplaceDeckResponse",
+   "tutorial.proto",
+   true,
+   "internal/service/tutorial.go:64",
+   "b0d0bf4d2e4028de1aa08c54c8fc7914fca1922e44bbc243e6e3e3a556ab4e0a"
+  ],
+  "userservice/Auth": [
+   "/apb.api.user.UserService/Auth",
+   "AuthUserRequest",
+   "AuthUserResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:71",
+   "4481381e356bee43f857ec202fbe926282afd9cc4bad3697eae788e5adbbdc1e"
+  ],
+  "userservice/CheckTransferSetting": [
+   "/apb.api.user.UserService/CheckTransferSetting",
+   "google.protobuf.Empty",
+   "CheckTransferSettingResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:338",
+   "1229785f6c6a39ca6ef59940e24a32cd5012dc20fe11e462dc737b0aaf8f6001"
+  ],
+  "userservice/GameStart": [
+   "/apb.api.user.UserService/GameStart",
+   "google.protobuf.Empty",
+   "GameStartResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:111",
+   "65d96b0c83abf0e4f4dd0cbf4d81b93f79dda647932d339903753ca07ee4ec33"
+  ],
+  "userservice/GetAndroidArgs": [
+   "/apb.api.user.UserService/GetAndroidArgs",
+   "GetAndroidArgsRequest",
+   "GetAndroidArgsResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:325",
+   "0ffa5bf5ff6b3849d67d7e4b2d5f7511c9b1002b8355e82f0525b9ada8ce7326"
+  ],
+  "userservice/GetBackupToken": [
+   "/apb.api.user.UserService/GetBackupToken",
+   "GetBackupTokenRequest",
+   "GetBackupTokenResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:329",
+   "4f7a858d665c7248ab17d45c77daea823056e66220dcc6eacb809068d5cf010d"
+  ],
+  "userservice/GetBirthYearMonth": [
+   "/apb.api.user.UserService/GetBirthYearMonth",
+   "google.protobuf.Empty",
+   "GetBirthYearMonthResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:295",
+   "e1c1ecaaa3193db640664f24dda432520c85ad1cefa6cebd53bb594b88f4a571"
+  ],
+  "userservice/GetChargeMoney": [
+   "/apb.api.user.UserService/GetChargeMoney",
+   "google.protobuf.Empty",
+   "GetChargeMoneyResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:304",
+   "a39f96b5ef1502b7b37ebfe1895ffc071a26523fac0193e471ea0a9f65ec5e2e"
+  ],
+  "userservice/GetUserGamePlayNote": [
+   "/apb.api.user.UserService/GetUserGamePlayNote",
+   "GetUserGamePlayNoteRequest",
+   "GetUserGamePlayNoteResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:342",
+   "304420d051b4d28edae700b90e7a291e4706f798969a9de6ad8f672facf4f041"
+  ],
+  "userservice/GetUserProfile": [
+   "/apb.api.user.UserService/GetUserProfile",
+   "GetUserProfileRequest",
+   "GetUserProfileResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:193",
+   "05dbecbe16da637db3c8dd56945e19f17e0d595c9e5bcb51cc27aeb0fe79cf9b"
+  ],
+  "userservice/RegisterUser": [
+   "/apb.api.user.UserService/RegisterUser",
+   "RegisterUserRequest",
+   "RegisterUserResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:47",
+   "cbb2425a2dd2d7f257534cac261e83a85df17baa4d95f28c035250ccd785b987"
+  ],
+  "userservice/SetAppleAccount": [
+   "/apb.api.user.UserService/SetAppleAccount",
+   "SetAppleAccountRequest",
+   "SetAppleAccountResponse",
+   "user.proto",
+   true,
+   "",
+   ""
+  ],
+  "userservice/SetBirthYearMonth": [
+   "/apb.api.user.UserService/SetBirthYearMonth",
+   "SetBirthYearMonthRequest",
+   "SetBirthYearMonthResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:282",
+   "e272b25debb64384c9521254fa61da10c9380d42b88a35668fd03d8307774f0a"
+  ],
+  "userservice/SetFacebookAccount": [
+   "/apb.api.user.UserService/SetFacebookAccount",
+   "SetFacebookAccountRequest",
+   "SetFacebookAccountResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:392",
+   "4fa23b029732d5a56fdd3fcd17b510b2ac79fe4865aa3470356041583598425b"
+  ],
+  "userservice/SetUserFavoriteCostumeId": [
+   "/apb.api.user.UserService/SetUserFavoriteCostumeId",
+   "SetUserFavoriteCostumeIdRequest",
+   "SetUserFavoriteCostumeIdResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:179",
+   "24944b13bee84e7bf5c05b265a1d95094a5f7ec21b48cf927fe9fdb5ac97cd69"
+  ],
+  "userservice/SetUserMessage": [
+   "/apb.api.user.UserService/SetUserMessage",
+   "SetUserMessageRequest",
+   "SetUserMessageResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:165",
+   "c8f680528c22036ae8826a6c6caca0112ecd32c31c91b649ef8bd02b1721427e"
+  ],
+  "userservice/SetUserName": [
+   "/apb.api.user.UserService/SetUserName",
+   "SetUserNameRequest",
+   "SetUserNameResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:151",
+   "8984dd0ef24aae1a7a4f58b7a254b7eecf922a6db04d34d570c92f5893d056f1"
+  ],
+  "userservice/SetUserSetting": [
+   "/apb.api.user.UserService/SetUserSetting",
+   "SetUserSettingRequest",
+   "SetUserSettingResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:313",
+   "d82c475921987da2f5f70665dd4db441986499a574fd0ebdb546b7d845c320da"
+  ],
+  "userservice/TransferUser": [
+   "/apb.api.user.UserService/TransferUser",
+   "TransferUserRequest",
+   "TransferUserResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:135",
+   "15d50b9b81b57010bbc0578b258e39690254c110fe05ddec4e2ab041281e536a"
+  ],
+  "userservice/TransferUserByApple": [
+   "/apb.api.user.UserService/TransferUserByApple",
+   "TransferUserByAppleRequest",
+   "TransferUserByAppleResponse",
+   "user.proto",
+   true,
+   "",
+   ""
+  ],
+  "userservice/TransferUserByFacebook": [
+   "/apb.api.user.UserService/TransferUserByFacebook",
+   "TransferUserByFacebookRequest",
+   "TransferUserByFacebookResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:419",
+   "57b62bfd8c0ccb33b6ff9276a8fdde398c64e014f38c5434e1ddaedf10db17dd"
+  ],
+  "userservice/UnsetFacebookAccount": [
+   "/apb.api.user.UserService/UnsetFacebookAccount",
+   "google.protobuf.Empty",
+   "UnsetFacebookAccountResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:408",
+   "4956f5c64da7d597b840c46250796ee8a449027f0089079905fb76597da8abca"
+  ],
+  "weaponservice/Awaken": [
+   "/apb.api.weapon.WeaponService/Awaken",
+   "WeaponAwakenRequest",
+   "WeaponAwakenResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:920",
+   "cb4adc7634e93b28d3e7cb78d98259262260a83c62c138110f372b7a441729f6"
+  ],
+  "weaponservice/EnhanceAbility": [
+   "/apb.api.weapon.WeaponService/EnhanceAbility",
+   "EnhanceAbilityRequest",
+   "EnhanceAbilityResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:455",
+   "67ad3843abaefb17130b2f0b1c99f71a2169e60eaf1666c82a02a2440aec10eb"
+  ],
+  "weaponservice/EnhanceByMaterial": [
+   "/apb.api.weapon.WeaponService/EnhanceByMaterial",
+   "EnhanceByMaterialRequest",
+   "EnhanceByMaterialResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:79",
+   "8e78161c812fa00b8ddfef0ceba4218fcf8e4f338c0007200df79c2d382aa8c9"
+  ],
+  "weaponservice/EnhanceByWeapon": [
+   "/apb.api.weapon.WeaponService/EnhanceByWeapon",
+   "EnhanceByWeaponRequest",
+   "EnhanceByWeaponResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:731",
+   "d6ec7d37edc62117d34add30dde0e8da2a3703dc8aca1daad8304459ae09e7b8"
+  ],
+  "weaponservice/EnhanceSkill": [
+   "/apb.api.weapon.WeaponService/EnhanceSkill",
+   "EnhanceSkillRequest",
+   "EnhanceSkillResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:352",
+   "933f791b61425638a235e96db995e1dd84c0deebf51c50981c6d5060ca2d1b65"
+  ],
+  "weaponservice/Evolve": [
+   "/apb.api.weapon.WeaponService/Evolve",
+   "EvolveRequest",
+   "EvolveResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:229",
+   "23bdde4187f029e61724de8e597c51e1d440e96b57bbc2e65ff2347f02c95cfb"
+  ],
+  "weaponservice/LimitBreakByMaterial": [
+   "/apb.api.weapon.WeaponService/LimitBreakByMaterial",
+   "LimitBreakByMaterialRequest",
+   "LimitBreakByMaterialResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:557",
+   "b312fd9ba8ed892336400397e398fb1324e5b54565c8ce7533980c7a6923cf71"
+  ],
+  "weaponservice/LimitBreakByWeapon": [
+   "/apb.api.weapon.WeaponService/LimitBreakByWeapon",
+   "LimitBreakByWeaponRequest",
+   "LimitBreakByWeaponResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:635",
+   "1e421501fbc039b66a7c7b198a202ca2f1be05d1e0fb54a123f45bfa3e2219e2"
+  ],
+  "weaponservice/Protect": [
+   "/apb.api.weapon.WeaponService/Protect",
+   "ProtectRequest",
+   "ProtectResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:29",
+   "5538ccbe38b0d87016d8e28b843bf3549d9eab6ecc95a795b1e46e6db517156d"
+  ],
+  "weaponservice/Sell": [
+   "/apb.api.weapon.WeaponService/Sell",
+   "SellRequest",
+   "SellResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:178",
+   "07bd65ff6a773a6827b4722c3876b2456206d0f9d46f23864bdc39dc791d6199"
+  ],
+  "weaponservice/Unprotect": [
+   "/apb.api.weapon.WeaponService/Unprotect",
+   "UnprotectRequest",
+   "UnprotectResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:54",
+   "45afe6da950848cb6c0dd7856e6ca5990fd0707a646f65bb94ab76bbd08367b7"
+  ]
+ },
+ "lunar_schemas": {
+  "banner.proto": "754a765f661684fc515be4cbe03b8b93e56d9fe570f98ba3d17e94e1632c4fff",
+  "battle.proto": "dc52840512ac261e800380fd6ae232925f6e72fa47e0257f21bfa380b0b43565",
+  "bighunt.proto": "d5c2393f5bfd480efc5d322c69422c808207e60057e2f217c5aaa5996f014989",
+  "cageornament.proto": "13395c672147a6aed7016a22247a1b093a5d9cf6062f318d17eeb26d25272ef6",
+  "character.proto": "1e3b2c6cd4d5e447d99b30eabfa86fe9f50debb81e43a6616e7e250e0b48c5c8",
+  "characterboard.proto": "3cd51f3cdf41e9261120b46b0cde025fe2390d3f1f81489d71412316074858db",
+  "characterviewer.proto": "79854e836b834b7b45c60b254c507353548f1f3f20e3a41b49065c3653794ec8",
+  "companion.proto": "803f815f15b50cf9c9f41712fc1508666e5e4c4447b5142db5e0ff3440cb9b92",
+  "config.proto": "825aef3c2dc0fdd0598eaf36162dcb6a338c37958e242f8ddffb0bc9aaf75d6e",
+  "consumableitem.proto": "14b2f19def1b050aa1f7cf43973585401296a99924a7342f9ba9b2a041d736fa",
+  "contentsstory.proto": "c0dd2d7bc186ab4cc9251b3ad76451b045c4669a96e840dd717d37fe36e44405",
+  "costume.proto": "02da6f848e3dd690f98b13f1a9655dafa4356bd74911b23a78c0cafa058e64d1",
+  "data.proto": "d788f0076fad92131a681ffe29767eeea4942618caec252325e6bb225d13cafe",
+  "deck.proto": "bb29cafe3d8837663228741b2524b8262910c103009b0a8367406be8c421cc78",
+  "dokan.proto": "76e771ccc2b8ea6e572cb5887759e78626bcaa18bfc77fe10623d84e8133b010",
+  "explore.proto": "cd3798f81bd13dfbe1d9663b10a26dfad59c68bd7ff38355efba844f3288bd80",
+  "friend.proto": "59f34ca1f536335e39e59a6f04c68aed7d95a84b123f92721ece08f4e23af1a7",
+  "gacha.proto": "2ade1d79b0b194cd665d202613ebf45bf4b52cbbc685a2817f2224ab57d32917",
+  "gameplay.proto": "3d9d8c7bbb76cb5289d38cb722d44a0a7adab7c573d95ed33d581676e8e532b7",
+  "gift.proto": "2b3658ba4a3684d0ace82d474d29c38e07153e7f0ebe692ae79cec7da015deb8",
+  "gimmick.proto": "8f34e22b94a1a9ee35facc634be63fbada1605397a70706898ccdf7ddf7077d6",
+  "individualpop.proto": "2a0435daa4f124c3c92ac3a98d6bf7870c726d72ef67e4904f775f84ec644d13",
+  "labyrinth.proto": "332d40e938a7c75d064f390de0f3257c6eb3419c40b35e4f0d257606e22cd541",
+  "loginbonus.proto": "8fe9aabe289dd9a2f713313b662523c9f3f13165f97c50d059fca1e8ae156b59",
+  "material.proto": "4d3f6b7b366aa9efd6ee48a80b9012786470e6b4f19c3d73e8d239f81cd84158",
+  "mission.proto": "5490fefc384885d9d28ee78e70e84d865a8d60bf420211beb089b7a50d6506d4",
+  "movie.proto": "fe564fa4a0bd5232959417912a044f512fc31830a628017fc1e17a5ca230ca20",
+  "navicutin.proto": "b255d511bcc6d1f12748a3ce9ba06caf660545ed75d2c1a135141f4f0c7b9d8a",
+  "notification.proto": "ce758f0d6f577203d8606fd4eb72774a5dc5e93c6a5c6e8dae01dbde529b463a",
+  "omikuji.proto": "fef6d6f6a5163dcd9f6264593bb1052781995f02c357dc38d1b299f505e1420f",
+  "parts.proto": "8155a143b29261cff4fecfb6aaf4bc80534f1de252bee786d5d4b8798ddaf08a",
+  "portalcage.proto": "bdb6266e51a0a54af35f8380eec556edf1cc2d3bbbb135e24042635e7d1ed915",
+  "pvp.proto": "6675d3fbc5c4904db8a8b367361a580ecd9f5a7a820026a9c6ccdfdf6ed39a23",
+  "quest.proto": "e0cce3c9319e8526cc223eae8adb9e1286f6aaa355c9df54abea5f477b4809a6",
+  "reward.proto": "2884a7682db088df37d06783b7d05e7bd41efee70daef00f62b502022d88d6c7",
+  "shop.proto": "18637d670392f77d4ab0d13f1cc13459a97960591a969a7e66544b273b401ed6",
+  "sidestoryquest.proto": "70fcb06e047d4b2a4d3b9bb0e18e0296f7931bbb34c723e157a9edfdb8e9975b",
+  "tutorial.proto": "d6d2fb3344a9c7f7272e8a2d6b493b347a6cb1711cb1345cea4f9c82eec6130a",
+  "user.proto": "58d6ff5117e256197184ba552e582709819bd48d797edd9b3b45b6b9c3494f52",
+  "weapon.proto": "32e55e24f7f469fc93a4ec8669a81fd52a54744b126271b6e0d5d69f7a88bffe"
+ },
+ "metadata_sha256": "d8d394028474cb70eab0be03f2adf5772d82a7bf76c29217ee14c676fd5f0cf0",
+ "pins": {
+  "bunker": "8bc81415e47fbb34c0e51c0426d3068046604dfe",
+  "lunar": "9e88aebf39a9c0969582cc24043d7c0d004905a0",
+  "rc1": "eaa62c40dcbfc464ff6f5d1b9139463c3b21071c"
+ },
+ "rc1": {
+  "bannerservice/GetMamaBanner": [
+   "/apb.api.banner.BannerService/GetMamaBanner",
+   "GetMamaBannerRequest",
+   "GetMamaBannerResponse",
+   "banner.proto",
+   true,
+   "internal/service/banner.go:25",
+   "c4303305966b8b4e3028611951effe32ccadbd3b70e369484ed2a2f047d48ba6"
+  ],
+  "battleservice/FinishWave": [
+   "/apb.api.battle.BattleService/FinishWave",
+   "FinishWaveRequest",
+   "FinishWaveResponse",
+   "battle.proto",
+   true,
+   "internal/service/battle.go:37",
+   "5954e4ec410b9cdaaec939d4f05950a9c83839bf586480d257bb79ee4fa1e449"
+  ],
+  "battleservice/StartWave": [
+   "/apb.api.battle.BattleService/StartWave",
+   "StartWaveRequest",
+   "StartWaveResponse",
+   "battle.proto",
+   true,
+   "internal/service/battle.go:23",
+   "798a1280d27f905113cd44baa64c6bf65c80f0990f870f0f7de05e32955f3e2b"
+  ],
+  "bighuntservice/FinishBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/FinishBigHuntQuest",
+   "FinishBigHuntQuestRequest",
+   "FinishBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:99",
+   "734c418bfbeae15fa15fc422cb94162a81c0c2290d62d887078736470b0d5b98"
+  ],
+  "bighuntservice/GetBigHuntTopData": [
+   "/apb.api.bighunt.BigHuntService/GetBigHuntTopData",
+   "google.protobuf.Empty",
+   "GetBigHuntTopDataResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:426",
+   "a1f5308b77585890ad3000dfdfbce35398df34d9dd69c925562d72ced554f4ab"
+  ],
+  "bighuntservice/RestartBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/RestartBigHuntQuest",
+   "RestartBigHuntQuestRequest",
+   "RestartBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:260",
+   "264d2ddcad1d2f432648afbafd8720604de11f6da4967e538f21ab63058cd4fe"
+  ],
+  "bighuntservice/SaveBigHuntBattleInfo": [
+   "/apb.api.bighunt.BigHuntService/SaveBigHuntBattleInfo",
+   "SaveBigHuntBattleInfoRequest",
+   "SaveBigHuntBattleInfoResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:360",
+   "50dd653b3fc2e21cf36ef77e40c41642162cdcd2145a51ef0b55ca43a4b70c09"
+  ],
+  "bighuntservice/SkipBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/SkipBigHuntQuest",
+   "SkipBigHuntQuestRequest",
+   "SkipBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:301",
+   "d6c25d3067ab53a72c656ccfc8176459ef1c97b0bb918db64bbb0d2d430ad3c4"
+  ],
+  "bighuntservice/StartBigHuntQuest": [
+   "/apb.api.bighunt.BigHuntService/StartBigHuntQuest",
+   "StartBigHuntQuestRequest",
+   "StartBigHuntQuestResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:37",
+   "3350bee994bbafb45753cfd4fe36fb235b955e207e139197b453c5a45cebe7c7"
+  ],
+  "bighuntservice/UpdateBigHuntQuestSceneProgress": [
+   "/apb.api.bighunt.BigHuntService/UpdateBigHuntQuestSceneProgress",
+   "UpdateBigHuntQuestSceneProgressRequest",
+   "UpdateBigHuntQuestSceneProgressResponse",
+   "bighunt.proto",
+   true,
+   "internal/service/quest_bighunt.go:86",
+   "eb6a87360356b647b85640944182ee11bc49cdf28e9e8d4307b687297fb53fce"
+  ],
+  "cageornamentservice/ReceiveReward": [
+   "/apb.api.cageornament.CageOrnamentService/ReceiveReward",
+   "ReceiveRewardRequest",
+   "ReceiveRewardResponse",
+   "cageornament.proto",
+   true,
+   "internal/service/cageornament.go:25",
+   "f865985bcd387e4d985c153e7ad4464f357f24546802cb3f40aeced45cf5284c"
+  ],
+  "cageornamentservice/RecordAccess": [
+   "/apb.api.cageornament.CageOrnamentService/RecordAccess",
+   "RecordAccessRequest",
+   "RecordAccessResponse",
+   "cageornament.proto",
+   true,
+   "internal/service/cageornament.go:69",
+   "d792419cb694bfeb79cd7618a91656b3398d1b0d8084149855a2354f79b5f3bb"
+  ],
+  "characterboardservice/ReleasePanel": [
+   "/apb.api.characterboard.CharacterBoardService/ReleasePanel",
+   "ReleasePanelRequest",
+   "ReleasePanelResponse",
+   "characterboard.proto",
+   true,
+   "internal/service/characterboard.go:25",
+   "54bc06fb755e44938caf8e7307465081b0c6f7d8a2f45468b72998ce2073ef49"
+  ],
+  "characterservice/Rebirth": [
+   "/apb.api.character.CharacterService/Rebirth",
+   "RebirthRequest",
+   "RebirthResponse",
+   "character.proto",
+   true,
+   "internal/service/character.go:28",
+   "42d199a83b68e5318b2d3a1313fe37907ba820370a52db73ec76e645b16c2a0c"
+  ],
+  "characterviewerservice/CharacterViewerTop": [
+   "/apb.api.characterviewer.CharacterViewerService/CharacterViewerTop",
+   "google.protobuf.Empty",
+   "CharacterViewerTopResponse",
+   "characterviewer.proto",
+   true,
+   "internal/service/characterviewer.go:27",
+   "f31576ecc6eea864e3c6a58f9ac821faf07792c0920224d444a92f66862be124"
+  ],
+  "companionservice/Enhance": [
+   "/apb.api.companion.CompanionService/Enhance",
+   "CompanionEnhanceRequest",
+   "CompanionEnhanceResponse",
+   "companion.proto",
+   true,
+   "internal/service/companion.go:28",
+   "8d4a8f17c4fd74dda8ba43d0c3973613f05b963e0c97dec55ee253f681fe63d0"
+  ],
+  "configservice/GetReviewServerConfig": [
+   "/apb.api.config.ConfigService/GetReviewServerConfig",
+   "google.protobuf.Empty",
+   "GetReviewServerConfigResponse",
+   "config.proto",
+   true,
+   "internal/service/config.go:23",
+   "3ae9a962805ff5e164a99db52678a50ebfb662c675794da9afd4cc53e759d7a2"
+  ],
+  "consumableitemservice/Sell": [
+   "/apb.api.consumableitem.ConsumableItemService/Sell",
+   "ConsumableItemSellRequest",
+   "ConsumableItemSellResponse",
+   "consumableitem.proto",
+   true,
+   "internal/service/consumableitem.go:71",
+   "4c55bc49c5709896dc00aef764b92d3a080ec8c7ca5ff1ac22de0a81762ad7b1"
+  ],
+  "consumableitemservice/UseEffectItem": [
+   "/apb.api.consumableitem.ConsumableItemService/UseEffectItem",
+   "ConsumableItemUseEffectItemRequest",
+   "ConsumableItemUseEffectItemResponse",
+   "consumableitem.proto",
+   true,
+   "internal/service/consumableitem.go:26",
+   "fe900be772cb1268c69ed7360685a39dce750d4011881789672959abc538bc05"
+  ],
+  "contentsstoryservice/RegisterPlayed": [
+   "/apb.api.contentsstory.ContentsStoryService/RegisterPlayed",
+   "ContentsStoryRegisterPlayedRequest",
+   "ContentsStoryRegisterPlayedResponse",
+   "contentsstory.proto",
+   true,
+   "internal/service/contentsstory.go:23",
+   "81305e67312bf21666d70c2edcfb90d93da0c3839cf4978ca58de928c2b56035"
+  ],
+  "costumeservice/Awaken": [
+   "/apb.api.costume.CostumeService/Awaken",
+   "AwakenRequest",
+   "AwakenResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:117",
+   "f7f1bae0821360f143dead368dae69bfb72b0ad45990f1baaf3c5e0851effe48"
+  ],
+  "costumeservice/ConfirmLotteryEffect": [
+   "/apb.api.costume.CostumeService/ConfirmLotteryEffect",
+   "ConfirmLotteryEffectRequest",
+   "ConfirmLotteryEffectResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:461",
+   "2fa75882966c236138598b237d31f9579dec8ae669850387df71df38803be6ce"
+  ],
+  "costumeservice/DrawLotteryEffect": [
+   "/apb.api.costume.CostumeService/DrawLotteryEffect",
+   "DrawLotteryEffectRequest",
+   "DrawLotteryEffectResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:376",
+   "ea4f811266de89d0f921d7b2b4134ffa1acbc5e3b4a4006cf218f9fe7efb2504"
+  ],
+  "costumeservice/Enhance": [
+   "/apb.api.costume.CostumeService/Enhance",
+   "EnhanceRequest",
+   "EnhanceResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:32",
+   "9340e969e5030b01ea79393f8967a985d9f68cb7a60213cf0d38f4899171fad2"
+  ],
+  "costumeservice/EnhanceActiveSkill": [
+   "/apb.api.costume.CostumeService/EnhanceActiveSkill",
+   "EnhanceActiveSkillRequest",
+   "EnhanceActiveSkillResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:163",
+   "5f477189da0de6ffceec7ee1deebf319f8be390b578056fa683e3d89ee05a5b5"
+  ],
+  "costumeservice/LimitBreak": [
+   "/apb.api.costume.CostumeService/LimitBreak",
+   "LimitBreakRequest",
+   "LimitBreakResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:259",
+   "3d028429d230e1d479be3fce9a3bbb3f3f9f9f821910144aee5fce69600b89a7"
+  ],
+  "costumeservice/RegisterLevelBonusConfirmed": [
+   "/apb.api.costume.CostumeService/RegisterLevelBonusConfirmed",
+   "RegisterLevelBonusConfirmedRequest",
+   "RegisterLevelBonusConfirmedResponse",
+   "costume.proto",
+   true,
+   "internal/service/bunker_handlers.go:236",
+   "4af7c8f9ad66eb198bcaa1389e0826c69d2e53ef42e181d8476898c1c4688397"
+  ],
+  "costumeservice/UnlockLotteryEffectSlot": [
+   "/apb.api.costume.CostumeService/UnlockLotteryEffectSlot",
+   "UnlockLotteryEffectSlotRequest",
+   "UnlockLotteryEffectSlotResponse",
+   "costume.proto",
+   true,
+   "internal/service/costume.go:318",
+   "f6471a6547a1f8a339a0fccd13a791aaa8911b5b146a36331846a949c484bb61"
+  ],
+  "dataservice/GetLatestMasterDataVersion": [
+   "/apb.api.data.DataService/GetLatestMasterDataVersion",
+   "google.protobuf.Empty",
+   "MasterDataGetLatestVersionResponse",
+   "data.proto",
+   true,
+   "internal/service/data.go:45",
+   "31e74a121cabc9deb1b08374f69e67c997104e6ef0134951361019dbd0fa70ee"
+  ],
+  "dataservice/GetUserData": [
+   "/apb.api.data.DataService/GetUserData",
+   "UserDataGetRequest",
+   "UserDataGetResponse",
+   "data.proto",
+   true,
+   "internal/service/data.go:67",
+   "9c45c12824997f75d186dbf38586162696429a664a7c318942dd26c06d8a61d1"
+  ],
+  "dataservice/GetUserDataNameV2": [
+   "/apb.api.data.DataService/GetUserDataNameV2",
+   "google.protobuf.Empty",
+   "UserDataGetNameResponseV2",
+   "data.proto",
+   true,
+   "internal/service/data.go:58",
+   "1494f7b8da8a0bec30754572f31ddab5dd3b696fa68e35ea32fc1f9fb7112881"
+  ],
+  "deckservice/CopyDeck": [
+   "/apb.api.deck.DeckService/CopyDeck",
+   "CopyDeckRequest",
+   "CopyDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:271",
+   "9e8c4c6d81e2d5328bfc38cbb7d2984bf3f60df144402c3d0077138dde2d5bb2"
+  ],
+  "deckservice/RefreshDeckPower": [
+   "/apb.api.deck.DeckService/RefreshDeckPower",
+   "RefreshDeckPowerRequest",
+   "RefreshDeckPowerResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:40",
+   "0d46c456a06c3d3c56ead1dccc645e6751c56d1ef61f626e28104824f472251c"
+  ],
+  "deckservice/RefreshMultiDeckPower": [
+   "/apb.api.deck.DeckService/RefreshMultiDeckPower",
+   "RefreshMultiDeckPowerRequest",
+   "RefreshMultiDeckPowerResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:92",
+   "3fc5b270936bdb6332c7c9ff7aea3f1258f54a794074dc770cdb218dde8934ac"
+  ],
+  "deckservice/RemoveDeck": [
+   "/apb.api.deck.DeckService/RemoveDeck",
+   "RemoveDeckRequest",
+   "RemoveDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:260",
+   "3a22a8aa8722feefaf60593eada55832b4650c430cd6e88ff10b44306d331efe"
+  ],
+  "deckservice/ReplaceDeck": [
+   "/apb.api.deck.DeckService/ReplaceDeck",
+   "ReplaceDeckRequest",
+   "ReplaceDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:158",
+   "834a3dbb755e5758a8330142f7964c2128244343d5363e071675cbbefbaf9601"
+  ],
+  "deckservice/ReplaceMultiDeck": [
+   "/apb.api.deck.DeckService/ReplaceMultiDeck",
+   "ReplaceMultiDeckRequest",
+   "ReplaceMultiDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:242",
+   "e10299479df97c427dc6aeb98e92ebf852fd8a2f47fc25b56e7f207dade341b6"
+  ],
+  "deckservice/ReplaceTripleDeck": [
+   "/apb.api.deck.DeckService/ReplaceTripleDeck",
+   "ReplaceTripleDeckRequest",
+   "ReplaceTripleDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:181",
+   "53dcf1255f14221012309a372f86cfc722a11cef00aa1f7e036612e4baa4258a"
+  ],
+  "deckservice/SetPvpDefenseDeck": [
+   "/apb.api.deck.DeckService/SetPvpDefenseDeck",
+   "SetPvpDefenseDeckRequest",
+   "SetPvpDefenseDeckResponse",
+   "deck.proto",
+   true,
+   "internal/service/bunker_pvp.go:269",
+   "2c932459a60cf8e853836231711ef6dc506414a474ee34cd4045c1aca36eda46"
+  ],
+  "deckservice/UpdateName": [
+   "/apb.api.deck.DeckService/UpdateName",
+   "UpdateNameRequest",
+   "UpdateNameResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:26",
+   "49af37b6adc2a79e71d3731ae420c19b9417749ba024cc56ee82e3c5d6a839ff"
+  ],
+  "deckservice/UpdateTripleDeckName": [
+   "/apb.api.deck.DeckService/UpdateTripleDeckName",
+   "UpdateTripleDeckNameRequest",
+   "UpdateTripleDeckNameResponse",
+   "deck.proto",
+   true,
+   "internal/service/deck.go:225",
+   "da095a5e89ec49ef46062c856d23fa1486313708dfd537f0b61bcb93f0a32781"
+  ],
+  "dokanservice/RegisterDokanConfirmed": [
+   "/apb.api.dokan.DokanService/RegisterDokanConfirmed",
+   "RegisterDokanConfirmedRequest",
+   "RegisterDokanConfirmedResponse",
+   "dokan.proto",
+   true,
+   "internal/service/dokan.go:22",
+   "f2bfaa59cc5199c455d1504a9e2f9d2423f9dd5c25cc51cbb2bf4adbe23176e9"
+  ],
+  "exploreservice/FinishExplore": [
+   "/apb.api.explore.ExploreService/FinishExplore",
+   "FinishExploreRequest",
+   "FinishExploreResponse",
+   "explore.proto",
+   true,
+   "internal/service/explore.go:69",
+   "e7ff67e1f16e7c79a0429c3f6a233b99887b0565458c610de9fe6ad7d6548b17"
+  ],
+  "exploreservice/RetireExplore": [
+   "/apb.api.explore.ExploreService/RetireExplore",
+   "RetireExploreRequest",
+   "RetireExploreResponse",
+   "explore.proto",
+   true,
+   "internal/service/explore.go:126",
+   "fbb7eb6e4fbbeb7432519578e80a80d69d99081d705c512d4ad35126fb4291b2"
+  ],
+  "exploreservice/StartExplore": [
+   "/apb.api.explore.ExploreService/StartExplore",
+   "StartExploreRequest",
+   "StartExploreResponse",
+   "explore.proto",
+   true,
+   "internal/service/explore.go:26",
+   "f5999db35b8b2b3630108bc86b4b2e91d38f07a830a49132f336a08bc1f22f21"
+  ],
+  "friendservice/AcceptFriendRequest": [
+   "/apb.api.friend.FriendService/AcceptFriendRequest",
+   "AcceptFriendRequestRequest",
+   "AcceptFriendRequestResponse",
+   "friend.proto",
+   true,
+   "internal/service/bunker_friends.go:175",
+   "6cbec40ecbbabffb294fd372d114460029430464d67f06f676347a040b3eaaa5"
+  ],
+  "friendservice/BulkCheerFriend": [
+   "/apb.api.friend.FriendService/BulkCheerFriend",
+   "google.protobuf.Empty",
+   "BulkCheerFriendResponse",
+   "friend.proto",
+   true,
+   "internal/service/bunker_friends.go:203",
+   "f165183fa5907123e132b6794e6ea52b0f24a86041fc011a8b12b6b2d4fd440c"
+  ],
+  "friendservice/BulkReceiveCheer": [
+   "/apb.api.friend.FriendService/BulkReceiveCheer",
+   "google.protobuf.Empty",
+   "BulkReceiveCheerResponse",
+   "friend.proto",
+   true,
+   "internal/service/bunker_friends.go:229",
+   "21614a1f731e2957db6145f396cd0491c3e61db48e96e81bbb304b4bfcf67c69"
+  ],
+  "friendservice/CheerFriend": [
+   "/apb.api.friend.FriendService/CheerFriend",
+   "CheerFriendRequest",
+   "CheerFriendResponse",
+   "friend.proto",
+   true,
+   "internal/service/bunker_friends.go:191",
+   "a35b5dd7b96aada6315be71d15186fb97348bf8c7a504a2c472dadd5a2c61592"
+  ],
+  "friendservice/DeclineFriendRequest": [
+   "/apb.api.friend.FriendService/DeclineFriendRequest",
+   "DeclineFriendRequestRequest",
+   "DeclineFriendRequestResponse",
+   "friend.proto",
+   true,
+   "internal/service/bunker_friends.go:179",
+   "d997b5246e9b8804562c006471fb075ee29b8cbc983eb64ea0a2484106793175"
+  ],
+  "friendservice/DeleteFriend": [
+   "/apb.api.friend.FriendService/DeleteFriend",
+   "DeleteFriendRequest",
+   "DeleteFriendResponse",
+   "friend.proto",
+   true,
+   "internal/service/bunker_friends.go:183",
+   "a9be293839f83e41f94e82b0c096e69a6ba0e2a6a69cbcd723df6626e40c601c"
+  ],
+  "friendservice/GetFriendList": [
+   "/apb.api.friend.FriendService/GetFriendList",
+   "GetFriendListRequest",
+   "GetFriendListResponse",
+   "friend.proto",
+   true,
+   "internal/service/bunker_friends.go:93",
+   "a2698c56131ec97b5eb159ff031dc4ed5007b2c359edb155a7176b40cb8304dc"
+  ],
+  "friendservice/GetFriendRequestList": [
+   "/apb.api.friend.FriendService/GetFriendRequestList",
+   "google.protobuf.Empty",
+   "GetFriendRequestListResponse",
+   "friend.proto",
+   true,
+   "internal/service/friend.go:25",
+   "5396f0c87d5abe0ddfb38ab340dd2dfe1fc2fd76fbaec1c222556553bbed527c"
+  ],
+  "friendservice/GetUser": [
+   "/apb.api.friend.FriendService/GetUser",
+   "GetUserRequest",
+   "GetUserResponse",
+   "friend.proto",
+   true,
+   "internal/service/bunker_friends.go:70",
+   "c7be0cb4ffce42f2e31181935b30273c1606030bbf4cd22a32d23ea725e15bde"
+  ],
+  "friendservice/ReceiveCheer": [
+   "/apb.api.friend.FriendService/ReceiveCheer",
+   "ReceiveCheerRequest",
+   "ReceiveCheerResponse",
+   "friend.proto",
+   true,
+   "internal/service/bunker_friends.go:218",
+   "38c199de076de51b4fda07c3537839837d67ea870fc79fc4952551b0ef0374ee"
+  ],
+  "friendservice/SearchRecommendedUsers": [
+   "/apb.api.friend.FriendService/SearchRecommendedUsers",
+   "google.protobuf.Empty",
+   "SearchRecommendedUsersResponse",
+   "friend.proto",
+   true,
+   "internal/service/bunker_friends.go:122",
+   "7350baa2cb217a8e6dc2f20776bd29ebf867b4178259265ad4aa8800a668fbbb"
+  ],
+  "friendservice/SendFriendRequest": [
+   "/apb.api.friend.FriendService/SendFriendRequest",
+   "SendFriendRequestRequest",
+   "SendFriendRequestResponse",
+   "friend.proto",
+   true,
+   "internal/service/bunker_friends.go:166",
+   "9484f2552b93eb437023186b189b57ddb1218decd66bc785d6a000412ed2107e"
+  ],
+  "gachaservice/Draw": [
+   "/apb.api.gacha.GachaService/Draw",
+   "DrawRequest",
+   "DrawResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:175",
+   "07d9fda1cc84a1f19f0dea88e2f799cb3b101e83cfd371d23baf1cf778e86213"
+  ],
+  "gachaservice/GetGacha": [
+   "/apb.api.gacha.GachaService/GetGacha",
+   "GetGachaRequest",
+   "GetGachaResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:148",
+   "7925351e7a783af6ac596c814b25e029ef4a75f5dfc4ac7d1b23cd4526720304"
+  ],
+  "gachaservice/GetGachaList": [
+   "/apb.api.gacha.GachaService/GetGachaList",
+   "GetGachaListRequest",
+   "GetGachaListResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:42",
+   "5a88a3754006557804129a069f8bfdc035068d62c3128aa7d0b1f3168dc64e3f"
+  ],
+  "gachaservice/GetRewardGacha": [
+   "/apb.api.gacha.GachaService/GetRewardGacha",
+   "google.protobuf.Empty",
+   "GetRewardGachaResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:352",
+   "eba604d0a2a51207e84644d0db02b7a610c7235f398781a37fda60caa6a35694"
+  ],
+  "gachaservice/ResetBoxGacha": [
+   "/apb.api.gacha.GachaService/ResetBoxGacha",
+   "ResetBoxGachaRequest",
+   "ResetBoxGachaResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:325",
+   "d81bae7be20f7df2f397f73d5cd1b394d612c66db5367da0348a829bc8c7b0fb"
+  ],
+  "gachaservice/RewardDraw": [
+   "/apb.api.gacha.GachaService/RewardDraw",
+   "RewardDrawRequest",
+   "RewardDrawResponse",
+   "gacha.proto",
+   true,
+   "internal/service/gacha.go:378",
+   "e129472cc3532498d1ab80157d1a8e011f17689d24df7a0913c55d1fa990b87e"
+  ],
+  "gameplayservice/CheckBeforeGamePlay": [
+   "/apb.api.gameplay.GamePlayService/CheckBeforeGamePlay",
+   "CheckBeforeGamePlayRequest",
+   "CheckBeforeGamePlayResponse",
+   "gameplay.proto",
+   true,
+   "internal/service/gameplay.go:24",
+   "001936b2b7f62002760d641dc798a6915c5c0d480ed0a7d860e6c651e5d227a1"
+  ],
+  "giftservice/GetGiftList": [
+   "/apb.api.gift.GiftService/GetGiftList",
+   "GetGiftListRequest",
+   "GetGiftListResponse",
+   "gift.proto",
+   true,
+   "internal/service/gift.go:153",
+   "f41857438d13dab8d1ec8dfc7931ebad89d9b548add908d59944f8db46329117"
+  ],
+  "giftservice/GetGiftReceiveHistoryList": [
+   "/apb.api.gift.GiftService/GetGiftReceiveHistoryList",
+   "google.protobuf.Empty",
+   "GetGiftReceiveHistoryListResponse",
+   "gift.proto",
+   true,
+   "internal/service/gift.go:299",
+   "f3d00cd89e0d706f52953db550fd0b6814453dde7ea7477ce2e53028fc1b1a97"
+  ],
+  "giftservice/ReceiveGift": [
+   "/apb.api.gift.GiftService/ReceiveGift",
+   "ReceiveGiftRequest",
+   "ReceiveGiftResponse",
+   "gift.proto",
+   true,
+   "internal/service/gift.go:59",
+   "83d5bc1e7f7ca51172cd7a5d7de8a9e6ca87ffe8909d49852b68d506af6e2789"
+  ],
+  "gimmickservice/InitSequenceSchedule": [
+   "/apb.api.gimmick.GimmickService/InitSequenceSchedule",
+   "google.protobuf.Empty",
+   "InitSequenceScheduleResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:235",
+   "fcd569ac60248a080722bb94e74e99131e8b2b70c26ac6a139252fb3d633a729"
+  ],
+  "gimmickservice/Unlock": [
+   "/apb.api.gimmick.GimmickService/Unlock",
+   "UnlockRequest",
+   "UnlockResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:275",
+   "a12bf7e51f7e85f93eccbf2b256174579e11c1d1a75e0cfb36f53cba30983b34"
+  ],
+  "gimmickservice/UpdateGimmickProgress": [
+   "/apb.api.gimmick.GimmickService/UpdateGimmickProgress",
+   "UpdateGimmickProgressRequest",
+   "UpdateGimmickProgressResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:92",
+   "750c6a5364bb502e7482e1523f81ceb325f102c037e2698c00c96502db777b6c"
+  ],
+  "gimmickservice/UpdateSequence": [
+   "/apb.api.gimmick.GimmickService/UpdateSequence",
+   "UpdateSequenceRequest",
+   "UpdateSequenceResponse",
+   "gimmick.proto",
+   true,
+   "internal/service/gimmick.go:30",
+   "9a8ffc833469363dfa3c6a0fb71ff079caefba69724c7d3102f5b0d75ad31ce1"
+  ],
+  "individualpopservice/GetUnreadPop": [
+   "/apb.api.individualpop.IndividualPopService/GetUnreadPop",
+   "google.protobuf.Empty",
+   "GetUnreadPopResponse",
+   "individualpop.proto",
+   true,
+   "internal/service/bunker_handlers.go:301",
+   "3e3b7a95211e1fcc55348484f4e2257f187632e09ef5c4245ad0acdaadd34c8c"
+  ],
+  "labyrinthservice/ReceiveStageAccumulationReward": [
+   "/apb.api.labyrinth.LabyrinthService/ReceiveStageAccumulationReward",
+   "ReceiveStageAccumulationRewardRequest",
+   "ReceiveStageAccumulationRewardResponse",
+   "labyrinth.proto",
+   true,
+   "internal/service/labyrinth.go:28",
+   "ce7339bd22028e858f9990286f1090ed77475f6e2395733ff242667d5fdfa845"
+  ],
+  "labyrinthservice/ReceiveStageClearReward": [
+   "/apb.api.labyrinth.LabyrinthService/ReceiveStageClearReward",
+   "ReceiveStageClearRewardRequest",
+   "ReceiveStageClearRewardResponse",
+   "labyrinth.proto",
+   true,
+   "internal/service/labyrinth.go:72",
+   "089b35d058298b5d669ff8d366ab25af90c725d6de5cbdbb97473539f5fa13dd"
+  ],
+  "labyrinthservice/UpdateSeasonData": [
+   "/apb.api.labyrinth.LabyrinthService/UpdateSeasonData",
+   "UpdateSeasonDataRequest",
+   "UpdateSeasonDataResponse",
+   "labyrinth.proto",
+   true,
+   "internal/service/labyrinth.go:118",
+   "54b618e5deab1495cb663dc6d0d98811adf0e9b3f8333aa20aca292f025ee5f1"
+  ],
+  "loginbonusservice/ReceiveStamp": [
+   "/apb.api.loginBonus.LoginBonusService/ReceiveStamp",
+   "google.protobuf.Empty",
+   "ReceiveStampResponse",
+   "loginbonus.proto",
+   true,
+   "internal/service/loginbonus.go:36",
+   "a28a73708829760125760fc16a7f5482eeb926d07725e22cb8cf8598f01597c4"
+  ],
+  "materialservice/Sell": [
+   "/apb.api.material.MaterialService/Sell",
+   "MaterialSellRequest",
+   "MaterialSellResponse",
+   "material.proto",
+   true,
+   "internal/service/material.go:25",
+   "b43e0891907a4d49ea1b625e3baafef146114299d4265a041598704ff5ea5ba1"
+  ],
+  "missionservice/ReceiveMissionPassRewards": [
+   "/apb.api.mission.MissionService/ReceiveMissionPassRewards",
+   "ReceiveMissionPassRewardsRequest",
+   "ReceiveMissionPassRewardsResponse",
+   "mission.proto",
+   true,
+   "internal/service/bunker_handlers.go:79",
+   "3364172adf9822556c901ae0411cf41456b2b1763f722dd69a1251e7360b3c5f"
+  ],
+  "missionservice/ReceiveMissionRewardsById": [
+   "/apb.api.mission.MissionService/ReceiveMissionRewardsById",
+   "ReceiveMissionRewardsByIdRequest",
+   "ReceiveMissionRewardsResponse",
+   "mission.proto",
+   true,
+   "internal/service/bunker_handlers.go:57",
+   "916dab9c235070051632ac8f4c91bca2275607a741117e14c41898ca76f5b24e"
+  ],
+  "missionservice/UpdateMissionProgress": [
+   "/apb.api.mission.MissionService/UpdateMissionProgress",
+   "UpdateMissionProgressRequest",
+   "UpdateMissionProgressResponse",
+   "mission.proto",
+   true,
+   "internal/service/mission.go:22",
+   "08807e42eb797ad190159e0ed5781490523df004ec841e5dcc3a07d71d5ba38b"
+  ],
+  "movieservice/SaveViewedMovie": [
+   "/apb.api.movie.MovieService/SaveViewedMovie",
+   "SaveViewedMovieRequest",
+   "SaveViewedMovieResponse",
+   "movie.proto",
+   true,
+   "internal/service/movie.go:23",
+   "3be32eb3c1f0960a2da0f86e91b9972e9289826e26bd353ed9acf88bab38a882"
+  ],
+  "navicutinservice/RegisterPlayed": [
+   "/apb.api.navicutin.NaviCutInService/RegisterPlayed",
+   "RegisterPlayedRequest",
+   "RegisterPlayedResponse",
+   "navicutin.proto",
+   true,
+   "internal/service/navicutin.go:22",
+   "fa4ac685b45f9afabe0e704a9bce95c046807b432365d48de6fd88686d02173e"
+  ],
+  "notificationservice/GetHeaderNotification": [
+   "/apb.api.notification.NotificationService/GetHeaderNotification",
+   "google.protobuf.Empty",
+   "GetHeaderNotificationResponse",
+   "notification.proto",
+   true,
+   "internal/service/notification.go:24",
+   "21e87452a6957d01abb26285436fb4e5b2bdaf55d1aaa32a3919556d8c4d152a"
+  ],
+  "omikujiservice/OmikujiDraw": [
+   "/apb.api.omikuji.OmikujiService/OmikujiDraw",
+   "OmikujiDrawRequest",
+   "OmikujiDrawResponse",
+   "omikuji.proto",
+   true,
+   "internal/service/omikuji.go:25",
+   "5cb80a96875059f030a5c3b5312e191be5dc6a3a571d1d924e9776f218df879a"
+  ],
+  "partsservice/CopyPreset": [
+   "/apb.api.parts.PartsService/CopyPreset",
+   "PartsCopyPresetRequest",
+   "PartsCopyPresetResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:390",
+   "08ccbe3db82f4d8a81334327d85e273d9cd651d82f6a0b5bb28fa284ce2ea553"
+  ],
+  "partsservice/Enhance": [
+   "/apb.api.parts.PartsService/Enhance",
+   "PartsEnhanceRequest",
+   "PartsEnhanceResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:131",
+   "3e43bb92b091f8b635b940fd1002637ec0e36200ff597faaf7a92fadf41339d2"
+  ],
+  "partsservice/Protect": [
+   "/apb.api.parts.PartsService/Protect",
+   "PartsProtectRequest",
+   "PartsProtectResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:31",
+   "d6162b4157e718d5d21f5f0c72a45b750389ee5117ca6c5a23b7dc57be6662e6"
+  ],
+  "partsservice/RemovePreset": [
+   "/apb.api.parts.PartsService/RemovePreset",
+   "PartsRemovePresetRequest",
+   "PartsRemovePresetResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:414",
+   "64856a319e324b3e06223c45a711c78a400a223b8b6255e341a006898d989597"
+  ],
+  "partsservice/ReplacePreset": [
+   "/apb.api.parts.PartsService/ReplacePreset",
+   "PartsReplacePresetRequest",
+   "PartsReplacePresetResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:307",
+   "7780faa4721eb91cada7acb8f50446b1b90e748c3697fcdc93201e33bd585d1c"
+  ],
+  "partsservice/Sell": [
+   "/apb.api.parts.PartsService/Sell",
+   "PartsSellRequest",
+   "PartsSellResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:75",
+   "bb17392037eca75fb0a9a8d54c47633a3a2a68baa2ff2cf98c183dd817e8442b"
+  ],
+  "partsservice/Unprotect": [
+   "/apb.api.parts.PartsService/Unprotect",
+   "PartsUnprotectRequest",
+   "PartsUnprotectResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:53",
+   "51fcc31dd3709dd76e6fc4a6ae190b230a369fb210fffe85f43fdba9156eac1f"
+  ],
+  "partsservice/UpdatePresetName": [
+   "/apb.api.parts.PartsService/UpdatePresetName",
+   "PartsUpdatePresetNameRequest",
+   "PartsUpdatePresetNameResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:330",
+   "8696c12615ea795a1876df6bbdff2659bdaa8b7d24564cb70346fe3944c3f449"
+  ],
+  "partsservice/UpdatePresetTagName": [
+   "/apb.api.parts.PartsService/UpdatePresetTagName",
+   "PartsUpdatePresetTagNameRequest",
+   "PartsUpdatePresetTagNameResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:370",
+   "0d464471205d6c645156592d161710f1ecd2b109a0fbafbf8e1c3f6d5d2ec3f6"
+  ],
+  "partsservice/UpdatePresetTagNumber": [
+   "/apb.api.parts.PartsService/UpdatePresetTagNumber",
+   "PartsUpdatePresetTagNumberRequest",
+   "PartsUpdatePresetTagNumberResponse",
+   "parts.proto",
+   true,
+   "internal/service/parts.go:350",
+   "24223ee0c1996845b7841827f731b40d9a5497573bbbc315311102249e62cb1b"
+  ],
+  "portalcageservice/GetDropItem": [
+   "/apb.api.portalcage.PortalCageService/GetDropItem",
+   "google.protobuf.Empty",
+   "GetDropItemResponse",
+   "portalcage.proto",
+   true,
+   "internal/service/bunker_handlers.go:306",
+   "0e1e0e780f953c7196f02738ab1ecb42e70b9c98aa80b76e9316c08b3f9bcd99"
+  ],
+  "portalcageservice/UpdatePortalCageSceneProgress": [
+   "/apb.api.portalcage.PortalCageService/UpdatePortalCageSceneProgress",
+   "UpdatePortalCageSceneProgressRequest",
+   "UpdatePortalCageSceneProgressResponse",
+   "portalcage.proto",
+   true,
+   "internal/service/portalcage.go:23",
+   "1feb5928b7a062ba8ae1acd22e83fc5a6b6997e49d4e87c124f9b4d51e1e3cfd"
+  ],
+  "pvpservice/FinishBattle": [
+   "/apb.api.pvp.PvpService/FinishBattle",
+   "FinishBattleRequest",
+   "FinishBattleResponse",
+   "pvp.proto",
+   true,
+   "internal/service/bunker_pvp.go:155",
+   "7d6c3d8aa6ecd67af7c9eb2f3780dd43ac4c0fa0296563acc3f67f39eb0ed563"
+  ],
+  "pvpservice/GetAttackLogList": [
+   "/apb.api.pvp.PvpService/GetAttackLogList",
+   "google.protobuf.Empty",
+   "GetAttackLogListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/bunker_pvp.go:252",
+   "26deb39595fda25cd482fa9848c6783a3c363ad39010084311336285623e2248"
+  ],
+  "pvpservice/GetDefenseLogList": [
+   "/apb.api.pvp.PvpService/GetDefenseLogList",
+   "google.protobuf.Empty",
+   "GetDefenseLogListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/bunker_pvp.go:260",
+   "a0b763c05208ec8463b5101bb8a1123e9cb5e038d31e47275c75c1fee2710745"
+  ],
+  "pvpservice/GetMatchingList": [
+   "/apb.api.pvp.PvpService/GetMatchingList",
+   "google.protobuf.Empty",
+   "GetMatchingListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/bunker_pvp.go:109",
+   "e771630af34b5867e953e9a4a520875b007124479460f8d48b7d20900a367068"
+  ],
+  "pvpservice/GetRanking": [
+   "/apb.api.pvp.PvpService/GetRanking",
+   "GetRankingRequest",
+   "GetRankingResponse",
+   "pvp.proto",
+   true,
+   "internal/service/bunker_pvp.go:182",
+   "dda1e6fd91212cb20d0a660357993dad6d2772ff1440e391ea31e790605e3259"
+  ],
+  "pvpservice/GetSeasonResult": [
+   "/apb.api.pvp.PvpService/GetSeasonResult",
+   "google.protobuf.Empty",
+   "GetSeasonResultResponse",
+   "pvp.proto",
+   true,
+   "internal/service/bunker_pvp.go:209",
+   "cdf6a5983cb2fcf36342cd4fb7bfbf71c37f806bb4a0251b1d838dbf2aa224bc"
+  ],
+  "pvpservice/GetTopData": [
+   "/apb.api.pvp.PvpService/GetTopData",
+   "google.protobuf.Empty",
+   "GetTopDataResponse",
+   "pvp.proto",
+   true,
+   "internal/service/bunker_pvp.go:76",
+   "d1ff89af50a3676c2d91f5abf495c7352459dc2b47addbefc240c24542418128"
+  ],
+  "pvpservice/StartBattle": [
+   "/apb.api.pvp.PvpService/StartBattle",
+   "StartBattleRequest",
+   "StartBattleResponse",
+   "pvp.proto",
+   true,
+   "internal/service/bunker_pvp.go:133",
+   "e5760d90933b767ba02f197fcc68ddfdce9fdbdff0b24af709ec6f2de5136e5e"
+  ],
+  "pvpservice/UpdateMatchingList": [
+   "/apb.api.pvp.PvpService/UpdateMatchingList",
+   "google.protobuf.Empty",
+   "UpdateMatchingListResponse",
+   "pvp.proto",
+   true,
+   "internal/service/bunker_pvp.go:120",
+   "b51f6287c9af8df22bb63801f2353b8b7fd13ae9b4ef915745bff22a3bb28a71"
+  ],
+  "questservice/FinishAutoOrbit": [
+   "/apb.api.quest.QuestService/FinishAutoOrbit",
+   "google.protobuf.Empty",
+   "FinishAutoOrbitResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:204",
+   "09763c0e65bdd45a501d9a635cbb43297ff30d052d9ce0a57a34deadc5dcfddf"
+  ],
+  "questservice/FinishEventQuest": [
+   "/apb.api.quest.QuestService/FinishEventQuest",
+   "FinishEventQuestRequest",
+   "FinishEventQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:53",
+   "fcb3a41319536604953f9f20a4d179a8a30d606ca34d1e57361a650a0b76e8e5"
+  ],
+  "questservice/FinishExtraQuest": [
+   "/apb.api.quest.QuestService/FinishExtraQuest",
+   "FinishExtraQuestRequest",
+   "FinishExtraQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:41",
+   "8c706c46d8d14a85a763dfdc0fb9d8cc71b7ccd7cafea6e60f97c4ba2bd7ac0e"
+  ],
+  "questservice/FinishMainQuest": [
+   "/apb.api.quest.QuestService/FinishMainQuest",
+   "FinishMainQuestRequest",
+   "FinishMainQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:140",
+   "06474c95953330d02478710084517d5313de8693ca4583f6b72ee4863d39f6ce"
+  ],
+  "questservice/ReceiveDailyQuestGroupCompleteReward": [
+   "/apb.api.quest.QuestService/ReceiveDailyQuestGroupCompleteReward",
+   "google.protobuf.Empty",
+   "ReceiveDailyQuestGroupCompleteRewardResponse",
+   "quest.proto",
+   true,
+   "internal/service/bunker_handlers.go:199",
+   "de8dc1f4c6b01c761086944cb9dff5b32110f376bf32c1b6fb1755c696b566e0"
+  ],
+  "questservice/ReceiveTowerAccumulationReward": [
+   "/apb.api.quest.QuestService/ReceiveTowerAccumulationReward",
+   "ReceiveTowerAccumulationRewardRequest",
+   "ReceiveTowerAccumulationRewardResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_tower.go:13",
+   "3552557a1de261f99d7e725c692fa38db6b6b5a1dd8108039b452a538d236aff"
+  ],
+  "questservice/ResetLimitContentQuestProgress": [
+   "/apb.api.quest.QuestService/ResetLimitContentQuestProgress",
+   "ResetLimitContentQuestProgressRequest",
+   "ResetLimitContentQuestProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:330",
+   "e9a800c0ad26666201c3b3925fd004cdfe3471737a98e1a4291af875fb505893"
+  ],
+  "questservice/RestartEventQuest": [
+   "/apb.api.quest.QuestService/RestartEventQuest",
+   "RestartEventQuestRequest",
+   "RestartEventQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:89",
+   "3450e2c8d1e3e05f72a621388c09d1dd71618c4a5f2dd9f8573da62cdb061217"
+  ],
+  "questservice/RestartExtraQuest": [
+   "/apb.api.quest.QuestService/RestartExtraQuest",
+   "RestartExtraQuestRequest",
+   "RestartExtraQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:66",
+   "e37fe0f075d1eaddafe754feccca46eb5cea377af76e657d960b12a89da66c3c"
+  ],
+  "questservice/RestartMainQuest": [
+   "/apb.api.quest.QuestService/RestartMainQuest",
+   "RestartMainQuestRequest",
+   "RestartMainQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:177",
+   "e0278e24f83c222d1ee62c6eb8f58b50ac61f8bb0576e6568728c6b91b47c01e"
+  ],
+  "questservice/SetAutoSaleSetting": [
+   "/apb.api.quest.QuestService/SetAutoSaleSetting",
+   "SetAutoSaleSettingRequest",
+   "SetAutoSaleSettingResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:365",
+   "a1b6685a1785abbe4cf72f5bb65e8e3854b95b39a8898b8ee75ab3d9adf520be"
+  ],
+  "questservice/SetQuestSceneChoice": [
+   "/apb.api.quest.QuestService/SetQuestSceneChoice",
+   "SetQuestSceneChoiceRequest",
+   "SetQuestSceneChoiceResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:312",
+   "e54bfde2518e8bbd85fdc31ed4c6bd77fa198480cb619237152bcb94217fffbf"
+  ],
+  "questservice/SetRoute": [
+   "/apb.api.quest.QuestService/SetRoute",
+   "SetRouteRequest",
+   "SetRouteResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:289",
+   "eb57ce88ca029dbf05459373afcd4db9594c84bc4f7b708041bc9bc20f2b5306"
+  ],
+  "questservice/SkipQuest": [
+   "/apb.api.quest.QuestService/SkipQuest",
+   "SkipQuestRequest",
+   "SkipQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:228",
+   "3dd58f09e227e994b02eaff60a197f1189268db63f1dbaff416ed38668fdf9e1"
+  ],
+  "questservice/SkipQuestBulk": [
+   "/apb.api.quest.QuestService/SkipQuestBulk",
+   "SkipQuestBulkRequest",
+   "SkipQuestBulkResponse",
+   "quest.proto",
+   true,
+   "internal/service/bunker_handlers.go:153",
+   "f47e0a12785e1080d43bbacd73eb1addd9ee58d77237ffb64d9c2314f0e654e6"
+  ],
+  "questservice/StartEventQuest": [
+   "/apb.api.quest.QuestService/StartEventQuest",
+   "StartEventQuestRequest",
+   "StartEventQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:18",
+   "1948dba2501dc2e7476933ec4d7e1953a3a31e20d24b3f60b42c3576847be22f"
+  ],
+  "questservice/StartExtraQuest": [
+   "/apb.api.quest.QuestService/StartExtraQuest",
+   "StartExtraQuestRequest",
+   "StartExtraQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:16",
+   "23f46124a84e457f324de18f0f439d9cb0d3eb9b7b32c95dcdece3f0e2ce48c2"
+  ],
+  "questservice/StartGuerrillaFreeOpen": [
+   "/apb.api.quest.QuestService/StartGuerrillaFreeOpen",
+   "google.protobuf.Empty",
+   "StartGuerrillaFreeOpenResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:117",
+   "7dc83c98a983c76f89468d29e011e9065db79522bbf946ef261f05d52f644226"
+  ],
+  "questservice/StartMainQuest": [
+   "/apb.api.quest.QuestService/StartMainQuest",
+   "StartMainQuestRequest",
+   "StartMainQuestResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:73",
+   "b4e875d7b0e62b6ccb1914dddb2272ea1eeffac1ea4da1ec170fa1e3d47f6515"
+  ],
+  "questservice/UpdateEventQuestSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateEventQuestSceneProgress",
+   "UpdateEventQuestSceneProgressRequest",
+   "UpdateEventQuestSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_event.go:103",
+   "63c696a18a6bcab126decead94a5fb2477be211249b9a1a27fa4e52e87199dc9"
+  ],
+  "questservice/UpdateExtraQuestSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateExtraQuestSceneProgress",
+   "UpdateExtraQuestSceneProgressRequest",
+   "UpdateExtraQuestSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_extra.go:93",
+   "df28bc473f39caedff924e03704e4a1dbe0b114265089499b542d812da119d5c"
+  ],
+  "questservice/UpdateMainFlowSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateMainFlowSceneProgress",
+   "UpdateMainFlowSceneProgressRequest",
+   "UpdateMainFlowSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:37",
+   "0af991d4377cfcefc22d3261ccf8816a285aaaacc580e282264f5185b344c2d5"
+  ],
+  "questservice/UpdateMainQuestSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateMainQuestSceneProgress",
+   "UpdateMainQuestSceneProgressRequest",
+   "UpdateMainQuestSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:61",
+   "ecca8c4f4714e252179e83e4b76c6305d8db91a22ff365bcdefe25cec14bd00c"
+  ],
+  "questservice/UpdateReplayFlowSceneProgress": [
+   "/apb.api.quest.QuestService/UpdateReplayFlowSceneProgress",
+   "UpdateReplayFlowSceneProgressRequest",
+   "UpdateReplayFlowSceneProgressResponse",
+   "quest.proto",
+   true,
+   "internal/service/quest_main.go:49",
+   "88034d9b583c37ece01bf12f2ed363e4d2ffbd3ad755a864ca958badcaac62d3"
+  ],
+  "rewardservice/ReceiveBigHuntReward": [
+   "/apb.api.reward.RewardService/ReceiveBigHuntReward",
+   "google.protobuf.Empty",
+   "ReceiveBigHuntRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/reward.go:31",
+   "ceaaeee053235e644f86c0890db76964eb05788e5fdebad8324b52fb4671ae01"
+  ],
+  "rewardservice/ReceiveLabyrinthSeasonReward": [
+   "/apb.api.reward.RewardService/ReceiveLabyrinthSeasonReward",
+   "google.protobuf.Empty",
+   "ReceiveLabyrinthSeasonRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/bunker_handlers.go:131",
+   "bd518a4a7f486de5e6cec97feb31a85e779b4c755193f8e4044db5879760345f"
+  ],
+  "rewardservice/ReceiveMissionPassRemainingReward": [
+   "/apb.api.reward.RewardService/ReceiveMissionPassRemainingReward",
+   "google.protobuf.Empty",
+   "ReceiveMissionPassRemainingRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/bunker_handlers.go:101",
+   "7c5503f7ef8c093fe198744667c797076aa285a8d8124fb442d32b07f8bf34f9"
+  ],
+  "rewardservice/ReceivePvpReward": [
+   "/apb.api.reward.RewardService/ReceivePvpReward",
+   "google.protobuf.Empty",
+   "ReceivePvpRewardResponse",
+   "reward.proto",
+   true,
+   "internal/service/bunker_pvp.go:294",
+   "26ed8500ae018922153f34904969bcda8c5cabcfa0e421ea48ddf0f0958a2b3c"
+  ],
+  "shopservice/Buy": [
+   "/apb.api.shop.ShopService/Buy",
+   "BuyRequest",
+   "BuyResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:32",
+   "d542b1b310cd0d57318ba97cff67f431c92df49abdb23149a46b5a7c8b2aa6e4"
+  ],
+  "shopservice/CreatePurchaseTransaction": [
+   "/apb.api.shop.ShopService/CreatePurchaseTransaction",
+   "CreatePurchaseTransactionRequest",
+   "CreatePurchaseTransactionResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:222",
+   "339fb273a092d8e7b427f7607b69843758ca378285e1c6851788bd9db1e608f5"
+  ],
+  "shopservice/GetCesaLimit": [
+   "/apb.api.shop.ShopService/GetCesaLimit",
+   "google.protobuf.Empty",
+   "GetCesaLimitResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:215",
+   "34e59080e924ecec459ff12bdd29e1daf3d6350f7b43ce08dffc6b97a66cddc6"
+  ],
+  "shopservice/PurchaseGooglePlayStoreProduct": [
+   "/apb.api.shop.ShopService/PurchaseGooglePlayStoreProduct",
+   "PurchaseGooglePlayStoreProductRequest",
+   "PurchaseGooglePlayStoreProductResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:291",
+   "3719c6706708ef6dd67f1aeefc617e28d4f200eb615c154154a62cc919a18e9a"
+  ],
+  "shopservice/RefreshUserData": [
+   "/apb.api.shop.ShopService/RefreshUserData",
+   "RefreshRequest",
+   "RefreshResponse",
+   "shop.proto",
+   true,
+   "internal/service/shop.go:166",
+   "0bf7455d1726a5ec788754342ca5a0d9265086f8efab0d5220dfef87f50e706a"
+  ],
+  "sidestoryquestservice/MoveSideStoryQuestProgress": [
+   "/apb.api.sidestoryquest.SideStoryQuestService/MoveSideStoryQuestProgress",
+   "MoveSideStoryQuestRequest",
+   "MoveSideStoryQuestResponse",
+   "sidestoryquest.proto",
+   true,
+   "internal/service/quest_sidestory.go:83",
+   "15fc7f4a774cf847bfae97035ce6679c5117ddb38d7aa4179805bb492610962b"
+  ],
+  "sidestoryquestservice/UpdateSideStoryQuestSceneProgress": [
+   "/apb.api.sidestoryquest.SideStoryQuestService/UpdateSideStoryQuestSceneProgress",
+   "UpdateSideStoryQuestSceneProgressRequest",
+   "UpdateSideStoryQuestSceneProgressResponse",
+   "sidestoryquest.proto",
+   true,
+   "internal/service/quest_sidestory.go:117",
+   "af289dfba1ea698318c76bb3c13feef789d868f0a910a7a764e0078fae3db490"
+  ],
+  "tutorialservice/SetTutorialProgress": [
+   "/apb.api.tutorial.TutorialService/SetTutorialProgress",
+   "SetTutorialProgressRequest",
+   "SetTutorialProgressResponse",
+   "tutorial.proto",
+   true,
+   "internal/service/tutorial.go:26",
+   "7e0e95244013e4c1f563ba5edf1a6d0bc45e095125a923c728b687b2c424dcb6"
+  ],
+  "tutorialservice/SetTutorialProgressAndReplaceDeck": [
+   "/apb.api.tutorial.TutorialService/SetTutorialProgressAndReplaceDeck",
+   "SetTutorialProgressAndReplaceDeckRequest",
+   "SetTutorialProgressAndReplaceDeckResponse",
+   "tutorial.proto",
+   true,
+   "internal/service/tutorial.go:60",
+   "f985d3bce7eb4ae95abc9eec9bb9abfbcfdaae265fc4597f1e3d9c8c0d0902da"
+  ],
+  "userservice/Auth": [
+   "/apb.api.user.UserService/Auth",
+   "AuthUserRequest",
+   "AuthUserResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:70",
+   "4cc59ab84dd2b96284fce55f436e94d2b732db17744a5d0e42804a85d05aea16"
+  ],
+  "userservice/CheckTransferSetting": [
+   "/apb.api.user.UserService/CheckTransferSetting",
+   "google.protobuf.Empty",
+   "CheckTransferSettingResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:317",
+   "1229785f6c6a39ca6ef59940e24a32cd5012dc20fe11e462dc737b0aaf8f6001"
+  ],
+  "userservice/GameStart": [
+   "/apb.api.user.UserService/GameStart",
+   "google.protobuf.Empty",
+   "GameStartResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:101",
+   "c018a21cf2491b323d08d9d5ae235000406ca8ce075574067f80c94c90184359"
+  ],
+  "userservice/GetAndroidArgs": [
+   "/apb.api.user.UserService/GetAndroidArgs",
+   "GetAndroidArgsRequest",
+   "GetAndroidArgsResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:304",
+   "0ffa5bf5ff6b3849d67d7e4b2d5f7511c9b1002b8355e82f0525b9ada8ce7326"
+  ],
+  "userservice/GetBackupToken": [
+   "/apb.api.user.UserService/GetBackupToken",
+   "GetBackupTokenRequest",
+   "GetBackupTokenResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:308",
+   "4f7a858d665c7248ab17d45c77daea823056e66220dcc6eacb809068d5cf010d"
+  ],
+  "userservice/GetBirthYearMonth": [
+   "/apb.api.user.UserService/GetBirthYearMonth",
+   "google.protobuf.Empty",
+   "GetBirthYearMonthResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:277",
+   "e1c1ecaaa3193db640664f24dda432520c85ad1cefa6cebd53bb594b88f4a571"
+  ],
+  "userservice/GetChargeMoney": [
+   "/apb.api.user.UserService/GetChargeMoney",
+   "google.protobuf.Empty",
+   "GetChargeMoneyResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:286",
+   "a39f96b5ef1502b7b37ebfe1895ffc071a26523fac0193e471ea0a9f65ec5e2e"
+  ],
+  "userservice/GetUserGamePlayNote": [
+   "/apb.api.user.UserService/GetUserGamePlayNote",
+   "GetUserGamePlayNoteRequest",
+   "GetUserGamePlayNoteResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:324",
+   "08ad4b40288c7acc1c02fcdf9eba384ff2e7309a07b5b78aa0d4963ad0875056"
+  ],
+  "userservice/GetUserProfile": [
+   "/apb.api.user.UserService/GetUserProfile",
+   "GetUserProfileRequest",
+   "GetUserProfileResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:196",
+   "ae1c04441f9a4e981366427ebb089d77348f3b1044b4a835a9b0f9133c420216"
+  ],
+  "userservice/RegisterUser": [
+   "/apb.api.user.UserService/RegisterUser",
+   "RegisterUserRequest",
+   "RegisterUserResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:46",
+   "cbb2425a2dd2d7f257534cac261e83a85df17baa4d95f28c035250ccd785b987"
+  ],
+  "userservice/SetAppleAccount": [
+   "/apb.api.user.UserService/SetAppleAccount",
+   "SetAppleAccountRequest",
+   "SetAppleAccountResponse",
+   "user.proto",
+   true,
+   "",
+   ""
+  ],
+  "userservice/SetBirthYearMonth": [
+   "/apb.api.user.UserService/SetBirthYearMonth",
+   "SetBirthYearMonthRequest",
+   "SetBirthYearMonthResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:267",
+   "f52988c6331584ef7c3849d6730f20eec11b0d6e5cf03381a660d0897c63b896"
+  ],
+  "userservice/SetFacebookAccount": [
+   "/apb.api.user.UserService/SetFacebookAccount",
+   "SetFacebookAccountRequest",
+   "SetFacebookAccountResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:368",
+   "4fa23b029732d5a56fdd3fcd17b510b2ac79fe4865aa3470356041583598425b"
+  ],
+  "userservice/SetUserFavoriteCostumeId": [
+   "/apb.api.user.UserService/SetUserFavoriteCostumeId",
+   "SetUserFavoriteCostumeIdRequest",
+   "SetUserFavoriteCostumeIdResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:185",
+   "3c23cac0510b7e9e169f3793c2292e43ee352cfd0c36a8fc1e700235dab9447e"
+  ],
+  "userservice/SetUserMessage": [
+   "/apb.api.user.UserService/SetUserMessage",
+   "SetUserMessageRequest",
+   "SetUserMessageResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:174",
+   "c1d515878cc7a3baf559012f0c9425e88fcec73053334b389eab24d19ff661a0"
+  ],
+  "userservice/SetUserName": [
+   "/apb.api.user.UserService/SetUserName",
+   "SetUserNameRequest",
+   "SetUserNameResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:163",
+   "2ff185d0b9dcac28c2cb40337dd39df8a88962b2c8d3494f18e28434a26cfdb2"
+  ],
+  "userservice/SetUserSetting": [
+   "/apb.api.user.UserService/SetUserSetting",
+   "SetUserSettingRequest",
+   "SetUserSettingResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:295",
+   "2c35f02deeaa05c85a3d2fddbc4c789c6a1d8b53dfb8d7704ad3bd48dcd47ac9"
+  ],
+  "userservice/TransferUser": [
+   "/apb.api.user.UserService/TransferUser",
+   "TransferUserRequest",
+   "TransferUserResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:147",
+   "15d50b9b81b57010bbc0578b258e39690254c110fe05ddec4e2ab041281e536a"
+  ],
+  "userservice/TransferUserByApple": [
+   "/apb.api.user.UserService/TransferUserByApple",
+   "TransferUserByAppleRequest",
+   "TransferUserByAppleResponse",
+   "user.proto",
+   true,
+   "",
+   ""
+  ],
+  "userservice/TransferUserByFacebook": [
+   "/apb.api.user.UserService/TransferUserByFacebook",
+   "TransferUserByFacebookRequest",
+   "TransferUserByFacebookResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:395",
+   "3666f3cdb7bd5e3db9f770c8a4f8e9740a2c6d85a6b1a2212eced182e80973bf"
+  ],
+  "userservice/UnsetFacebookAccount": [
+   "/apb.api.user.UserService/UnsetFacebookAccount",
+   "google.protobuf.Empty",
+   "UnsetFacebookAccountResponse",
+   "user.proto",
+   true,
+   "internal/service/user.go:384",
+   "4956f5c64da7d597b840c46250796ee8a449027f0089079905fb76597da8abca"
+  ],
+  "weaponservice/Awaken": [
+   "/apb.api.weapon.WeaponService/Awaken",
+   "WeaponAwakenRequest",
+   "WeaponAwakenResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:852",
+   "09ddb1591ddfc1b0c1aaf4e72c83e4bd9c9a3b8b976d531660231b102ff3d9fa"
+  ],
+  "weaponservice/EnhanceAbility": [
+   "/apb.api.weapon.WeaponService/EnhanceAbility",
+   "EnhanceAbilityRequest",
+   "EnhanceAbilityResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:448",
+   "ce280a00d393c3504e20642a5484a8f84a15b3e4a4a51c6f3aa61901fff8b895"
+  ],
+  "weaponservice/EnhanceByMaterial": [
+   "/apb.api.weapon.WeaponService/EnhanceByMaterial",
+   "EnhanceByMaterialRequest",
+   "EnhanceByMaterialResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:76",
+   "e8e67dfb2b41f01a64065100866ae2b982f3fcc953cad66d52c096aff00b7f69"
+  ],
+  "weaponservice/EnhanceByWeapon": [
+   "/apb.api.weapon.WeaponService/EnhanceByWeapon",
+   "EnhanceByWeaponRequest",
+   "EnhanceByWeaponResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:709",
+   "7302d0e7924be43538c52800d5445512d83535a4f8cebe16767bb01102722d36"
+  ],
+  "weaponservice/EnhanceSkill": [
+   "/apb.api.weapon.WeaponService/EnhanceSkill",
+   "EnhanceSkillRequest",
+   "EnhanceSkillResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:349",
+   "c3f33d5740f6601ac53c47ce5b5a0d4e6238d8dfa0c08749368b9d207f6c76f7"
+  ],
+  "weaponservice/Evolve": [
+   "/apb.api.weapon.WeaponService/Evolve",
+   "EvolveRequest",
+   "EvolveResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:221",
+   "a8431b832c62fcf89668d9f695646a89c3205ebaa47b2319a10cc66af94388c0"
+  ],
+  "weaponservice/LimitBreakByMaterial": [
+   "/apb.api.weapon.WeaponService/LimitBreakByMaterial",
+   "LimitBreakByMaterialRequest",
+   "LimitBreakByMaterialResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:547",
+   "220623990162507995bbb99d888ab4ae577850fcbe722a51c8719d7f916080f4"
+  ],
+  "weaponservice/LimitBreakByWeapon": [
+   "/apb.api.weapon.WeaponService/LimitBreakByWeapon",
+   "LimitBreakByWeaponRequest",
+   "LimitBreakByWeaponResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:617",
+   "89fb06d9cc5f10e1c920449799ffd86c5a9522ff719012b84f3be80dd751db0d"
+  ],
+  "weaponservice/Protect": [
+   "/apb.api.weapon.WeaponService/Protect",
+   "ProtectRequest",
+   "ProtectResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:32",
+   "e070a009b9b3037bcf16e1cb5f791fb67bc89135765776d2c552a35f97b4d88d"
+  ],
+  "weaponservice/Sell": [
+   "/apb.api.weapon.WeaponService/Sell",
+   "SellRequest",
+   "SellResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:170",
+   "07bd65ff6a773a6827b4722c3876b2456206d0f9d46f23864bdc39dc791d6199"
+  ],
+  "weaponservice/Unprotect": [
+   "/apb.api.weapon.WeaponService/Unprotect",
+   "UnprotectRequest",
+   "UnprotectResponse",
+   "weapon.proto",
+   true,
+   "internal/service/weapon.go:54",
+   "1e98722d5ef68dbc15fe013ca4d17b4734d04b3a8fe0a7eb3479238688071c89"
+  ]
+ },
+ "rc1_schemas": {
+  "banner.proto": "754a765f661684fc515be4cbe03b8b93e56d9fe570f98ba3d17e94e1632c4fff",
+  "battle.proto": "dc52840512ac261e800380fd6ae232925f6e72fa47e0257f21bfa380b0b43565",
+  "bighunt.proto": "d5c2393f5bfd480efc5d322c69422c808207e60057e2f217c5aaa5996f014989",
+  "cageornament.proto": "13395c672147a6aed7016a22247a1b093a5d9cf6062f318d17eeb26d25272ef6",
+  "character.proto": "1e3b2c6cd4d5e447d99b30eabfa86fe9f50debb81e43a6616e7e250e0b48c5c8",
+  "characterboard.proto": "3cd51f3cdf41e9261120b46b0cde025fe2390d3f1f81489d71412316074858db",
+  "characterviewer.proto": "79854e836b834b7b45c60b254c507353548f1f3f20e3a41b49065c3653794ec8",
+  "companion.proto": "803f815f15b50cf9c9f41712fc1508666e5e4c4447b5142db5e0ff3440cb9b92",
+  "config.proto": "825aef3c2dc0fdd0598eaf36162dcb6a338c37958e242f8ddffb0bc9aaf75d6e",
+  "consumableitem.proto": "14b2f19def1b050aa1f7cf43973585401296a99924a7342f9ba9b2a041d736fa",
+  "contentsstory.proto": "c0dd2d7bc186ab4cc9251b3ad76451b045c4669a96e840dd717d37fe36e44405",
+  "costume.proto": "02da6f848e3dd690f98b13f1a9655dafa4356bd74911b23a78c0cafa058e64d1",
+  "data.proto": "d788f0076fad92131a681ffe29767eeea4942618caec252325e6bb225d13cafe",
+  "deck.proto": "bb29cafe3d8837663228741b2524b8262910c103009b0a8367406be8c421cc78",
+  "dokan.proto": "76e771ccc2b8ea6e572cb5887759e78626bcaa18bfc77fe10623d84e8133b010",
+  "explore.proto": "cd3798f81bd13dfbe1d9663b10a26dfad59c68bd7ff38355efba844f3288bd80",
+  "friend.proto": "59f34ca1f536335e39e59a6f04c68aed7d95a84b123f92721ece08f4e23af1a7",
+  "gacha.proto": "2ade1d79b0b194cd665d202613ebf45bf4b52cbbc685a2817f2224ab57d32917",
+  "gameplay.proto": "3d9d8c7bbb76cb5289d38cb722d44a0a7adab7c573d95ed33d581676e8e532b7",
+  "gift.proto": "2b3658ba4a3684d0ace82d474d29c38e07153e7f0ebe692ae79cec7da015deb8",
+  "gimmick.proto": "8f34e22b94a1a9ee35facc634be63fbada1605397a70706898ccdf7ddf7077d6",
+  "individualpop.proto": "7a6ba53285662eab812a2060902cff7efda6e66c0337c9108e1335c83d0fe95f",
+  "labyrinth.proto": "332d40e938a7c75d064f390de0f3257c6eb3419c40b35e4f0d257606e22cd541",
+  "loginbonus.proto": "8fe9aabe289dd9a2f713313b662523c9f3f13165f97c50d059fca1e8ae156b59",
+  "material.proto": "4d3f6b7b366aa9efd6ee48a80b9012786470e6b4f19c3d73e8d239f81cd84158",
+  "mission.proto": "5490fefc384885d9d28ee78e70e84d865a8d60bf420211beb089b7a50d6506d4",
+  "movie.proto": "fe564fa4a0bd5232959417912a044f512fc31830a628017fc1e17a5ca230ca20",
+  "navicutin.proto": "b255d511bcc6d1f12748a3ce9ba06caf660545ed75d2c1a135141f4f0c7b9d8a",
+  "notification.proto": "ce758f0d6f577203d8606fd4eb72774a5dc5e93c6a5c6e8dae01dbde529b463a",
+  "omikuji.proto": "fef6d6f6a5163dcd9f6264593bb1052781995f02c357dc38d1b299f505e1420f",
+  "parts.proto": "8155a143b29261cff4fecfb6aaf4bc80534f1de252bee786d5d4b8798ddaf08a",
+  "portalcage.proto": "bdb6266e51a0a54af35f8380eec556edf1cc2d3bbbb135e24042635e7d1ed915",
+  "pvp.proto": "6675d3fbc5c4904db8a8b367361a580ecd9f5a7a820026a9c6ccdfdf6ed39a23",
+  "quest.proto": "e0cce3c9319e8526cc223eae8adb9e1286f6aaa355c9df54abea5f477b4809a6",
+  "reward.proto": "2884a7682db088df37d06783b7d05e7bd41efee70daef00f62b502022d88d6c7",
+  "shop.proto": "18637d670392f77d4ab0d13f1cc13459a97960591a969a7e66544b273b401ed6",
+  "sidestoryquest.proto": "70fcb06e047d4b2a4d3b9bb0e18e0296f7931bbb34c723e157a9edfdb8e9975b",
+  "tutorial.proto": "d6d2fb3344a9c7f7272e8a2d6b493b347a6cb1711cb1345cea4f9c82eec6130a",
+  "user.proto": "58d6ff5117e256197184ba552e582709819bd48d797edd9b3b45b6b9c3494f52",
+  "weapon.proto": "32e55e24f7f469fc93a4ec8669a81fd52a54744b126271b6e0d5d69f7a88bffe"
+ },
+ "schemas": {
+  "banner.proto": "754a765f661684fc515be4cbe03b8b93e56d9fe570f98ba3d17e94e1632c4fff",
+  "battle.proto": "dc52840512ac261e800380fd6ae232925f6e72fa47e0257f21bfa380b0b43565",
+  "bighunt.proto": "d5c2393f5bfd480efc5d322c69422c808207e60057e2f217c5aaa5996f014989",
+  "cageornament.proto": "13395c672147a6aed7016a22247a1b093a5d9cf6062f318d17eeb26d25272ef6",
+  "character.proto": "1e3b2c6cd4d5e447d99b30eabfa86fe9f50debb81e43a6616e7e250e0b48c5c8",
+  "characterboard.proto": "3cd51f3cdf41e9261120b46b0cde025fe2390d3f1f81489d71412316074858db",
+  "characterviewer.proto": "79854e836b834b7b45c60b254c507353548f1f3f20e3a41b49065c3653794ec8",
+  "companion.proto": "803f815f15b50cf9c9f41712fc1508666e5e4c4447b5142db5e0ff3440cb9b92",
+  "config.proto": "825aef3c2dc0fdd0598eaf36162dcb6a338c37958e242f8ddffb0bc9aaf75d6e",
+  "consumableitem.proto": "14b2f19def1b050aa1f7cf43973585401296a99924a7342f9ba9b2a041d736fa",
+  "contentsstory.proto": "c0dd2d7bc186ab4cc9251b3ad76451b045c4669a96e840dd717d37fe36e44405",
+  "costume.proto": "02da6f848e3dd690f98b13f1a9655dafa4356bd74911b23a78c0cafa058e64d1",
+  "data.proto": "d788f0076fad92131a681ffe29767eeea4942618caec252325e6bb225d13cafe",
+  "deck.proto": "bb29cafe3d8837663228741b2524b8262910c103009b0a8367406be8c421cc78",
+  "dokan.proto": "76e771ccc2b8ea6e572cb5887759e78626bcaa18bfc77fe10623d84e8133b010",
+  "explore.proto": "cd3798f81bd13dfbe1d9663b10a26dfad59c68bd7ff38355efba844f3288bd80",
+  "friend.proto": "59f34ca1f536335e39e59a6f04c68aed7d95a84b123f92721ece08f4e23af1a7",
+  "gacha.proto": "2ade1d79b0b194cd665d202613ebf45bf4b52cbbc685a2817f2224ab57d32917",
+  "gameplay.proto": "3d9d8c7bbb76cb5289d38cb722d44a0a7adab7c573d95ed33d581676e8e532b7",
+  "gift.proto": "2b3658ba4a3684d0ace82d474d29c38e07153e7f0ebe692ae79cec7da015deb8",
+  "gimmick.proto": "8f34e22b94a1a9ee35facc634be63fbada1605397a70706898ccdf7ddf7077d6",
+  "individualpop.proto": "7a6ba53285662eab812a2060902cff7efda6e66c0337c9108e1335c83d0fe95f",
+  "labyrinth.proto": "332d40e938a7c75d064f390de0f3257c6eb3419c40b35e4f0d257606e22cd541",
+  "loginbonus.proto": "8fe9aabe289dd9a2f713313b662523c9f3f13165f97c50d059fca1e8ae156b59",
+  "material.proto": "4d3f6b7b366aa9efd6ee48a80b9012786470e6b4f19c3d73e8d239f81cd84158",
+  "mission.proto": "5490fefc384885d9d28ee78e70e84d865a8d60bf420211beb089b7a50d6506d4",
+  "movie.proto": "fe564fa4a0bd5232959417912a044f512fc31830a628017fc1e17a5ca230ca20",
+  "navicutin.proto": "b255d511bcc6d1f12748a3ce9ba06caf660545ed75d2c1a135141f4f0c7b9d8a",
+  "notification.proto": "ce758f0d6f577203d8606fd4eb72774a5dc5e93c6a5c6e8dae01dbde529b463a",
+  "omikuji.proto": "fef6d6f6a5163dcd9f6264593bb1052781995f02c357dc38d1b299f505e1420f",
+  "parts.proto": "8155a143b29261cff4fecfb6aaf4bc80534f1de252bee786d5d4b8798ddaf08a",
+  "portalcage.proto": "bdb6266e51a0a54af35f8380eec556edf1cc2d3bbbb135e24042635e7d1ed915",
+  "pvp.proto": "6675d3fbc5c4904db8a8b367361a580ecd9f5a7a820026a9c6ccdfdf6ed39a23",
+  "quest.proto": "e0cce3c9319e8526cc223eae8adb9e1286f6aaa355c9df54abea5f477b4809a6",
+  "reward.proto": "2884a7682db088df37d06783b7d05e7bd41efee70daef00f62b502022d88d6c7",
+  "shop.proto": "18637d670392f77d4ab0d13f1cc13459a97960591a969a7e66544b273b401ed6",
+  "sidestoryquest.proto": "70fcb06e047d4b2a4d3b9bb0e18e0296f7931bbb34c723e157a9edfdb8e9975b",
+  "tutorial.proto": "d6d2fb3344a9c7f7272e8a2d6b493b347a6cb1711cb1345cea4f9c82eec6130a",
+  "user.proto": "58d6ff5117e256197184ba552e582709819bd48d797edd9b3b45b6b9c3494f52",
+  "weapon.proto": "32e55e24f7f469fc93a4ec8669a81fd52a54744b126271b6e0d5d69f7a88bffe"
+ }
+}

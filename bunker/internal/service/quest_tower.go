@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
@@ -21,15 +22,17 @@ func (s *QuestServiceServer) ReceiveTowerAccumulationReward(ctx context.Context,
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		key := towerBase(req.EventQuestChapterId)
 		rec := user.TowerAccumulationRewards[key]
 		old := rec.LatestRewardReceiveQuestMissionClearCount
 
-		items, highest := tower.CollectRewards(req.EventQuestChapterId, old, req.TargetMissionClearCount)
+		// No more than the tower's missions the player has cleared (Lunar Tear 3bea489).
+		target := min(req.TargetMissionClearCount, clearedMissionCount(user, tower.QuestIdsByChapter[req.EventQuestChapterId]))
+		items, highest := tower.CollectRewards(req.EventQuestChapterId, old, target)
 		if highest <= old {
 			log.Printf("[QuestService] ReceiveTowerAccumulationReward: nothing to grant for chapter=%d (claimed=%d, target=%d)",
-				req.EventQuestChapterId, old, req.TargetMissionClearCount)
+				req.EventQuestChapterId, old, target)
 			return
 		}
 
@@ -45,6 +48,9 @@ func (s *QuestServiceServer) ReceiveTowerAccumulationReward(ctx context.Context,
 		log.Printf("[QuestService] ReceiveTowerAccumulationReward: chapter=%d granted %d item(s), claimed %d -> %d",
 			req.EventQuestChapterId, len(items), old, highest)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest receive tower accumulation reward: %w", err)
+	}
 
 	return &pb.ReceiveTowerAccumulationRewardResponse{}, nil
 }

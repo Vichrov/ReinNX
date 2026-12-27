@@ -32,6 +32,15 @@ func appendMissionRewards(dst []RewardGrant, src []masterdata.EntityMQuestMissio
 	return dst
 }
 
+func replayFlowRewardDue(received map[int32]store.QuestReplayFlowRewardGroup, groupId int32) bool {
+	if groupId <= 0 {
+		return false
+	}
+	_, done := received[groupId]
+
+	return !done
+}
+
 func (h *QuestHandler) firstClearRewardGroupId(user *store.UserState, questDef masterdata.EntityMQuest) int32 {
 	rewardGroupId := questDef.QuestFirstClearRewardGroupId
 	for _, switchRow := range h.FirstClearRewardSwitchesByQuestId[questDef.QuestId] {
@@ -67,7 +76,8 @@ func (h *QuestHandler) evaluateFinishOutcome(user *store.UserState, questId int3
 		}
 	}
 
-	if isReplay && questDef.QuestReplayFlowRewardGroupId > 0 {
+	if isReplay && !h.replayFlowPaidEarlier(user, questDef.QuestReplayFlowRewardGroupId) && // Bunker
+		replayFlowRewardDue(user.QuestReplayFlowRewardGroups, questDef.QuestReplayFlowRewardGroupId) {
 		for _, reward := range h.ReplayFlowRewardsByGroupId[questDef.QuestReplayFlowRewardGroupId] {
 			outcome.ReplayFlowFirstClearRewards = append(outcome.ReplayFlowFirstClearRewards, RewardGrant{
 				PossessionType: model.PossessionType(reward.PossessionType),
@@ -90,35 +100,40 @@ func (h *QuestHandler) evaluateFinishOutcome(user *store.UserState, questId int3
 
 var autoSaleRarityTiers = map[int32]bool{10: true, 20: true, 30: true, 40: true, 50: true}
 
-// The quest confirmation menu saves rarity codes under key 1 and zero-based
-// Sub No. choices under key 2. The rolled memoir's rank ranges from 1 to 5.
-func parseAutoSaleRules(settings map[int32]store.AutoSaleSettingState) (raritySet, rankSet map[int32]bool) {
-	const raritySetting, subNumberSetting = 1, 2
-	raritySet = make(map[int32]bool)
-	rankSet = make(map[int32]bool)
-	for _, key := range []int32{raritySetting, subNumberSetting} {
-		for field := range strings.SplitSeq(settings[key].PossessionAutoSaleItemValue, ",") {
-			n, err := strconv.ParseInt(strings.TrimSpace(field), 10, 32)
-			if err != nil {
-				continue
-			}
-			value := int32(n)
-			switch key {
-			case raritySetting:
-				if autoSaleRarityTiers[value] {
-					raritySet[value] = true
-				}
-			case subNumberSetting:
-				if value >= 0 && value < 5 {
-					rankSet[value+1] = true
-				}
+// The client sends each ticked "Sub No." minus one, which is the number of secondary
+// abilities (0..4). Rarity tiers (10..50) never collide with it, so the delimited values
+// are classified by value — independent of the client's map key or delimiter.
+func parseAutoSaleRules(settings map[int32]store.AutoSaleSettingState) (raritySet, subCountSet map[int32]bool) {
+	raritySet = map[int32]bool{}
+	subCountSet = map[int32]bool{}
+	for _, s := range settings {
+		for _, n := range extractInts(s.PossessionAutoSaleItemValue) {
+			if autoSaleRarityTiers[n] {
+				raritySet[n] = true
+			} else {
+				subCountSet[n] = true
 			}
 		}
 	}
-	return raritySet, rankSet
+	return raritySet, subCountSet
 }
 
-func (h *QuestHandler) grantDropRewards(user *store.UserState, drops []RewardGrant, raritySet, rankSet map[int32]bool, nowMillis int64) []RewardGrant {
+func extractInts(s string) []int32 {
+	fields := strings.FieldsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
+	out := make([]int32, 0, len(fields))
+	for _, f := range fields {
+		if v, err := strconv.Atoi(f); err == nil {
+			out = append(out, int32(v))
+		}
+	}
+	return out
+}
+
+// grantDropRewards grants a clear's drops and returns what the result screen
+// shows. Bunker: a memoir drop's count is rolled one memoir at a time (each
+// rolls its own sub-statuses, so auto-sale judges each), and consecutive
+// identical receipts are grouped.
+func (h *QuestHandler) grantDropRewards(user *store.UserState, drops []RewardGrant, raritySet, subCountSet map[int32]bool, nowMillis int64) []RewardGrant {
 	if len(drops) == 0 {
 		return drops
 	}
@@ -130,17 +145,14 @@ func (h *QuestHandler) grantDropRewards(user *store.UserState, drops []RewardGra
 			continue
 		}
 
-		// A boosted drop rolls each memoir independently. Group consecutive
-		// identical receipts within this drop, keeping the actual ID of each sale.
+		// Each memoir rolls its sub-statuses (and so its rank) on its own.
+		// Group consecutive identical receipts within this drop.
 		first := len(receipts)
 		for range max(drop.Count, 1) {
-			id, sold := h.Granter.GrantOrSellPartsDrop(user, drop.PossessionId, raritySet, rankSet, nowMillis)
+			sold := h.Granter.GrantOrSellPartsDrop(user, drop.PossessionId, raritySet, subCountSet, nowMillis)
 			item := drop
 			item.Count = 1
 			item.IsAutoSale = sold
-			if sold {
-				item.PossessionId = id
-			}
 			if last := len(receipts) - 1; last >= first && receipts[last].IsAutoSale == sold && receipts[last].PossessionId == item.PossessionId {
 				receipts[last].Count++
 			} else {
@@ -153,22 +165,37 @@ func (h *QuestHandler) grantDropRewards(user *store.UserState, drops []RewardGra
 
 func (h *QuestHandler) computeDropRewards(user *store.UserState, questDef masterdata.EntityMQuest, target campaign.QuestTarget, nowMillis int64) []RewardGrant {
 	var drops []RewardGrant
-	var dropRate campaign.DropRateMul
-	if h.Campaigns != nil {
-		dropRate = h.Campaigns.QuestDropRate(target, h.campaignFilter(user, nowMillis))
-	}
+	// Bunker grants the drops a quest screen shows and raises their counts
+	// (bunker_drop_boost.go), so only the campaigns' rate applies here; owned
+	// Drop Rate+ items come in through dropBoostFor, not upstream's DropBonus.
+	dropRate := h.campaignDropRate(user, target, nowMillis)
 	pickups := h.pickupDrops(questDef, target, dropRate) // Bunker: an earlier run's own (bunker_event_runs.go)
-	boost := h.dropBoostFor(user, target, nowMillis)     // Bunker: drop rate bonuses (bunker_drop_boost.go)
-	drops = append(drops, pickups...)
+	var boost dropBoost
+	if ownedItemsBoostDrops(target) { // not Subjugation's: its items raise the daily reward (bunker_daily_reward.go)
+		boost = h.dropBoostFor(user, target, nowMillis) // Bunker: drop rate bonuses (bunker_drop_boost.go)
+	}
+	drops = append(drops, rollRareDrops(pickups, target, boost, randInt64n)...) // Bunker: shown but rare (bunker_rare_drops.go)
 	drops = append(drops, slabDrops(target, dropRate.Apply, randInt64n)...)
-	drops = append(drops, chapterMemoirDrops(questDef.QuestId, dropRate.Apply)...)
+	chapterMemoirs := chapterMemoirDrops(questDef.QuestId, dropRate.Apply)
+	drops = append(drops, chapterMemoirs...)
 	listed := listedDropsFor(questDef.QuestId, pickups, drops, dropRate.Apply, randInt64n, boost) // Bunker: what the game lists but doesn't show (bunker_listed_drops.go)
+	unlisted := partsIds(chapterMemoirs, listed)
 	drops = append(boostCounts(drops, boost, randInt64n), listed...)
 	drops = h.appendBonusDrops(user, drops, target, nowMillis)
-	return modScaleDrops(spendableMedals(h.applyImportantItemDropCounts(user, drops, target, nowMillis, randInt64n)), target)
+	if ownedItemsBoostDrops(target) {
+		drops = h.applyImportantItemDropCounts(user, drops, target, nowMillis, randInt64n)
+	}
+	drops = modScaleDrops(h.chapterMedals(target.ChapterId, drops), target)
+	return h.rollPartsDrops(questDef, target, drops, unlisted) // memoir pieces and ranks (bunker_parts_drops.go)
 }
 
-func (h *QuestHandler) applyExpRewards(user *store.UserState, questId int32, nowMillis int64) {
+// levelUpStaminaLimitMillis is the most stamina the game holds (m_config
+// POSSESSION_COUNT_LIMIT_STAMINA, 999).
+const levelUpStaminaLimitMillis int32 = 999 * 1000
+
+// applyExpRewards pays a clear's EXP: the player's, and the character and
+// costume EXP to quest deck deckNumber (none when 0).
+func (h *QuestHandler) applyExpRewards(user *store.UserState, questId, deckNumber int32, nowMillis int64) {
 	questDef, ok := h.QuestById[questId]
 	if !ok {
 		return
@@ -180,10 +207,12 @@ func (h *QuestHandler) applyExpRewards(user *store.UserState, questId int32, now
 	log.Printf("[applyExpRewards] questId=%d user: +%d exp -> total=%d level=%d", questId, modScaleExp(questDef.UserExp), user.Status.Exp, user.Status.Level)
 
 	if user.Status.Level > oldLevel {
-		// A level-up fills stamina to the new maximum; stamina already
-		// above it is kept.
-		if maxStamina, ok := h.MaxStaminaByLevel[user.Status.Level]; ok && user.Status.StaminaMilliValue < maxStamina*1000 {
-			store.ReplenishStamina(user, maxStamina*1000, nowMillis)
+		// Bunker: a level-up adds the new maximum to the stamina the player
+		// has, past the maximum, as the live game did (30/79 became 110/80),
+		// up to the 999 the game holds (POSSESSION_COUNT_LIMIT_STAMINA).
+		if maxStamina, ok := h.MaxStaminaByLevel[user.Status.Level]; ok {
+			store.RecoverStamina(user, maxStamina*1000, h.MaxStaminaByLevel[oldLevel]*1000, nowMillis)
+			user.Status.StaminaMilliValue = min(user.Status.StaminaMilliValue, levelUpStaminaLimitMillis)
 		}
 	}
 
@@ -196,7 +225,7 @@ func (h *QuestHandler) applyExpRewards(user *store.UserState, questId int32, now
 		return
 	}
 
-	deckCostumeUuids, deckCharacterIds := h.resolveDeckUnits(user, questId)
+	deckCostumeUuids, deckCharacterIds := h.resolveDeckUnits(user, deckNumber)
 	if deckCostumeUuids == nil {
 		log.Printf("[applyExpRewards] questId=%d skipping character/costume exp (deck not resolved)", questId)
 		return
@@ -205,7 +234,9 @@ func (h *QuestHandler) applyExpRewards(user *store.UserState, questId int32, now
 	if questDef.CharacterExp != 0 {
 		for id := range deckCharacterIds {
 			row := user.Characters[id]
-			exp := withPermil(modScaleExp(questDef.CharacterExp), h.characterExpBonusPermil(questDef, id, nowMillis)) // Bunker: quest bonus EXP (bunker_exp_bonus.go)
+			// Bunker: mods scale and quest bonus EXP (bunker_exp_bonus.go, the
+			// same m_quest_bonus rows as upstream's QuestBonus.CharacterExpPermil).
+			exp := withPermil(modScaleExp(questDef.CharacterExp), h.characterExpBonusPermil(questDef, id, nowMillis))
 			row.Exp += exp
 			row.Level, row.Exp = gameutil.LevelAndCap(row.Exp, h.CharacterExpThresholds)
 			user.Characters[id] = row
@@ -240,12 +271,11 @@ func (h *QuestHandler) applyExpRewards(user *store.UserState, questId int32, now
 	}
 }
 
-func (h *QuestHandler) resolveDeckUnits(user *store.UserState, questId int32) (costumeUuids map[string]bool, characterIds map[int32]bool) {
-	dn := user.Quests[questId].UserDeckNumber
-	if dn == 0 {
+func (h *QuestHandler) resolveDeckUnits(user *store.UserState, userDeckNumber int32) (costumeUuids map[string]bool, characterIds map[int32]bool) {
+	if userDeckNumber == 0 {
 		return nil, nil
 	}
-	deck, ok := user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: dn}]
+	deck, ok := user.Decks[store.DeckKey{DeckType: model.DeckTypeQuest, UserDeckNumber: userDeckNumber}]
 	if !ok {
 		return nil, nil
 	}
@@ -274,16 +304,18 @@ func (h *QuestHandler) resolveDeckUnits(user *store.UserState, questId int32) (c
 	return costumeUuids, characterIds
 }
 
-func (h *QuestHandler) applyExpAndGoldRewards(user *store.UserState, questId int32, nowMillis int64) {
+func (h *QuestHandler) applyExpAndGoldRewards(user *store.UserState, questId int32, target campaign.QuestTarget, nowMillis int64) {
 	questDef, ok := h.QuestById[questId]
 	if !ok {
 		return
 	}
 
-	h.applyExpRewards(user, questId, nowMillis)
+	h.applyExpRewards(user, questId, user.Quests[questId].UserDeckNumber, nowMillis)
 
 	if questDef.Gold != 0 {
-		gold := withPermil(modScaleGold(questDef.Gold), h.mainChapterCollectionPermil(user, questId, masterdata.CollectionBonusGold, nowMillis)) // Bunker: costume collection bonus (bunker_collection_bonus.go)
+		// Upstream's clear-gold campaigns, then Bunker's mods and costume
+		// collection bonus (bunker_collection_bonus.go).
+		gold := withPermil(modScaleGold(h.clearGoldWithCampaign(user, questDef.Gold, target, nowMillis)), h.mainChapterCollectionPermil(user, questId, masterdata.CollectionBonusGold, nowMillis))
 		user.ConsumableItems[h.Config.ConsumableItemIdForGold] += gold
 		log.Printf("[applyQuestRewards] questId=%d gold: +%d -> total=%d", questId, gold, user.ConsumableItems[h.Config.ConsumableItemIdForGold])
 	}
@@ -300,8 +332,8 @@ func (h *QuestHandler) applyFirstClearItemRewards(user *store.UserState, questId
 	}
 }
 
-func (h *QuestHandler) applyQuestRewards(user *store.UserState, questId int32, nowMillis int64) {
-	h.applyExpAndGoldRewards(user, questId, nowMillis)
+func (h *QuestHandler) applyQuestRewards(user *store.UserState, questId int32, target campaign.QuestTarget, nowMillis int64) {
+	h.applyExpAndGoldRewards(user, questId, target, nowMillis)
 	h.applyFirstClearItemRewards(user, questId, nowMillis)
 }
 

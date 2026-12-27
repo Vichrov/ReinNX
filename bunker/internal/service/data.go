@@ -2,11 +2,18 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
+	"io"
 	"log"
 	"os"
+	"slices"
+	"sync"
 
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/mods"
+	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/userdata"
 
@@ -14,45 +21,104 @@ import (
 )
 
 // masterDataBinPath is the canonical location of the encrypted master data
-// file. The mtime of this file is folded into the version string so the
-// client invalidates its cache as soon as an admin reload swaps it in.
+// file. The original-dates view serves a copy beside it (viewMasterFile).
 const masterDataBinPath = "assets/release/20240404193219.bin.e"
 
 // masterDataBaseVersion preserves the historical "yyyymmddHHMMSS" value the
-// client has always seen; we suffix it with the file mtime to force a
-// re-download when content changes.
+// client has always seen; we suffix it with a stamp of the file content to
+// force a re-download when content changes.
 const masterDataBaseVersion = "20240404193219"
 
 type DataServiceServer struct {
 	pb.UnimplementedDataServiceServer
 	users          store.UserRepository
 	sessions       store.SessionRepository
+	holder         *runtime.Holder
 	masterDataPath string
 }
 
-func NewDataServiceServer(users store.UserRepository, sessions store.SessionRepository) *DataServiceServer {
-	return &DataServiceServer{users: users, sessions: sessions, masterDataPath: masterDataBinPath}
+func NewDataServiceServer(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder) *DataServiceServer {
+	return &DataServiceServer{users: users, sessions: sessions, holder: holder, masterDataPath: masterDataBinPath}
 }
 
 // NewDataServiceServerWithMasterPath supports embedded hosts whose working
-// directory is not the server's asset directory.
-func NewDataServiceServerWithMasterPath(users store.UserRepository, sessions store.SessionRepository, path string) *DataServiceServer {
-	s := NewDataServiceServer(users, sessions)
+// directory is not the server's asset directory. The path still matters
+// although the version comes from the loaded master data: in the
+// original-dates view the client gets the view copy beside it.
+func NewDataServiceServerWithMasterPath(users store.UserRepository, sessions store.SessionRepository, holder *runtime.Holder, path string) *DataServiceServer {
+	s := NewDataServiceServer(users, sessions, holder)
 	s.masterDataPath = path
 	return s
 }
 
 func (s *DataServiceServer) GetLatestMasterDataVersion(ctx context.Context, _ *emptypb.Empty) (*pb.MasterDataGetLatestVersionResponse, error) {
 	version := masterDataBaseVersion
-	if info, err := os.Stat(viewMasterFile(s.masterDataPath)); err == nil {
-		version = fmt.Sprintf("%s_%d%s", masterDataBaseVersion, info.ModTime().UnixMilli(), viewMasterSuffix(s.masterDataPath))
+	if stamp, err := s.servedMasterStamp(); err == nil {
+		version = fmt.Sprintf("%s_%d%s", masterDataBaseVersion, stamp, viewMasterSuffix(s.masterDataPath))
 	} else {
-		log.Printf("[DataService] stat %s: %v (falling back to base version)", s.masterDataPath, err)
+		log.Printf("[DataService] read %s: %v (falling back to base version)", s.masterDataPath, err)
 	}
 	log.Printf("[DataService] GetLatestMasterDataVersion -> %s", version)
 	return &pb.MasterDataGetLatestVersionResponse{
 		LatestMasterDataVersion: version,
 	}, nil
+}
+
+// servedMasterStamp stamps the file the client downloads: upstream's stamp of
+// the loaded master data, or for the original-dates view copy (a different
+// file) a stamp of that copy's content.
+func (s *DataServiceServer) servedMasterStamp() (uint64, error) {
+	served := viewMasterFile(s.masterDataPath)
+	if served == s.masterDataPath && s.holder != nil {
+		if cat := s.holder.Get(); cat != nil && cat.MasterDataStamp != 0 {
+			return cat.MasterDataStamp, nil
+		}
+	}
+	return masterDataStamp(served)
+}
+
+type masterStampEntry struct {
+	size    int64
+	modTime int64
+	stamp   uint64
+}
+
+var (
+	masterStampCache   = map[string]masterStampEntry{}
+	masterStampCacheMu sync.Mutex
+)
+
+// masterDataStamp is upstream's content stamp: the first 8 bytes of the
+// SHA-256 of the file, so restarts and reloads keep the version while the
+// bytes are equal. The client gets memorydb.ClientMaster of this file, a
+// fixed function of these bytes (a change to it is marked by
+// viewMasterSuffix). The hash is kept while size and mtime are unchanged.
+func masterDataStamp(path string) (uint64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	modTime := info.ModTime().UnixNano()
+	masterStampCacheMu.Lock()
+	cached, ok := masterStampCache[path]
+	masterStampCacheMu.Unlock()
+	if ok && cached.size == info.Size() && cached.modTime == modTime {
+		return cached.stamp, nil
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return 0, err
+	}
+	stamp := binary.BigEndian.Uint64(h.Sum(nil)[:8])
+	masterStampCacheMu.Lock()
+	masterStampCache[path] = masterStampEntry{size: info.Size(), modTime: modTime, stamp: stamp}
+	masterStampCacheMu.Unlock()
+	return stamp, nil
 }
 
 func (s *DataServiceServer) GetUserDataNameV2(ctx context.Context, _ *emptypb.Empty) (*pb.UserDataGetNameResponseV2, error) {
@@ -76,6 +142,10 @@ func (s *DataServiceServer) GetUserData(ctx context.Context, req *pb.UserDataGet
 	// Project exactly the tables asked for. Selecting from FullClientTableMap
 	// sent "[]" for any table missing from that hand-kept list (Bunker's
 	// IUserLimitedOpen and campaign tables among them).
+
+	if mods.Get().FreeHiddenStories && slices.Contains(req.TableName, "IUserImportantItem") {
+		s.holder.Get().Gimmick.ShowHiddenStories(&user)
+	}
 	result := userdata.ProjectTables(user, req.TableName)
 	return &pb.UserDataGetResponse{
 		UserDataJson: result,

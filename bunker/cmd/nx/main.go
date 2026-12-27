@@ -73,8 +73,7 @@ func boot(v []byte) (*engine, error) {
 		return nil, err
 	}
 	e := makeEngine(db, h, persist)
-	store.CorrectFutureTimers(&db.u, gametime.NowMillis())
-	store.CombineAllPieces(&db.u)
+	prepareProfile(&db.u, h, gametime.NowMillis())
 	goruntime.GC()
 	return e, nil
 }
@@ -142,4 +141,20 @@ func main() {
 			}
 		}()
 	}
+}
+
+func prepareProfile(u *store.UserState, h *runtime.Holder, now int64) {
+	// Auth is served by OnePlayer in C++. Apply Bunker's sign-in repairs
+	// before the first full projection, without writing on boot.
+
+	store.UpgradeTimeKeys(u, now)
+	store.CorrectFutureTimers(u, now)
+	store.RepairOnSignIn(u)
+	if c := h.Get().Campaign; c != nil {
+		c.RegisterComeback(u, now)
+		if u.ComebackCampaign.ComebackDatetime == now {
+			u.Login.LastComebackLoginDatetime = now
+		}
+	}
+	store.CombineAllPieces(u)
 }

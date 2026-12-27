@@ -5,6 +5,7 @@ import (
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
+	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 
@@ -17,23 +18,39 @@ import (
 // otherwise from the next daily reset, until the summon ends. Sent at game
 // start and with every draw, so the badge goes once the draw is used.
 func freeSummonBadges(catalog []store.GachaCatalogEntry, user *store.UserState, now int64) []*pb.MenuGachaBadgeInfo {
+	if user == nil {
+		return nil
+	}
 	today := gametime.StartOfDay(now)
 	// The next daily reset: after Start a new day, still the next midnight.
 	tomorrow := gametime.BaseStartOfDay(now) + int64(24*time.Hour/time.Millisecond)
 	var out []*pb.MenuGachaBadgeInfo
-	for _, entry := range catalog {
+	daily := currentDailySummon(catalog, now)
+	for i, entry := range catalog {
+		if entry.GachaLabelType == model.GachaLabelPortalCage && (&catalog[i] != daily || !gachaUnlockedFor(entry, user)) {
+			continue
+		}
+		// The permanent mod never advertises a time-limited free draw.
+		if entry.GachaId == masterdata.AllInOneID {
+			continue
+		}
 		if !gachaActiveAt(entry, now) || entry.GachaModeType == model.GachaModeStepup || entry.GachaAutoResetType != model.GachaAutoResetDaily {
 			continue
+		}
+		today, tomorrow := today, tomorrow
+		if entry.JapanDaily {
+			today = gametime.SummonDay(now, true)
+			tomorrow = gametime.SummonMidnight(now, true) + (24 * time.Hour).Milliseconds()
 		}
 		for _, p := range entry.PricePhases {
 			if p.Price != 0 || p.LimitExecCount <= 0 {
 				continue
 			}
 			from := today
-			if user == nil {
+			if entry.DrawLimitReached(user, p.DrawCount) {
 				continue
 			}
-			if st := user.Ext.GachaExec[p.PhaseId]; st.Day == today && st.Count >= p.LimitExecCount {
+			if entry.DailyDrawUses(user, p.PhaseId, today) >= p.LimitExecCount {
 				from = tomorrow
 			}
 			until := entry.EndDatetime

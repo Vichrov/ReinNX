@@ -5,6 +5,7 @@ import (
 
 	"lunar-tear/server/internal/campaign"
 	"lunar-tear/server/internal/masterdata"
+	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 )
 
@@ -109,7 +110,7 @@ func TestMainQuestGoldGetsTheCollectionBonus(t *testing.T) {
 	ownCostume(u, "a", 11, 0)
 	ownCostume(u, "b", 22, 0)
 	before := u.ConsumableItems[gold]
-	h.applyExpAndGoldRewards(u, testQuest, 0)
+	h.applyExpAndGoldRewards(u, testQuest, campaign.QuestTarget{}, 0)
 	if got := u.ConsumableItems[gold] - before; got != 110 {
 		t.Fatalf("gold +%d, want 100 +10%%", got)
 	}
@@ -134,12 +135,13 @@ func TestQuestSkipGoldGetsTheCollectionBonus(t *testing.T) {
 	collectionBonusCatalog = testCollection
 	onChapter2(t)
 	h := testHandler()
-	h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, Stamina: 1, Gold: 100}
+	h.QuestById[testQuest] = masterdata.EntityMQuest{QuestId: testQuest, Stamina: 1, Gold: 100, IsUsableSkipTicket: true}
 	h.MaxStaminaByLevel = map[int32]int32{1: 50}
 	u := testUser()
 	u.Status.Level = 1
 	u.Status.StaminaMilliValue = 50000
 	u.ConsumableItems[h.Config.ConsumableItemIdForQuestSkipTicket] = 5
+	u.Quests[testQuest] = store.UserQuestState{QuestId: testQuest, QuestStateType: model.UserQuestStateTypeCleared} // skips need a cleared quest
 	ownCostume(u, "a", 11, 0)
 	ownCostume(u, "b", 22, 0)
 	gold := h.Config.ConsumableItemIdForGold

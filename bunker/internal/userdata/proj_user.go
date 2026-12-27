@@ -3,10 +3,7 @@ package userdata
 import (
 	"sort"
 
-	"lunar-tear/server/internal/bunkercache"
 	"lunar-tear/server/internal/gametime"
-	"lunar-tear/server/internal/masterdata"
-	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/store"
 	"lunar-tear/server/internal/utils"
 )
@@ -111,6 +108,10 @@ func init() {
 		s, _ := utils.EncodeJSONMaps(sortedMissionRecords(user)...)
 		return s
 	})
+	register("IUserMissionPassPoint", func(user store.UserState) string {
+		s, _ := utils.EncodeJSONMaps(sortedMissionPassPointRecords(user)...)
+		return s
+	})
 	register("IUserNaviCutIn", func(user store.UserState) string {
 		s, _ := utils.EncodeJSONMaps(sortedNaviCutInRecords(user)...)
 		return s
@@ -132,12 +133,19 @@ func init() {
 		return s
 	})
 	register("IUserPortalCageStatus", func(user store.UserState) string {
+		version := user.PortalCageStatus.LatestVersion
+		startDatetime := user.PortalCageStatus.DropItemStartDatetime
+		dropItemCount := user.PortalCageStatus.CurrentDropItemCount
+		if fruit := masterRefs().portalCageFruit; fruit != nil {
+			startDatetime, dropItemCount, version = fruit.RoomStatus(user, gametime.NowMillis())
+		}
+
 		s, _ := utils.EncodeJSONMaps(map[string]any{
 			"userId":                user.UserId,
 			"isCurrentProgress":     user.PortalCageStatus.IsCurrentProgress,
-			"dropItemStartDatetime": user.PortalCageStatus.DropItemStartDatetime,
-			"currentDropItemCount":  user.PortalCageStatus.CurrentDropItemCount,
-			"latestVersion":         user.PortalCageStatus.LatestVersion,
+			"dropItemStartDatetime": startDatetime,
+			"currentDropItemCount":  dropItemCount,
+			"latestVersion":         version,
 		})
 		return s
 	})
@@ -209,31 +217,19 @@ func sortedTutorialRecords(user store.UserState) []map[string]any {
 	return records
 }
 
-var hiddenStoryRequirements = bunkercache.Value(masterdata.LoadHiddenStoryRequirements)
-
+// projectedMissions copies the stored missions so a delta can drop the
+// unchanged ones. Hidden-story missions are no longer force-cleared here:
+// upstream 5f504b9 judges them instead of clearing them for everyone.
 func projectedMissions(user store.UserState) map[int32]store.UserMissionState {
 	missions := make(map[int32]store.UserMissionState, len(user.Missions))
 	for id, m := range user.Missions {
 		missions[id] = m
 	}
-	for _, missionId := range hiddenStoryRequirements().MissionIds {
-		if existing, ok := missions[missionId]; ok && existing.MissionProgressStatusType >= int32(model.MissionProgressStatusTypeClear) {
-			continue
-		}
-		missions[missionId] = store.UserMissionState{
-			MissionId:                 missionId,
-			StartDatetime:             user.GameStartDatetime,
-			MissionProgressStatusType: int32(model.MissionProgressStatusTypeClear),
-			ClearDatetime:             user.GameStartDatetime,
-			LatestVersion:             user.GameStartDatetime,
-		}
-	}
-
 	return missions
 }
 
 func sortedMissionRecords(user store.UserState) []map[string]any {
-	return missionRecords(user.UserId, projectedMissions(user))
+	return missionRecords(user.UserId, user.Missions)
 }
 
 func missionRecords(userID int64, missions map[int32]store.UserMissionState) []map[string]any {
@@ -256,6 +252,29 @@ func missionRecords(userID int64, missions map[int32]store.UserMissionState) []m
 			"latestVersion":             row.LatestVersion,
 		})
 	}
+	return records
+}
+
+func sortedMissionPassPointRecords(user store.UserState) []map[string]any {
+	ids := make([]int, 0, len(user.MissionPassPoints))
+	for id := range user.MissionPassPoints {
+		ids = append(ids, int(id))
+	}
+	sort.Ints(ids)
+
+	records := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		row := user.MissionPassPoints[int32(id)]
+		records = append(records, map[string]any{
+			"userId":                       user.UserId,
+			"missionPassId":                row.MissionPassId,
+			"point":                        row.Point,
+			"premiumRewardReceivedLevel":   row.PremiumRewardReceivedLevel,
+			"noPremiumRewardReceivedLevel": row.NoPremiumRewardReceivedLevel,
+			"latestVersion":                row.LatestVersion,
+		})
+	}
+
 	return records
 }
 

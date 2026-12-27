@@ -8,9 +8,10 @@ import (
 
 func (h *QuestHandler) targetForMain(questId int32) campaign.QuestTarget {
 	return campaign.QuestTarget{
-		QuestId:   questId,
-		QuestType: campaign.QuestTypeMainQuest,
-		ChapterId: h.MainQuestChapterIdByQuestId[questId],
+		QuestId:        questId,
+		QuestType:      campaign.QuestTypeMainQuest,
+		ChapterId:      h.MainQuestChapterIdByQuestId[questId],
+		DifficultyType: h.MainQuestDifficultyByQuestId[questId],
 	}
 }
 
@@ -31,8 +32,21 @@ func (h *QuestHandler) targetForBigHunt(questId int32) campaign.QuestTarget {
 	return campaign.QuestTarget{QuestId: questId, QuestType: campaign.QuestTypeBigHunt}
 }
 
+func (h *QuestHandler) targetForQuestType(questType model.QuestType, chapterId, questId int32) campaign.QuestTarget {
+	switch questType {
+	case model.QuestTypeEvent:
+		return h.targetForEvent(chapterId, questId)
+	case model.QuestTypeExtra:
+		return h.targetForExtra(questId)
+	case model.QuestTypeBigHunt:
+		return h.targetForBigHunt(questId)
+	default:
+		return h.targetForMain(questId)
+	}
+}
+
 func (h *QuestHandler) campaignFilter(user *store.UserState, nowMillis int64) campaign.Filter {
-	return campaign.FilterFor(user, nowMillis)
+	return h.Campaigns.FilterFor(user, nowMillis)
 }
 
 func (h *QuestHandler) staminaWithCampaign(user *store.UserState, baseStamina int32, t campaign.QuestTarget, nowMillis int64) int32 {
@@ -40,6 +54,13 @@ func (h *QuestHandler) staminaWithCampaign(user *store.UserState, baseStamina in
 		return baseStamina
 	}
 	return h.Campaigns.QuestStamina(t, h.campaignFilter(user, nowMillis)).Apply(baseStamina)
+}
+
+func (h *QuestHandler) clearGoldWithCampaign(user *store.UserState, baseGold int32, t campaign.QuestTarget, nowMillis int64) int32 {
+	if h.Campaigns == nil {
+		return baseGold
+	}
+	return h.Campaigns.QuestClearGold(t, h.campaignFilter(user, nowMillis)).Apply(baseGold)
 }
 
 func (h *QuestHandler) appendBonusDrops(user *store.UserState, drops []RewardGrant, t campaign.QuestTarget, nowMillis int64) []RewardGrant {
@@ -54,4 +75,38 @@ func (h *QuestHandler) appendBonusDrops(user *store.UserState, drops []RewardGra
 		})
 	}
 	return drops
+}
+
+// campaignDropRate is the campaigns' drop rate and count for quest t, without
+// owned Drop Rate+ items: Bunker's drop pipeline applies those itself
+// (dropBoostFor, applyImportantItemDropCounts).
+func (h *QuestHandler) campaignDropRate(user *store.UserState, t campaign.QuestTarget, nowMillis int64) campaign.DropRateMul {
+	if h.Campaigns == nil {
+		return campaign.DropRateMul{}
+	}
+	return h.Campaigns.CampaignDropBonus(t, h.campaignFilter(user, nowMillis)).ForDrop(0, 0)
+}
+
+// The owned item that targets Subjugation scales its daily reward only, so the battle's own drops take the campaigns alone.
+func (h *QuestHandler) questDropBonus(user *store.UserState, t campaign.QuestTarget, nowMillis int64) campaign.DropBonus {
+	if h.Campaigns == nil {
+		return campaign.DropBonus{}
+	}
+
+	filter := h.campaignFilter(user, nowMillis)
+	if t.QuestType == campaign.QuestTypeBigHunt {
+		return h.Campaigns.CampaignDropBonus(t, filter)
+	}
+
+	return h.Campaigns.QuestDropBonus(t, filter, user.ImportantItems)
+}
+
+// ScaleBigHuntReward: Bunker's (bunker_daily_reward.go) replaces upstream's
+// here; both scale the daily Subjugation reward by owned important items only.
+
+func (h *QuestHandler) registerBeginnerCampaign(user *store.UserState, clearedQuestId int32, nowMillis int64) {
+	if h.Campaigns == nil {
+		return
+	}
+	h.Campaigns.RegisterBeginner(user, clearedQuestId, nowMillis)
 }

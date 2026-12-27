@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/model"
+
 	"lunar-tear/server/internal/questflow"
 	"lunar-tear/server/internal/store"
 
@@ -23,13 +25,16 @@ func (s *QuestServiceServer) StartEventQuest(ctx context.Context, req *pb.StartE
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 	var deckErr error
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		if deckErr = engine.CheckLimitContentDeck(user, req.EventQuestChapterId, req.QuestId, req.UserDeckNumber, nowMillis); deckErr != nil {
 			return
 		}
 		engine.HandleEventQuestStart(user, req.EventQuestChapterId, req.QuestId, req.IsBattleOnly, req.UserDeckNumber, nowMillis)
 		startAutoOrbit(user, model.QuestTypeEvent, req.EventQuestChapterId, req.QuestId, req.MaxAutoOrbitCount, nowMillis)
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest start event quest: %w", err)
+	}
 	if deckErr != nil {
 		log.Printf("[QuestService] StartEventQuest refused: %v", deckErr)
 		return nil, status.Error(codes.FailedPrecondition, deckErr.Error())
@@ -63,9 +68,15 @@ func (s *QuestServiceServer) FinishEventQuest(ctx context.Context, req *pb.Finis
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		outcome = engine.HandleEventQuestFinish(user, req.EventQuestChapterId, req.QuestId, req.IsRetired, req.IsAnnihilated, nowMillis)
 		endedDrops, loopEnded = finishAutoOrbit(user, req.IsAutoOrbit, req.IsRetired, req.IsAnnihilated, model.QuestTypeEvent, req.EventQuestChapterId, req.QuestId, nowMillis, outcome.DropRewards)
+		if req.IsAnnihilated {
+			store.AddPlayHistory(user, model.PlayHistoryTypePartyEliminated, 1, nowMillis)
+		}
+		if req.IsRetired {
+			store.AddPlayHistory(user, model.PlayHistoryTypeQuestBattlesRetired, 1, nowMillis)
+		}
 	})
 	if err != nil {
-		return nil, status.Errorf(codes.Internal, "save quest result: %v", err)
+		return nil, status.Errorf(codes.Internal, "save quest result: %v", err) // Bunker: the game shows it failed
 	}
 
 	autoOrbitReward := emptyAutoOrbitReward()
@@ -91,9 +102,12 @@ func (s *QuestServiceServer) RestartEventQuest(ctx context.Context, req *pb.Rest
 
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleEventQuestRestart(user, req.EventQuestChapterId, req.QuestId, gametime.NowMillis())
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest restart event quest: %w", err)
+	}
 
 	return &pb.RestartEventQuestResponse{
 		BattleDropReward: []*pb.BattleDropReward{},
@@ -105,35 +119,60 @@ func (s *QuestServiceServer) UpdateEventQuestSceneProgress(ctx context.Context, 
 
 	engine := s.holder.Get().QuestHandler
 	userId := CurrentUserId(ctx, s.users, s.sessions)
-	s.users.UpdateUser(userId, func(user *store.UserState) {
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		engine.HandleEventQuestSceneProgress(user, req.QuestSceneId, gametime.NowMillis())
 	})
+	if err != nil {
+		return nil, fmt.Errorf("quest update event quest scene progress: %w", err)
+	}
 
 	return &pb.UpdateEventQuestSceneProgressResponse{}, nil
 }
 
-const defaultGuerrillaFreeOpenMinutes = int32(60)
-
 func (s *QuestServiceServer) StartGuerrillaFreeOpen(ctx context.Context, req *emptypb.Empty) (*pb.StartGuerrillaFreeOpenResponse, error) {
 	log.Printf("[QuestService] StartGuerrillaFreeOpen")
 
+	cat := s.holder.Get()
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
-	freePerDay, gemCost, minutes, ok := guerrillaRules(nowMillis)
+
+	open, ok := cat.Quest.GuerrillaFreeOpenAt(nowMillis)
 	if !ok {
 		// No unlock in the game data yet (early in an Original calendar loop): nothing opens, nothing is taken.
 		log.Printf("[QuestService] StartGuerrillaFreeOpen: no unlock valid now")
 		return &pb.StartGuerrillaFreeOpenResponse{}, nil
 	}
-	var openErr error
-	if _, err := s.users.UpdateUser(userId, func(user *store.UserState) {
-		openErr = openGuerrilla(user, nowMillis, gametime.StartOfDay(nowMillis), freePerDay, gemCost, minutes)
-	}); err != nil {
-		return nil, status.Errorf(codes.Internal, "update user: %v", err)
+
+	var chargeErr error
+	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
+		resetGuerrillaDailyCount(user, nowMillis)
+		if user.GuerrillaFreeOpen.DailyOpenedCount >= open.DailyOpenMaxCount {
+			if chargeErr = store.DeductPrice(user, model.PriceTypeGem, 0, cat.GameConfig.NecessaryGemCountForGuerrillaOpen); chargeErr != nil {
+				return
+			}
+		}
+
+		user.GuerrillaFreeOpen.StartDatetime = nowMillis
+		user.GuerrillaFreeOpen.OpenMinutes = open.OpenMinutes
+		user.GuerrillaFreeOpen.DailyOpenedCount++
+		user.GuerrillaFreeOpen.LatestVersion = nowMillis
+	})
+	if err != nil {
+		return nil, fmt.Errorf("start guerrilla free open: %w", err)
 	}
-	if openErr != nil {
-		return nil, status.Errorf(codes.FailedPrecondition, "guerrilla unlock: %v", openErr)
+	if chargeErr != nil {
+		log.Printf("[QuestService] StartGuerrillaFreeOpen: %v", chargeErr)
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeNotEnoughGem)
 	}
 
 	return &pb.StartGuerrillaFreeOpenResponse{}, nil
+}
+
+// The client reads DailyOpenedCount as stored, without any time check.
+func resetGuerrillaDailyCount(user *store.UserState, nowMillis int64) {
+	open := &user.GuerrillaFreeOpen
+	if open.DailyOpenedCount > 0 && open.StartDatetime < gametime.StartOfDayMillisAt(nowMillis) {
+		open.DailyOpenedCount = 0
+		open.LatestVersion = nowMillis
+	}
 }

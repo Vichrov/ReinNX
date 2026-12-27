@@ -44,6 +44,68 @@ func contentCatalog(t *testing.T) ([]store.GachaCatalogEntry, summonRulesFile, m
 
 func itoa(id int32) string { b, _ := json.Marshal(id); return string(b) }
 
+func TestContentDetailsKeepLineupsSeparateFromSharedShops(t *testing.T) {
+	old := onlyLineups
+	onlyLineups = map[int32]bool{424: true, 425: true}
+	t.Cleanup(func() { onlyLineups = old })
+	paid := store.GachaPricePhaseEntry{PriceType: model.PriceTypePaidGem, Price: 3000, DrawCount: 10,
+		LimitExecCount: 2, FixedRarityMin: 30, FixedCount: 1,
+		Bonuses: []store.GachaBonusEntry{{PossessionType: 5, PossessionId: 501001, Count: 2}}}
+	free := store.GachaPricePhaseEntry{StepNumber: 1, PriceType: model.PriceTypeGem, DrawCount: 10, LimitExecCount: 1}
+	ticket := store.GachaPricePhaseEntry{PriceType: model.PriceTypeConsumableItem, Price: 1, PriceId: 12, DrawCount: 1}
+	entries := []store.GachaCatalogEntry{
+		{GachaId: 424, BannerAssetName: "limited_424", MedalConsumableItemId: 8109, GachaLabelType: model.GachaLabelPremium,
+			GachaAutoResetType: model.GachaAutoResetDaily, PricePhases: []store.GachaPricePhaseEntry{paid, ticket}},
+		{GachaId: 425, BannerAssetName: "limited_425", MedalConsumableItemId: 8109, GachaLabelType: model.GachaLabelPremium,
+			GachaModeType: model.GachaModeStepup, PricePhases: []store.GachaPricePhaseEntry{free}},
+		{GachaId: 426, GachaLabelType: model.GachaLabelPremium, PricePhases: []store.GachaPricePhaseEntry{ticket}},
+		{GachaId: 427, PricePhases: []store.GachaPricePhaseEntry{paid}},
+	}
+	a := GachaPoolItem{PossessionId: 32020, RarityType: model.RaritySSRare}
+	b := GachaPoolItem{PossessionId: 32019}
+	banner := func() *BannerPool {
+		return &BannerPool{CostumesByRarity: map[int32][]GachaPoolItem{model.RaritySSRare: {a, b}}}
+	}
+	pool := &GachaCatalog{
+		FeaturedByGacha: map[int32]FeaturedSet{
+			424: {Costumes: []GachaPoolItem{a, b}, Weapons: []GachaPoolItem{{PossessionId: 320401}}},
+			425: {Costumes: []GachaPoolItem{b}},
+		},
+		BannerPools: map[int32]*BannerPool{424: banner(), 425: banner()},
+	}
+	pool.applyOnlyLineups()
+	details := summonDetails(entries, pool)
+	left, right := details[424], details[425]
+	if len(details) != 2 || left.Medal != 8109 || right.Medal != left.Medal || left.Asset != "limited_424" ||
+		!left.Only || right.Only || fmt.Sprint(left.Costumes, left.Weapons, right.Costumes) != "[32020] [320401] [32019]" {
+		t.Fatalf("wrong lineup or included a ticket-only/non-premium summon: %+v", details)
+	}
+	if len(left.Draws) != 2 || len(right.Draws) != 1 {
+		t.Fatalf("wrong number of options: %+v", details)
+	}
+	draw, step := left.Draws[0], right.Draws[0]
+	if draw.Price != 3000 || draw.Currency != model.PriceTypePaidGem || draw.Draws != 10 || draw.Stars != 3 ||
+		draw.Fixed != 1 || draw.Limit != 2 || !draw.Daily || len(draw.Bonuses) != 1 || draw.Bonuses[0].Count != 2 ||
+		left.Draws[1].Item != 12 || step.Step != 1 || step.Price != 0 || step.Limit != 0 {
+		t.Fatalf("wrong draw options: %+v", details)
+	}
+}
+
+func TestContentPaidFilterUsesTheCostOfGemDraws(t *testing.T) {
+	paid := store.GachaPricePhaseEntry{PriceType: model.PriceTypePaidGem, Price: 3000}
+	bonus := store.GachaPricePhaseEntry{PriceType: model.PriceTypeGem}
+	regular := store.GachaPricePhaseEntry{PriceType: model.PriceTypeGem, Price: 1500}
+	ticket := store.GachaPricePhaseEntry{PriceType: model.PriceTypeConsumableItem, Price: 1}
+	banner := func(id int32, phases ...store.GachaPricePhaseEntry) store.GachaCatalogEntry {
+		return store.GachaCatalogEntry{GachaId: id, GachaLabelType: model.GachaLabelPremium, PricePhases: phases}
+	}
+	entries := []store.GachaCatalogEntry{banner(1, paid), banner(2, paid, bonus), banner(3, ticket, paid),
+		banner(4, paid, regular), banner(5, ticket), banner(6, bonus), banner(7)}
+	if result := fmt.Sprint(paidOnly(entries)); result != "[1 2 3]" {
+		t.Errorf("wrong paid gem filter %s", result)
+	}
+}
+
 // ticketSummons are the summons every draw of which takes a ticket
 // (summon_rules.json: the guaranteed-summon ticket summons).
 var ticketSummons = []int32{970001, 970002, 970003, 970004, 970005, 970006, 970007, 970008, 970009}
@@ -168,7 +230,7 @@ func TestContentClosedSummonStaysClosedUnderNoticeWindows(t *testing.T) {
 	}
 }
 
-// The list Content shows: one summon per banner art beyond the home
+// The list Content shows: one summon per playable run beyond the home
 // banners, a twin naming the home banner summon it runs with, when each first
 // ran (an added summon's own window, not its calendar-off 1999) and which
 // summons take paid gems only, so Content tells apart summons of one name.
@@ -198,13 +260,19 @@ func TestContentListsTheSummonsBeyondTheHomeBanners(t *testing.T) {
 	}
 	byId, arts := map[int32]summonListItem{}, map[string]bool{}
 	for _, s := range list.Summons {
-		if arts[s.Asset] {
-			t.Errorf("art %s listed twice", s.Asset)
+		key := SummonRunKey(s.Id, s.Asset)
+		if arts[key] {
+			t.Errorf("run %s listed twice", key)
 		}
-		byId[s.Id], arts[s.Asset] = s, true
+		byId[s.Id], arts[key] = s, true
 	}
 	if _, ok := byId[34]; ok {
 		t.Error("a home banner summon is listed")
+	}
+	for _, id := range []int32{506, 507, 9505061, 9505062, 9505071, 9505072} {
+		if byId[id].Id != id || byId[id].Start == 0 {
+			t.Errorf("missing Healer/Support run %d: %+v", id, byId[id])
+		}
 	}
 	if byId[10001].Asset != "limited_10001" || byId[123].Id != 123 || byId[35].Follows != 34 || byId[59].Follows != 0 {
 		t.Errorf("list: 10001 %+v, 123 %+v, 35 %+v, 59 %+v", byId[10001], byId[123], byId[35], byId[59])
@@ -224,5 +292,46 @@ func TestContentListsTheSummonsBeyondTheHomeBanners(t *testing.T) {
 	}
 	if _, ok := byId[970001]; ok {
 		t.Error("a ticket summon is listed")
+	}
+}
+
+func TestContentSeparatesHealerSupportRuns(t *testing.T) {
+	for _, chosen := range []int32{506, 9505061, 9505062, 507, 9505071, 9505072} {
+		entries, _, dataIds, bannered := contentCatalog(t)
+		var choice contentChoice
+		choice.Summons.Mode = "choose"
+		choice.Summons.Open = []int32{chosen}
+		governed := beyondHomeBanners(entries, dataIds, bannered)
+		for _, e := range applyContentSummons(entries, governed, choice, false, contentNow) {
+			if e.BannerAssetName == "limited_506" || e.BannerAssetName == "limited_507" {
+				if (e.EndDatetime > contentNow) != (e.GachaId == chosen) {
+					t.Errorf("selected %d, wrong availability for %d", chosen, e.GachaId)
+				}
+			}
+		}
+	}
+}
+
+func TestFilterCostumesByRun(t *testing.T) {
+	dir := t.TempDir()
+	SetContentDir(dir)
+	t.Cleanup(func() { SetContentDir("") })
+	entries := []store.GachaCatalogEntry{
+		{GachaId: 1, BannerAssetName: "shared", PromotionItems: []store.GachaPromotionItem{{PossessionType: 1, PossessionId: 99}}},
+		{GachaId: 2, BannerAssetName: "shared"},
+	}
+	hero := GachaPoolItem{PossessionType: 1, PossessionId: 44}
+	pool := &GachaCatalog{
+		FeaturedByGacha: map[int32]FeaturedSet{2: {Costumes: []GachaPoolItem{hero}}},
+		BannerPools:     map[int32]*BannerPool{2: {Featured: []GachaPoolItem{hero, {PossessionType: 2, PossessionId: 33}}}},
+	}
+	writeFilterCostumes(entries, pool)
+	raw, err := os.ReadFile(filepath.Join(dir, "summon-filter.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var index map[string][]int32
+	if json.Unmarshal(raw, &index) != nil || index["1:shared"] == nil || len(index["1:shared"]) != 0 || len(index["2:shared"]) != 1 || index["2:shared"][0] != 44 {
+		t.Fatal(string(raw))
 	}
 }

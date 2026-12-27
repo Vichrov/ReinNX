@@ -9,9 +9,11 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/interceptor"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/service"
+	"lunar-tear/server/internal/store"
 	"reflect"
 	"strings"
 )
@@ -88,7 +90,18 @@ func (e *engine) call(path string, body []byte) (reply []byte, names string, err
 		return nil, "", status.Error(codes.ResourceExhausted, "oversize reply")
 	}
 	if e.db.dirty && !reflect.DeepEqual(&before, &e.db.u) {
-		raw, problem := saveBytes(&e.db.u)
+		// Old deltas can overwrite newer inventory when replayed. Keep the
+		// result, but retire its diff as soon as another commit succeeds.
+		u := &e.db.u
+		for current, prior := range map[*store.NXReceipt]*store.NXReceipt{&u.NXWave: &before.NXWave, &u.NXFinish: &before.NXFinish, &u.NXPack: &before.NXPack} {
+			if current.Path != "" && *current == *prior {
+				current.Stale = true
+			}
+		}
+		raw, problem := saveBytes(u)
+		if problem == nil && len(raw) > 16<<20 {
+			return nil, "", status.Error(codes.ResourceExhausted, "snapshot exceeds reload limit")
+		}
 		if problem == nil {
 			problem = e.save(raw)
 		}
@@ -113,6 +126,9 @@ func (e *engine) dispatch(path string, body []byte) (reply []byte, names string,
 		if problem := proto.Unmarshal(body, v.(proto.Message)); problem != nil {
 			return status.Error(codes.InvalidArgument, problem.Error())
 		}
+		if err := e.checkInventory(v); err != nil {
+			return err
+		}
 		// These upstream handlers panic on unknown rows. Fail before any mutation.
 		cat := e.holder.Get()
 		checkQuest := func(id int32) error {
@@ -126,7 +142,47 @@ func (e *engine) dispatch(path string, body []byte) (reply []byte, names string,
 			*pb.StartEventQuestRequest, *pb.FinishEventQuestRequest, *pb.RestartEventQuestRequest,
 			*pb.StartExtraQuestRequest, *pb.FinishExtraQuestRequest, *pb.RestartExtraQuestRequest:
 			return checkQuest(req.(interface{ GetQuestId() int32 }).GetQuestId())
-		case *pb.UpdateMainFlowSceneProgressRequest, *pb.UpdateMainQuestSceneProgressRequest:
+		case *pb.UpdateSequenceRequest:
+			if req.GimmickSequenceScheduleId <= 0 || req.GimmickSequenceId <= 0 {
+				return status.Error(codes.InvalidArgument, "invalid sequence")
+			}
+		case *pb.UpdateGimmickProgressRequest:
+			if !cat.Gimmick.CanClaimStory(&e.db.u, req.GimmickSequenceScheduleId, req.GimmickSequenceId, req.GimmickId, req.GimmickOrnamentIndex, gametime.NowMillis()) {
+				return status.Error(codes.FailedPrecondition, "story requirements not satisfied")
+			}
+		case *pb.SetRouteRequest:
+			if _, ok := cat.QuestHandler.SeasonIdByRouteId[req.MainQuestRouteId]; !ok {
+				return status.Error(codes.NotFound, "unknown story route")
+			}
+		case *pb.BuyRequest:
+			if len(req.ShopItems) == 0 {
+				return status.Error(codes.InvalidArgument, "empty basket")
+			}
+		case *pb.FinishWaveRequest:
+			d := req.BattleDetail
+			if req.ElapsedFrameCount < 0 || (d != nil && (d.CharacterDeathCount < 0 || d.MaxDamage < 0 || d.ComboCount < 0 || d.PlayerCostumeActiveSkillUsedCount < 0 || d.PlayerWeaponActiveSkillUsedCount < 0 || d.PlayerCompanionSkillUsedCount < 0 || d.CriticalCount < 0 || d.TotalRecoverPoint < 0)) {
+				return status.Error(codes.InvalidArgument, "invalid wave statistics")
+			}
+		case *pb.SkipQuestRequest:
+			if req.SkipCount <= 0 || req.SkipCount > 10000 {
+				return status.Error(codes.InvalidArgument, "invalid skip count")
+			}
+			return checkQuest(req.QuestId)
+		case *pb.SkipQuestBulkRequest:
+			if len(req.SkipQuestInfo) == 0 {
+				return status.Error(codes.InvalidArgument, "empty skip")
+			}
+			var total int64
+			for _, q := range req.SkipQuestInfo {
+				total += int64(q.SkipCount)
+				if q.SkipCount <= 0 || total > 10000 {
+					return status.Error(codes.InvalidArgument, "invalid bulk skip count")
+				}
+				if err := checkQuest(q.QuestId); err != nil {
+					return err
+				}
+			}
+		case *pb.UpdateMainFlowSceneProgressRequest, *pb.UpdateMainQuestSceneProgressRequest, *pb.UpdateReplayFlowSceneProgressRequest, *pb.UpdateExtraQuestSceneProgressRequest, *pb.UpdateEventQuestSceneProgressRequest, *pb.UpdateBigHuntQuestSceneProgressRequest:
 			id := req.(interface{ GetQuestSceneId() int32 }).GetQuestSceneId()
 			scene, ok := cat.QuestHandler.SceneById[id]
 			if !ok {
@@ -150,7 +206,7 @@ func (e *engine) dispatch(path string, body []byte) (reply []byte, names string,
 			}
 		}
 		return nil
-	}, e.chain)
+	}, e.once)
 	if err != nil {
 		return nil, "", err
 	}
@@ -169,6 +225,7 @@ func (e *engine) dispatch(path string, body []byte) (reply []byte, names string,
 		if confirm.PurchaseTransactionId == e.db.u.NXPurchasePending {
 			e.db.u.NXPurchaseConfirmed = e.db.u.NXPurchasePending
 			e.db.u.NXPurchasePending = ""
+			e.db.u.NXPack = store.NXReceipt{}
 			e.db.dirty = true
 		}
 	}

@@ -22,6 +22,8 @@ func CloneUserState(u UserState) UserState {
 	out.QuestMissions = maps.Clone(u.QuestMissions)
 	out.WeaponStories = maps.Clone(u.WeaponStories)
 	out.Missions = maps.Clone(u.Missions)
+	out.MissionPassPoints = maps.Clone(u.MissionPassPoints)
+	out.WebviewPanelMissions = maps.Clone(u.WebviewPanelMissions)
 	out.Ext = u.Ext.Clone()
 	out.Gimmick = GimmickState{
 		Progress:         maps.Clone(u.Gimmick.Progress),
@@ -75,21 +77,28 @@ func CloneUserState(u UserState) UserState {
 	out.Battle = u.Battle
 	out.SideStoryQuests = maps.Clone(u.SideStoryQuests)
 	out.QuestLimitContentStatus = maps.Clone(u.QuestLimitContentStatus)
+	out.QuestReplayFlowRewardGroups = maps.Clone(u.QuestReplayFlowRewardGroups)
+	out.QuestSceneChoices = maps.Clone(u.QuestSceneChoices)
+	out.QuestSceneChoiceHistories = maps.Clone(u.QuestSceneChoiceHistories)
 	out.BigHuntMaxScores = maps.Clone(u.BigHuntMaxScores)
 	out.BigHuntStatuses = maps.Clone(u.BigHuntStatuses)
 	out.BigHuntScheduleMaxScores = maps.Clone(u.BigHuntScheduleMaxScores)
 	out.BigHuntWeeklyMaxScores = maps.Clone(u.BigHuntWeeklyMaxScores)
 	out.BigHuntWeeklyStatuses = maps.Clone(u.BigHuntWeeklyStatuses)
-	out.BigHuntBattleBinary = append([]byte(nil), u.BigHuntBattleBinary...)
+	out.BigHuntBattleBinary = slices.Clone(u.BigHuntBattleBinary)
 	out.CharacterBoards = maps.Clone(u.CharacterBoards)
 	out.CharacterBoardAbilities = maps.Clone(u.CharacterBoardAbilities)
 	out.CharacterBoardStatusUps = maps.Clone(u.CharacterBoardStatusUps)
 	out.CostumeAwakenStatusUps = maps.Clone(u.CostumeAwakenStatusUps)
 	out.CostumeLotteryEffects = maps.Clone(u.CostumeLotteryEffects)
 	out.CostumeLotteryEffectPending = maps.Clone(u.CostumeLotteryEffectPending)
+	out.CostumeLevelBonusSeenLevels = maps.Clone(u.CostumeLevelBonusSeenLevels)
 	out.AutoSaleSettings = maps.Clone(u.AutoSaleSettings)
 	out.CharacterRebirths = maps.Clone(u.CharacterRebirths)
-	out.QuestAutoOrbit.AccumulatedDrops = append([]AutoOrbitDropEntry(nil), u.QuestAutoOrbit.AccumulatedDrops...)
+	out.PvpWeeklyResults = maps.Clone(u.PvpWeeklyResults)
+	out.PlayHistory = maps.Clone(u.PlayHistory)
+	out.PlayActivity = maps.Clone(u.PlayActivity)
+	out.QuestAutoOrbit.AccumulatedDrops = slices.Clone(u.QuestAutoOrbit.AccumulatedDrops)
 	return out
 }
 
@@ -115,6 +124,9 @@ func cloneConsumableItemPtr(item *ConsumableItemState) *ConsumableItemState {
 }
 
 func cloneNotReceivedGifts(gifts []NotReceivedGiftState) []NotReceivedGiftState {
+	if gifts == nil {
+		return nil
+	}
 	out := make([]NotReceivedGiftState, len(gifts))
 	for i, gift := range gifts {
 		out[i] = NotReceivedGiftState{
@@ -134,6 +146,9 @@ func cloneNotReceivedGifts(gifts []NotReceivedGiftState) []NotReceivedGiftState 
 }
 
 func cloneReceivedGifts(gifts []ReceivedGiftState) []ReceivedGiftState {
+	if gifts == nil {
+		return nil
+	}
 	out := make([]ReceivedGiftState, len(gifts))
 	for i, gift := range gifts {
 		out[i] = ReceivedGiftState{
@@ -157,7 +172,7 @@ func cloneSliceMap[T any](m map[string][]T) map[string][]T {
 	}
 	out := make(map[string][]T, len(m))
 	for k, v := range m {
-		out[k] = append([]T(nil), v...)
+		out[k] = slices.Clone(v)
 	}
 	return out
 }

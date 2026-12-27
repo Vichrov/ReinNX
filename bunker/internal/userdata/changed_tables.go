@@ -77,7 +77,7 @@ func ChangedTables(before, after *store.UserState) []string {
 	if before.LoginBonus != after.LoginBonus || !maps.Equal(before.Ext.EventLoginBonuses, after.Ext.EventLoginBonuses) {
 		add("IUserLoginBonus")
 	}
-	if before.PortalCageStatus != after.PortalCageStatus {
+	if before.PortalCageStatus != after.PortalCageStatus || roomDropsTurned(before, after) {
 		add("IUserPortalCageStatus")
 	}
 	if before.GuerrillaFreeOpen != after.GuerrillaFreeOpen {
@@ -85,6 +85,15 @@ func ChangedTables(before, after *store.UserState) []string {
 	}
 	if before.ShopReplaceable != after.ShopReplaceable {
 		add("IUserShopReplaceable")
+	}
+	if before.BeginnerCampaign != after.BeginnerCampaign {
+		add("IUserBeginnerCampaign")
+	}
+	if before.ComebackCampaign != after.ComebackCampaign {
+		add("IUserComebackCampaign")
+	}
+	if before.DailyGroupReward != after.DailyGroupReward {
+		add("IUserEventQuestDailyGroupCompleteReward")
 	}
 	if before.Explore != after.Explore {
 		add("IUserExplore")
@@ -122,11 +131,19 @@ func ChangedTables(before, after *store.UserState) []string {
 	if !mapsEqualStruct(before.Missions, after.Missions) {
 		add("IUserMission")
 	}
+	if !mapsEqualStruct(before.MissionPassPoints, after.MissionPassPoints) {
+		add("IUserMissionPassPoint")
+	}
+	if !mapsEqualStruct(before.WebviewPanelMissions, after.WebviewPanelMissions) {
+		add("IUserWebviewPanelMission")
+	}
 	if !mapsEqualStruct(before.Characters, after.Characters) {
 		add("IUserCharacter")
 	}
 	if !mapsEqualStruct(before.Costumes, after.Costumes) {
 		add("IUserCostume")
+		add("IUserCharacterCostumeLevelBonus")
+		add("IUserCostumeLevelBonusReleaseStatus")
 	}
 	if !mapsEqualStruct(before.Weapons, after.Weapons) {
 		add("IUserWeapon")
@@ -201,7 +218,7 @@ func ChangedTables(before, after *store.UserState) []string {
 	if !mapsEqualSliceValues(before.DeckParts, after.DeckParts) {
 		add("IUserDeckPartsGroup")
 	}
-	if !mapsEqualStruct(before.Quests, after.Quests) {
+	if !mapsEqualStruct(before.Quests, after.Quests) || menuReplayQuestChanged(before, after) {
 		add("IUserQuest")
 		add("IUserMainQuestSeasonRoute")
 	}
@@ -213,6 +230,15 @@ func ChangedTables(before, after *store.UserState) []string {
 	}
 	if !mapsEqualStruct(before.QuestLimitContentStatus, after.QuestLimitContentStatus) {
 		add("IUserQuestLimitContentStatus")
+	}
+	if !mapsEqualStruct(before.QuestReplayFlowRewardGroups, after.QuestReplayFlowRewardGroups) {
+		add("IUserQuestReplayFlowRewardGroup")
+	}
+	if !mapsEqualStruct(before.QuestSceneChoices, after.QuestSceneChoices) {
+		add("IUserQuestSceneChoice")
+	}
+	if !mapsEqualStruct(before.QuestSceneChoiceHistories, after.QuestSceneChoiceHistories) {
+		add("IUserQuestSceneChoiceHistory")
 	}
 	if !slices.Equal(before.Ext.Quest.LimitContentRestricted, after.Ext.Quest.LimitContentRestricted) {
 		add("IUserDeckLimitContentRestricted")
@@ -255,6 +281,11 @@ func ChangedTables(before, after *store.UserState) []string {
 	}
 	if !mapsEqualStruct(before.CostumeLotteryEffects, after.CostumeLotteryEffects) {
 		add("IUserCostumeLotteryEffect")
+		add("IUserCostumeLotteryEffectStatusUp")
+		add("IUserCostumeLotteryEffectAbility")
+	}
+	if !mapsEqualStruct(before.CostumeLevelBonusSeenLevels, after.CostumeLevelBonusSeenLevels) {
+		add("IUserCostumeLevelBonusReleaseStatus")
 	}
 	if !mapsEqualStruct(before.CostumeLotteryEffectPending, after.CostumeLotteryEffectPending) {
 		add("IUserCostumeLotteryEffectPending")
@@ -273,6 +304,15 @@ func ChangedTables(before, after *store.UserState) []string {
 	}
 	if !before.QuestAutoOrbit.Equal(after.QuestAutoOrbit) {
 		add("IUserQuestAutoOrbit")
+	}
+	if before.PvpStatus != after.PvpStatus {
+		add("IUserPvpStatus")
+	}
+	if before.PvpDefenseDeck != after.PvpDefenseDeck {
+		add("IUserPvpDefenseDeck")
+	}
+	if !mapsEqualStruct(before.PvpWeeklyResults, after.PvpWeeklyResults) {
+		add("IUserPvpWeeklyResult")
 	}
 	if !mapsEqualStruct(before.LabyrinthStages, after.LabyrinthStages) {
 		add("IUserEventQuestLabyrinthStage")
@@ -412,6 +452,8 @@ func keyFieldsForTable(table string) []string {
 		return []string{"userId", "questId", "questMissionId"}
 	case "IUserMission":
 		return []string{"userId", "missionId"}
+	case "IUserMissionPassPoint":
+		return []string{"userId", "missionPassId"}
 	case "IUserWeaponStory":
 		return []string{"userId", "weaponId"}
 	case "IUserWeaponNote":
@@ -434,6 +476,14 @@ func keyFieldsForTable(table string) []string {
 		return []string{"userId", "userCostumeUuid", "slotNumber"}
 	case "IUserCostumeLotteryEffectPending":
 		return []string{"userId", "userCostumeUuid"}
+	case "IUserCharacterCostumeLevelBonus":
+		return []string{"userId", "characterId", "statusCalculationType"}
+	case "IUserCostumeLevelBonusReleaseStatus":
+		return []string{"userId", "costumeId"}
+	case "IUserCostumeLotteryEffectStatusUp":
+		return []string{"userId", "userCostumeUuid", "statusCalculationType"}
+	case "IUserCostumeLotteryEffectAbility":
+		return []string{"userId", "userCostumeUuid", "slotNumber"}
 	case "IUserCharacterBoard":
 		return []string{"userId", "characterBoardId"}
 	case "IUserCharacterBoardAbility":
@@ -478,6 +528,12 @@ func keyFieldsForTable(table string) []string {
 		return []string{"userId", "mainQuestSeasonId", "mainQuestRouteId"}
 	case "IUserQuestLimitContentStatus":
 		return []string{"userId", "questId"}
+	case "IUserQuestReplayFlowRewardGroup":
+		return []string{"userId", "questReplayFlowRewardGroupId"}
+	case "IUserQuestSceneChoice":
+		return []string{"userId", "questSceneChoiceGroupingId"}
+	case "IUserQuestSceneChoiceHistory":
+		return []string{"userId", "questSceneChoiceEffectId"}
 	case "IUserBigHuntMaxScore":
 		return []string{"userId", "bigHuntBossId"}
 	case "IUserBigHuntStatus":
@@ -490,9 +546,26 @@ func keyFieldsForTable(table string) []string {
 		return []string{"userId", "bigHuntWeeklyVersion"}
 	case "IUserDeckTypeNote":
 		return []string{"userId", "deckType"}
-	case "IUserQuestAutoOrbit":
+	case "IUserQuestAutoOrbit", "IUserEventQuestDailyGroupCompleteReward":
 		return []string{"userId"}
+	case "IUserBeginnerCampaign", "IUserComebackCampaign":
+		return []string{"userId"}
+	case "IUserPvpStatus":
+		return []string{"userId"}
+	case "IUserPvpDefenseDeck":
+		return []string{"userId"}
+	case "IUserPvpWeeklyResult":
+		return []string{"userId", "pvpWeeklyVersion"}
 	default:
 		return bunkerKeyFields(table)
 	}
+}
+
+// A menu replay is projected as Active without touching the stored row, so its start and end must resend the quests themselves.
+func menuReplayQuestChanged(before, after *store.UserState) bool {
+	if before.MainQuest.SavedContext.Active != after.MainQuest.SavedContext.Active {
+		return true
+	}
+
+	return after.MainQuest.SavedContext.Active && before.MainQuest.ProgressQuestSceneId != after.MainQuest.ProgressQuestSceneId
 }

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"lunar-tear/server/internal/gametime"
 	"lunar-tear/server/internal/model"
@@ -26,19 +27,24 @@ import (
 var summonRulesJSON []byte
 
 type ruleStep struct {
-	Step   int32      `json:"step"`
-	Draws  int32      `json:"draws"`
-	Price  int32      `json:"price"`
-	Cur    string     `json:"cur"` // gems, paid, free, ticket
-	Limit  int32      `json:"limit"`
-	Daily  bool       `json:"daily"`
-	Guar   string     `json:"guar"`   // r3w, r4c, set10:feat, ... (see guaranteeRarity)
-	Rate   float64    `json:"rate"`   // ★4 rate multiplier
-	Set    []int32    `json:"set"`    // the costumes a set guarantee draws from
-	Feat4  bool       `json:"feat4"`  // every ★4 drawn is a featured one
-	Ticket int32      `json:"ticket"` // the ticket item a ticket draw takes (default: Premium Summon Ticket)
-	Bonus  []string   `json:"bonus"`  // "Skip Ticket x100", as the notice says
-	Items  []ruleItem `json:"items"`  // the same, as items
+	fourStarCostumes []int32
+	costumesOnlyFour bool
+	Step             int32      `json:"step"`
+	Draws            int32      `json:"draws"`
+	Price            int32      `json:"price"`
+	Cur              string     `json:"cur"` // gems, paid, free, ticket
+	Limit            int32      `json:"limit"`
+	Daily            bool       `json:"daily"`
+	Total            bool       `json:"total"`           // the limit is for the whole run, not each game day
+	Guar             string     `json:"guar"`            // r3w, r4w (weapon alone), r4any (with or without a character), r4c, set10:feat, ... (see guaranteeRarity)
+	Rate             float64    `json:"rate"`            // ★4 rate multiplier
+	Set              []int32    `json:"set"`             // the costumes a set guarantee draws from
+	Feat4            bool       `json:"feat4"`           // every ★4 drawn is a featured one
+	Feat4W           bool       `json:"feat4w"`          // every ★4 weapon drawn is a featured weapon
+	CharactersOnly   bool       `json:"characters_only"` // no ★4 weapon comes without its character
+	Ticket           int32      `json:"ticket"`          // the ticket item a ticket draw takes (default: Premium Summon Ticket)
+	Bonus            []string   `json:"bonus"`           // "Skip Ticket x100", as the notice says
+	Items            []ruleItem `json:"items"`           // the same, as items
 }
 
 // ruleItem is a bonus item a draw gives: possession type, id and count.
@@ -51,10 +57,14 @@ type ruleItem struct {
 // PhaseRule is what a draw's rule adds to its price phase: the guarantee,
 // the set it draws from and the ★4 rate multiplier (0: no rate-up).
 type PhaseRule struct {
-	Guar  string
-	Set   []int32
-	Rate  float64
-	Feat4 bool
+	fourStarCostumes []int32
+	CostumesOnlyFour bool
+	Guar             string
+	Set              []int32
+	Rate             float64
+	Feat4            bool
+	Feat4W           bool // only weapons: a ★4 character stays as drawn
+	Total            bool // the limit counts over the whole run (see TotalLimit)
 }
 
 var phaseRules = map[int32]PhaseRule{}
@@ -65,14 +75,54 @@ func PhaseRuleFor(phaseId int32) (PhaseRule, bool) {
 	return r, ok
 }
 
+// TotalLimit says whether a price phase's use limit is for the whole run
+// rather than each game day. Summon 199's 22 free x10 draws (notice 643:
+// "22 times for a total of 220 free summons") had reset every day, as every
+// special free banner does; its counts from then were per day and start
+// again from zero (store.GachaExecState.Total).
+func TotalLimit(phaseId int32) bool {
+	return phaseRules[phaseId].Total
+}
+
+var loopLimits = map[int32]int32{}
+
+// StepLoopsDone says whether a multi-step summon with a loop limit has been
+// gone through that many times. A save already past the limit can't draw it
+// either; what it drew stays.
+func StepLoopsDone(gachaId, loops int32) bool {
+	limit := loopLimits[gachaId]
+	return limit > 0 && loops >= limit
+}
+
+// SetLoopLimitsForTest replaces the multi-step summons' loop limits.
+func SetLoopLimitsForTest(limits map[int32]int32) {
+	loopLimits = limits
+	if loopLimits == nil {
+		loopLimits = map[int32]int32{}
+	}
+}
+
+// SetPhaseRulesForTest replaces the price phases' rules.
+func SetPhaseRulesForTest(rules map[int32]PhaseRule) {
+	phaseRules = rules
+	if phaseRules == nil {
+		phaseRules = map[int32]PhaseRule{}
+	}
+}
+
 type summonRule struct {
-	Src      string        `json:"src"`
-	Steps    []ruleStep    `json:"steps"`
-	Featured *ruleFeatured `json:"featured"`
+	PoolThrough int64         `json:"pool_through"` // unshifted cutoff for a historical volume
+	Src         string        `json:"src"`
+	Steps       []ruleStep    `json:"steps"`
+	Featured    *ruleFeatured `json:"featured"`
 	// The notice's window (original game time), for a summon the game data
 	// dates by its home banner, which showed for 3 days of a longer run.
 	Start int64 `json:"start"`
 	End   int64 `json:"end"`
+	// Loops: how many times a multi-step summon can be gone through
+	// ("After reaching Step 5 twelve times, you will not be able to use
+	// this summons anymore"); 0 for no limit.
+	Loops int32 `json:"loops"`
 	// W4Ability: every ★4 weapon the summon gives has this ability (a
 	// barrier weapon summon's rank 4 barrier skill); they are its ★4 weapons.
 	W4Ability int32 `json:"w4ability"`
@@ -92,6 +142,10 @@ type ruleFeatured struct {
 	// standard pool, and nothing is rated up (the Appreciation Gala's free
 	// summons, each of one costume series).
 	Only bool `json:"only"`
+	// None: the notice says the summon features nothing, so it draws the
+	// general pool only (its catalog date would otherwise lend it the day's
+	// new costumes).
+	None bool `json:"none"`
 }
 
 // onlyLineups are the summons whose ★4 characters are their lineup only.
@@ -111,19 +165,38 @@ var weaponLineups = map[int32]weaponLineup{}
 // recover: the paid-only twins. Its window is the notice's (original game
 // time); its pool and medal are its regular summon's (Pair).
 type newSummon struct {
-	Id     int32      `json:"id"`
-	Asset  string     `json:"asset"`
-	Pair   int32      `json:"pair"`
-	Start  int64      `json:"start"`
-	End    int64      `json:"end"`
-	Notice int32      `json:"notice"`
-	Src    string     `json:"src"`
-	Steps  []ruleStep `json:"steps"`
-	Prizes []Prize    `json:"prizes"` // a prize box summon
-	Plain  bool       `json:"plain"`  // its art has no appeal/ panel: drawn in the normal (not festival) style
-	Lineup int32      `json:"lineup"` // an earlier summon it reran: that summon's shards and lineup, its own dates
-	Cards  []int32    `json:"cards"`  // the costumes its banner art shows, for its panel's cards
-	Event  int32      `json:"event"`  // the event chapter its To Quests opens (a prize box: the daily quest that gave its tickets)
+	JPPair           int32         `json:"jp_pair"`
+	JPFeatured       *ruleFeatured `json:"jp_featured"`
+	regional         bool
+	jpTerms          bool
+	japanDaily       bool
+	JPSource         string `json:"jp_source"`
+	JPHomeStart      int64  `json:"jp_home_start"` // original release cutoff when Content has widened the home
+	JPStart          int64  `json:"jp_start"`
+	JPEnd            int64  `json:"jp_end"`
+	SharedDrawId     int32  `json:"shared_draw_id"`
+	PoolThrough      int64  `json:"pool_through"`
+	RetiredJumpstart bool   `json:"retired_jumpstart"`
+	JumpstartHours   int64  `json:"jumpstart_hours"`
+	// Global artwork can show different weapon pairs from its Japanese counterpart.
+	GlobalOnly bool `json:"global_only"`
+	// Single-phase offers can also cap individual draws across daily resets.
+	MaxDraws         int32      `json:"max_draws"`
+	PoolAtStart      bool       `json:"pool_at_start"`
+	WeaponsOnlyThree bool       `json:"weapons_only_three"`
+	Id               int32      `json:"id"`
+	Asset            string     `json:"asset"`
+	Pair             int32      `json:"pair"`
+	Start            int64      `json:"start"`
+	End              int64      `json:"end"`
+	Notice           int32      `json:"notice"`
+	Src              string     `json:"src"`
+	Steps            []ruleStep `json:"steps"`
+	Prizes           []Prize    `json:"prizes"` // a prize box summon
+	Plain            bool       `json:"plain"`  // its art has no appeal/ panel: drawn in the normal (not festival) style
+	Lineup           int32      `json:"lineup"` // an earlier summon it reran: that summon's shards and lineup, its own dates
+	Cards            []int32    `json:"cards"`  // the costumes its banner art shows, for its panel's cards
+	Event            int32      `json:"event"`  // the event chapter its To Quests opens (a prize box: the daily quest that gave its tickets)
 	// W4Ability: as summonRule's, for an added summon.
 	W4Ability int32 `json:"w4ability"`
 	// Medal: the medal (its consumable item) its art or notice names, when it
@@ -148,8 +221,17 @@ type Prize struct {
 
 var prizeBoxes = map[int32][]Prize{}
 
-// plainSummons are the added summons whose art has no appeal images.
+// plainSummons are the added summons whose art came without appeal images.
 var plainSummons = map[int32]bool{}
+
+// panelDecoration is a plain summon's screen: the normal one, or the one
+// with the panel where Bunker rebuilt it (translation/summon_art.go).
+func panelDecoration(asset string) int32 {
+	if asset == "limited_05" || asset == "limited_12" {
+		return model.GachaDecorationFestival
+	}
+	return model.GachaDecorationNormal
+}
 
 // bannerCards are the costumes a plain summon's banner art shows.
 var bannerCards = map[int32][]int32{}
@@ -158,10 +240,17 @@ var bannerCards = map[int32][]int32{}
 // where the game text has none, has Japanese only, or names another summon
 // (limited_416 and limited_417's are swapped; limited_428's names the summon
 // a month later). archive/schedule.py keeps the same list for game-data summons.
-var summonTitles = map[string]string{}
+// Overview can run before the server builds a catalog, and during reloads.
+var summonTitles = sync.OnceValue(func() map[string]string {
+	var data struct{ Titles map[string]string }
+	if err := json.Unmarshal(summonRulesJSON, &data); err != nil {
+		log.Printf("summon titles: %v", err)
+	}
+	return data.Titles
+})
 
 // SummonTitle is a summon's title from that list, or "".
-func SummonTitle(asset string) string { return summonTitles[asset] }
+func SummonTitle(asset string) string { return summonTitles()[asset] }
 
 // artCards are the costumes (or, for a weapon summon, the weapons) the game
 // data's summons' appeal art shows, for the summons with no promotion cards
@@ -171,6 +260,44 @@ var artCards = map[int32][]int32{}
 // panelCards is how many promotion cards a plain summon's panel shows.
 const panelCostumeCards, panelWeaponCards = 3, 2
 
+// Notice 175 describes an update to the same paid ten. AsOf filters
+// these additions at the unshifted replay date on every draw and Rates
+// request, so crossing the update neither resets stock nor needs a reload.
+const jumpstartRefresh = int64(1637285400000) // 2021-11-18 around 17:30 PST
+
+func applyLaunchJumpstart(pool *GachaCatalog, bp *BannerPool) {
+	addPoolCostume(pool, bp, 34001, 0) // Mechanical Girl, shown on the banner
+	for _, id := range []int32{32004, 35006, 31004, 22002, 21000} {
+		addPoolCostume(pool, bp, id, jumpstartRefresh)
+	}
+}
+
+// Add a costume at regular weight, without creating a featured rate.
+func addPoolCostume(pool *GachaCatalog, bp *BannerPool, id int32, since int64) {
+	it, ok := pool.CostumeById[id]
+	if !ok || pool.CostumeWeaponMap[id] == 0 {
+		return
+	}
+	tier := bp.CostumesByRarity[it.RarityType]
+	for _, current := range tier {
+		if current.PossessionId == id {
+			return
+		}
+	}
+	it.Since = since
+	bp.CostumesByRarity[it.RarityType] = append(tier, it)
+}
+
+func countdownCharacter(id, character int32) bool {
+	switch id {
+	case 499: // The Girl and the Monster
+		return character == 1004 || character >= 1006 && character <= 1015 || character == 1019
+	case 500: // The Sun and the Moon
+		return character >= 1020 && character <= 1027
+	}
+	return false
+}
+
 // ApplyPanelPromotions gives each plain summon promotion cards, its panel's
 // only content (the client has no appeal images for it): the characters its
 // banner art shows when known, else ★4s its guaranteed slot can give, of its
@@ -179,7 +306,63 @@ const panelCostumeCards, panelWeaponCards = 3, 2
 // ApplyRuleFeatured, which runs first.
 func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog) {
 	pool.applyOnlyLineups()
+	for _, e := range entries {
+		bp := pool.BannerPools[e.GachaId]
+		if bp == nil {
+			continue
+		}
+		if e.PoolThrough > 0 {
+			bp = bp.AsOf(e.PoolThrough)
+			// The regional Water guarantee is built before the calendar cutoff.
+			// Filter the separate final-slot list as well as the regular pool.
+			if len(bp.FixedWeapons) != 0 {
+				filtered := *bp
+				filtered.FixedWeapons = slices.DeleteFunc(slices.Clone(bp.FixedWeapons), func(w GachaPoolItem) bool {
+					return w.Since > e.PoolThrough
+				})
+				bp = &filtered
+			}
+			if e.GachaId == 42 && e.JumpstartHours != 0 {
+				if e.PoolThrough == 1623031200000 {
+					// JP has its own debut dates. Levania arrived in July.
+					addPoolCostume(pool, bp, 34001, 0)
+					addPoolCostume(pool, bp, 35006, 1626832800000)
+				} else {
+					applyLaunchJumpstart(pool, bp)
+				}
+			}
+			if e.BannerAssetName == "limited_65" || (e.BannerAssetName == "limited_59" && e.PoolThrough == 1629252000000) {
+				// Half-year shard shop groups 800701 through 800704.
+				for _, id := range []int32{34013, 32007, 34014, 33007} {
+					addPoolCostume(pool, bp, id, e.PoolThrough)
+				}
+			}
+			switch e.BannerAssetName {
+			case "limited_162":
+				delete(bp.CostumesByRarity, model.RaritySSRare)
+				bp.WeaponsOnlyFour = true
+			case "limited_499", "limited_500":
+				// Only four-star character results are story-specific.
+				// Filter a copy so one volume never edits another pool.
+				var selection []GachaPoolItem
+				for _, c := range bp.CostumesByRarity[model.RaritySSRare] {
+					if countdownCharacter(e.GachaId, c.CharacterId) {
+						selection = append(selection, c)
+					}
+				}
+				bp.CostumesByRarity[model.RaritySSRare] = selection
+			}
+			pool.BannerPools[e.GachaId] = bp
+		}
+		if e.WeaponsOnlyThree {
+			// No summonable three-star Sun and Moon costumes exist. Keep
+			// the three-star weight on weapons, without upgrading the tier.
+			delete(bp.CostumesByRarity, model.RaritySRare)
+			bp.WeaponsOnlyThree = true
+		}
+	}
 	pool.applyWeaponLineups(weaponLineups, weaponAbilities())
+	pool.restrictDatedJPSummons(entries)
 	// Released items: those some summon featured. The data also holds
 	// costumes that never came out, with placeholder names.
 	released := map[int32]bool{}
@@ -240,6 +423,11 @@ func ApplyPanelPromotions(entries []store.GachaCatalogEntry, pool *GachaCatalog)
 		entries[i].PromotionItems = cards
 	}
 	applyArtCards(entries, artCards, pool)
+	pool.regionalPanels(entries)
+	writeFilterCostumes(entries, pool)
+	if gametime.CurrentCalendar() == nil {
+		writeSummonDetails(entries, pool)
+	}
 }
 
 // applyArtCards gives the summons with no promotion cards the characters
@@ -282,6 +470,11 @@ func (pool *GachaCatalog) applyOnlyLineups() {
 		}
 		if len(lineup) > 0 {
 			bp.CostumesByRarity[model.RaritySSRare] = lineup
+			// The weekly guarantee narrows the character list without a pickup boost.
+			switch id {
+			case 10016, 10094, 10095, 10107, 10108:
+				bp.Featured = nil
+			}
 		}
 	}
 }
@@ -363,6 +556,7 @@ func PrizeBoxFor(gachaId int32) ([]Prize, bool) {
 }
 
 type summonRulesFile struct {
+	Japanese []japaneseOffer
 	Rules    map[int32]summonRule
 	New      []newSummon
 	ArtCards map[int32][]int32
@@ -373,12 +567,10 @@ func loadSummonRulesFile() (summonRulesFile, error) {
 		Rules    map[string]summonRule `json:"rules"`
 		New      []newSummon           `json:"new"`
 		ArtCards map[string][]int32    `json:"art_cards"`
-		Titles   map[string]string     `json:"titles"`
 	}
 	if err := json.Unmarshal(summonRulesJSON, &raw); err != nil {
 		return summonRulesFile{}, fmt.Errorf("summon_rules.json: %w", err)
 	}
-	summonTitles = raw.Titles
 	file := summonRulesFile{Rules: make(map[int32]summonRule, len(raw.Rules)), New: raw.New, ArtCards: map[int32][]int32{}}
 	for k, ids := range raw.ArtCards {
 		id, err := strconv.Atoi(k)
@@ -402,19 +594,74 @@ func loadSummonRules() (map[int32]summonRule, error) {
 	return file.Rules, err
 }
 
+// Filter both the schedule and its pickups. ApplyRuleFeatured reads a fresh
+// rules file, independently of the catalog builder.
+func (file *summonRulesFile) omitGlobalOnly() {
+	file.New = slices.DeleteFunc(file.New, func(n newSummon) bool {
+		if n.GlobalOnly {
+			delete(file.Rules, n.Id)
+			delete(file.ArtCards, n.Id)
+		}
+		return n.GlobalOnly
+	})
+}
+
 // ApplySummonRules prices the catalog's summons by their recovered rules and
 // adds the summons only the notices and banner art recover. Pod Programs ›
 // Content's choice comes last (bunker_content_summons.go).
 func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEntry {
+	// Daily Summons Renewal (notice 1259). Both regions use phase 308
+	// from August 2023. Earlier schedules retain their own art and terms.
+	for i := range entries {
+		e := &entries[i]
+		if e.GachaLabelType != model.GachaLabelPortalCage || len(e.PricePhases) != 1 || e.PricePhases[0].PhaseId != 308 {
+			continue
+		}
+		e.BannerAssetName = "daily_3"
+		const material = int32(model.PossessionTypeMaterial)
+		e.PricePhases[0].Bonuses = []store.GachaBonusEntry{
+			{PossessionType: material, PossessionId: 501001, Count: 1}, // Piece: Zenith's Brilliance
+			{PossessionType: material, PossessionId: 501002, Count: 1}, // Piece: Black Pearl
+			{PossessionType: material, PossessionId: 311003, Count: 1}, // Advanced Handbook
+		}
+	}
 	file, err := loadSummonRulesFile()
 	if err != nil {
 		log.Printf("summon rules off: %v", err)
 		return entries
 	}
+	// The medal creates a native step-up before the notice entry is added.
+	// Price it from notice 1164 in both regions, keeping its own dates.
+	for _, n := range file.New {
+		if n.Id == 566001 {
+			rule := file.Rules[n.Id]
+			rule.Steps = n.Steps
+			file.Rules[n.Id] = rule
+			break
+		}
+	}
+	if isJapaneseMaster() {
+		file.prepareJapanSummons()
+	}
+	entries = addJapaneseLaunchSummons(entries) // bunker_japanese_launch.go
+	if japaneseTimeline() {
+		// These home rows otherwise win with generic pricing and no medal.
+		// Only replace a matching asset with a complete regional rule.
+		for _, n := range file.New {
+			if (n.Id == 59 || (n.Id == 136 && n.regional)) && n.JPStart > 0 && len(n.Steps) != 0 {
+				entries = slices.DeleteFunc(entries, func(e store.GachaCatalogEntry) bool {
+					return e.GachaId == n.Id && e.BannerAssetName == n.Asset
+				})
+			}
+		}
+	}
 	dataIds := make(map[int32]bool, len(entries))
 	for _, e := range entries {
 		dataIds[e.GachaId] = true
 	}
+	// Rules may change on a Content rebuild or a region/calendar switch.
+	phaseRules = make(map[int32]PhaseRule)
+	loopLimits = make(map[int32]int32)
 	entries = applySummonRules(entries, file.Rules)
 	artCards = file.ArtCards
 	weaponLineups = newWeaponLineups(file, entries)
@@ -432,10 +679,22 @@ func ApplySummonRules(entries []store.GachaCatalogEntry) []store.GachaCatalogEnt
 		log.Printf("summon rules: medals: %v", err)
 	}
 	calendarOn := gametime.CurrentCalendar() != nil
+	prepareJapanese(&file, entries, calendarOn)
+	if calendarOn && japaneseTimeline() {
+		// The notice windows and the recovered summons' own windows are
+		// Global's dates. Japan's loop keeps the windows its own home banners
+		// give (calendar_history_jp.json), and leaves out the summons only
+		// Global's notices date.
+		file = withoutGlobalWindows(file)
+	}
 	entries = applyNoticeWindows(entries, file.Rules, gametime.CalendarOffset(), calendarOn)
 	entries = addNewSummonsFor(entries, file, gametime.CalendarOffset(), calendarOn)
+	for i := range entries {
+		applyPremiumTickets(&entries[i])
+	}
+	addMissingStepItems(entries, file)
 	entries = withoutFalseSales(AddEventSummons(entries))
-	return applyContent(entries, file, dataIds, calendarOn, gametime.NowMillis())
+	return withSummonMovies(applyContent(entries, file, dataIds, calendarOn, gametime.NowMillis())) // bunker_summon_movies.go
 }
 
 // withoutFalseSales leaves a price phase's regular price only where it is
@@ -452,6 +711,45 @@ func withoutFalseSales(entries []store.GachaCatalogEntry) []store.GachaCatalogEn
 		}
 	}
 	return entries
+}
+
+// japaneseTimeline says whether the Original calendar replays Japan's
+// timeline on Japanese master data (android_calendar.JAPAN). A Japanese
+// calendar started before Japan's timeline was added replays Global's until its loop ends.
+func japaneseTimeline() bool {
+	return gametime.JapaneseCalendar() && isJapaneseMaster()
+}
+
+// afterService is when the service had closed (1 June 2024): a window
+// ending later is open for good (android_calendar.FOREVER).
+const afterService int64 = 1717200000000
+
+// withoutGlobalWindows is file without Global's dates: no rule keeps a notice
+// window, and no recovered summon runs on a window of its own. Twins, which
+// run with their regular summon, stay, and so do the ticket summons open for
+// good (confirm_ssr and the other 970000s), from Japan's launch: the game
+// hangs on a summon page with none open, and Japan's first summons are not in
+// the catalog (gacha ids below 43, whose home-banner rows the final Japanese
+// master reused).
+func withoutGlobalWindows(file summonRulesFile) summonRulesFile {
+	rules := make(map[int32]summonRule, len(file.Rules))
+	for id, r := range file.Rules {
+		r.Start, r.End = 0, 0
+		rules[id] = r
+	}
+	file.Rules = rules
+	added := make([]newSummon, 0, len(file.New))
+	for _, n := range file.New {
+		switch {
+		case n.JPStart > 0 || n.Pair != 0 || n.Start == 0:
+			added = append(added, n)
+		case n.End >= afterService:
+			n.Start = gametime.JapanLaunch
+			added = append(added, n)
+		}
+	}
+	file.New = added
+	return file
 }
 
 // applyNoticeWindows runs the summons whose rule has a notice window for that
@@ -522,8 +820,28 @@ func addNewSummonsFor(entries []store.GachaCatalogEntry, file summonRulesFile, o
 			UnlockConditionType: model.GachaUnlockNone,
 			InformationId:       n.Notice,
 		}
+		if n.PoolAtStart {
+			// General pool dates are unshifted, even in calendar replay.
+			e.PoolThrough = n.Start
+		}
+		if n.PoolThrough > 0 {
+			e.PoolThrough = n.PoolThrough
+		}
+		e.JapaneseCampaign = n.regional
+		e.JapanDaily = n.japanDaily
+		e.JapanTerms = n.jpTerms
+		e.SharedDrawId = n.SharedDrawId
+		e.MaxDraws = n.MaxDraws
+		e.JumpstartHours = n.JumpstartHours
+		// The handover selects the version at tutorial completion. An
+		// already-open offer retains the remainder of its 48 hours.
+		if calendarOn && n.RetiredJumpstart && n.JumpstartHours > 0 {
+			e.JumpstartUntil = e.EndDatetime
+			e.EndDatetime += e.JumpstartHours * 3600000
+		}
+		e.WeaponsOnlyThree = n.WeaponsOnlyThree
 		if n.Plain {
-			e.GachaDecorationType = model.GachaDecorationNormal
+			e.GachaDecorationType = panelDecoration(e.BannerAssetName)
 			plainSummons[n.Id] = true
 			if len(n.Cards) > 0 {
 				bannerCards[n.Id] = n.Cards
@@ -545,6 +863,10 @@ func addNewSummonsFor(entries []store.GachaCatalogEntry, file summonRulesFile, o
 			}
 		}
 		pair, paired := byId[n.Pair]
+		// Japan retained the original festival ID. Global moved it to 9000082.
+		if !paired && n.Pair == 9000082 && byId[139].BannerAssetName == "limited_139" {
+			pair, paired = byId[139], true
+		}
 		if paired {
 			e.GachaMedalId, e.MedalConsumableItemId, e.CeilingCount = pair.GachaMedalId, pair.MedalConsumableItemId, pair.CeilingCount
 			e.SortOrder, e.GachaDecorationType = pair.SortOrder, pair.GachaDecorationType
@@ -575,7 +897,12 @@ func addNewSummonsFor(entries []store.GachaCatalogEntry, file summonRulesFile, o
 			e.GachaModeType = model.GachaModeStepup
 			e.GachaDecorationType = model.GachaDecorationFestival
 		}
-		rules[n.Id] = summonRule{Src: n.Src, Steps: n.Steps, Notice: file.Rules[n.Id].Notice}
+		rule := file.Rules[n.Id]
+		rule.Src, rule.Steps = n.Src, n.Steps
+		if paired && n.Pair == 9000082 && pair.GachaId == 139 {
+			rule.PoolThrough = file.Rules[139].PoolThrough
+		}
+		rules[n.Id] = rule
 		if len(n.Prizes) > 0 {
 			prizeBoxes[n.Id] = n.Prizes
 		}
@@ -622,6 +949,9 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 		if !ok || len(rule.Steps) == 0 {
 			continue
 		}
+		if rule.PoolThrough > 0 {
+			e.PoolThrough = rule.PoolThrough
+		}
 		stepped := rule.Steps[0].Step > 0
 		if stepped != (e.GachaModeType == model.GachaModeStepup) {
 			// A step-up needs its step pages in the client and a regular summon
@@ -635,7 +965,7 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 			}
 		}
 		phases := make([]store.GachaPricePhaseEntry, 0, len(rule.Steps)+len(ticket))
-		daily := false
+		daily, total := false, false
 		for n, s := range rule.Steps {
 			p := store.GachaPricePhaseEntry{
 				PhaseId:        e.GachaId*model.PhaseIdMultiplier + int32(n+1),
@@ -661,6 +991,9 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 			if stepped {
 				p.LimitExecCount = 1
 			}
+			if s.Total {
+				total = true
+			}
 			if s.Daily {
 				daily = true
 				if p.LimitExecCount == 0 {
@@ -668,9 +1001,21 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 				}
 			}
 			phases = append(phases, p)
-			recorded[p.PhaseId] = PhaseRule{Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4}
+			recorded[p.PhaseId] = PhaseRule{fourStarCostumes: s.fourStarCostumes, CostumesOnlyFour: s.costumesOnlyFour || s.CharactersOnly, Guar: s.Guar, Set: s.Set, Rate: s.Rate, Feat4: s.Feat4, Feat4W: s.Feat4W, Total: s.Total}
 		}
+		// Explicit ticket steps carry the same festival multiplier as gems.
+		// Only inherit tickets whose currency is absent from the rule.
 		for _, t := range ticket {
+			explicit := false
+			for _, s := range rule.Steps {
+				if s.Cur == "ticket" && s.Ticket == t.PriceId {
+					explicit = true
+					break
+				}
+			}
+			if explicit {
+				continue
+			}
 			if len(phases) == int(model.PhaseIdMultiplier)-1 {
 				break
 			}
@@ -680,9 +1025,14 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 		e.PricePhases = phases
 		if stepped {
 			e.MaxStepNumber = int32(len(rule.Steps))
+			if rule.Loops > 0 {
+				loopLimits[e.GachaId] = rule.Loops
+			}
 		}
 		if daily {
 			e.GachaAutoResetType, e.GachaAutoResetPeriod = model.GachaAutoResetDaily, 1
+		} else if total {
+			e.GachaAutoResetType, e.GachaAutoResetPeriod = model.GachaAutoResetNone, 0
 		}
 		applied++
 	}
@@ -691,6 +1041,22 @@ func applySummonRules(entries []store.GachaCatalogEntry, rules map[int32]summonR
 	}
 	log.Printf("summon rules: %d summons priced from notices and other sources", applied)
 	return entries
+}
+
+// Box prizes and fixed selections have their own lineups. A regular
+// release on the same day must not add its pickups to those draws. The
+// explicit rules (including Hunter and Abyssal) are still applied below.
+func usesCatalogPickups(e store.GachaCatalogEntry) bool {
+	if e.GachaLabelType == model.GachaLabelChapter || e.GachaLabelType == model.GachaLabelEvent {
+		return false
+	}
+	if e.MedalConsumableItemId == 0 {
+		switch e.BannerAssetName {
+		case "limited_124", "limited_405", "limited_589", "limited_590", "limited_9017", "limited_9018", "step_up_576001":
+			return false
+		}
+	}
+	return true
 }
 
 // ApplyRuleFeatured sets each summon's featured characters and weapons to
@@ -702,6 +1068,9 @@ func (pool *GachaCatalog) ApplyRuleFeatured() {
 	if err != nil {
 		log.Printf("summon rules off: %v", err)
 		return
+	}
+	if isJapaneseMaster() {
+		file.prepareJapanSummons()
 	}
 	pool.applyRuleFeatured(file.Rules)
 	pool.applyNewFeatured(file)
@@ -730,6 +1099,11 @@ func (pool *GachaCatalog) applyRuleFeatured(rules map[int32]summonRule) {
 	applied := 0
 	for id, r := range rules {
 		if r.Featured == nil {
+			continue
+		}
+		if r.Featured.None {
+			delete(pool.FeaturedByGacha, id)
+			applied++
 			continue
 		}
 		var fs FeaturedSet

@@ -15,7 +15,8 @@ func (h *QuestHandler) HandleExtraQuestStart(user *store.UserState, questId, use
 	}
 
 	h.initQuestState(user, questId)
-	ResetBattleStats(user)
+	store.ResetQuestBattle(user, questId) // upstream's quest mission facts
+	ResetBattleStats(user)                // Bunker's run record
 
 	if quest.Stamina > 0 {
 		maxMillis := h.MaxStaminaByLevel[user.Status.Level] * 1000
@@ -43,10 +44,12 @@ func (h *QuestHandler) HandleExtraQuestFinish(user *store.UserState, questId int
 	}
 
 	target := h.targetForExtra(questId)
+	isVictory := !isRetired && !isAnnihilated
+
 	var outcome FinishOutcome
-	if !isRetired && !isAnnihilated {
+	if isVictory {
 		outcome = h.evaluateFinishOutcome(user, questId, target, false, nowMillis)
-		h.applyQuestVictory(user, questId, &outcome, nowMillis, false)
+		h.applyQuestVictory(user, questId, target, &outcome, nowMillis, false)
 	}
 
 	consumed := h.staminaWithCampaign(user, quest.Stamina, target, nowMillis)
@@ -56,13 +59,13 @@ func (h *QuestHandler) HandleExtraQuestFinish(user *store.UserState, questId int
 		store.RecoverStamina(user, refund*1000, maxMillis, nowMillis)
 	}
 
-	if isRetired || isAnnihilated {
-		settleLostQuestState(user, questId)
-	}
+	settleQuestStateAfterFinish(user, questId, isVictory)
 
 	user.ExtraQuest.CurrentQuestId = 0
 	user.ExtraQuest.CurrentQuestSceneId = 0
 	user.ExtraQuest.HeadQuestSceneId = 0
+
+	h.recordQuestMissions(user, questId, isVictory, nowMillis)
 
 	return outcome
 }

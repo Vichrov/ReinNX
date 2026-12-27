@@ -46,7 +46,7 @@ func InitSource(f io.ReaderAt, size int64) error {
 	if err := r.indexSize(size); err != nil {
 		return err
 	}
-	tables = &r.tableFile
+	tables.Store(&r.tableFile)
 	return nil
 }
 func (r *Reader) indexSize(size int64) error {

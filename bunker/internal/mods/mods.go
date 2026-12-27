@@ -25,6 +25,9 @@ import (
 
 // Settings are the mods in use. The zero value is the original game.
 type Settings struct {
+	ShopPacksUnlimited bool `json:"shopPacksUnlimited"`
+	AllInOne           bool `json:"allInOne"`
+	FreeHiddenStories  bool `json:"freeHiddenStories"`
 	// StaminaFree: quests, skips and other content cost no stamina.
 	StaminaFree bool `json:"staminaFree"`
 	// StaminaItemsToGold: stamina recovery items are granted as gold instead.

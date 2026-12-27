@@ -13,6 +13,22 @@ const (
 	StatusKindTypeVitality       StatusKindType = 7
 )
 
+type CostumeLevelBonusType int32
+
+const (
+	CostumeLevelBonusTypeUnknown           CostumeLevelBonusType = 0
+	CostumeLevelBonusTypeAgilityAdd        CostumeLevelBonusType = 1
+	CostumeLevelBonusTypeAgilityMultiply   CostumeLevelBonusType = 2
+	CostumeLevelBonusTypeAttackAdd         CostumeLevelBonusType = 3
+	CostumeLevelBonusTypeAttackMultiply    CostumeLevelBonusType = 4
+	CostumeLevelBonusTypeCriticalAttackAdd CostumeLevelBonusType = 5
+	CostumeLevelBonusTypeCriticalRatioAdd  CostumeLevelBonusType = 6
+	CostumeLevelBonusTypeHpAdd             CostumeLevelBonusType = 7
+	CostumeLevelBonusTypeHpMultiply        CostumeLevelBonusType = 8
+	CostumeLevelBonusTypeVitalityAdd       CostumeLevelBonusType = 9
+	CostumeLevelBonusTypeVitalityMultiply  CostumeLevelBonusType = 10
+)
+
 type CostumeAwakenEffectType int32
 
 const (
@@ -20,6 +36,18 @@ const (
 	CostumeAwakenEffectTypeStatusUp    CostumeAwakenEffectType = 1
 	CostumeAwakenEffectTypeAbility     CostumeAwakenEffectType = 2
 	CostumeAwakenEffectTypeItemAcquire CostumeAwakenEffectType = 3
+)
+
+type CostumeAutoOrganizationConditionType int32
+
+const (
+	CostumeAutoOrganizationConditionTypeUnknown                  CostumeAutoOrganizationConditionType = 0
+	CostumeAutoOrganizationConditionTypeRecoveryCoefficientFire  CostumeAutoOrganizationConditionType = 1
+	CostumeAutoOrganizationConditionTypeRecoveryCoefficientWater CostumeAutoOrganizationConditionType = 2
+	CostumeAutoOrganizationConditionTypeRecoveryCoefficientWind  CostumeAutoOrganizationConditionType = 3
+	CostumeAutoOrganizationConditionTypeRecoveryCoefficientLight CostumeAutoOrganizationConditionType = 4
+	CostumeAutoOrganizationConditionTypeRecoveryCoefficientDark  CostumeAutoOrganizationConditionType = 5
+	CostumeAutoOrganizationConditionTypeAttackerIgnoreTarget     CostumeAutoOrganizationConditionType = 6
 )
 
 type CostumeLotteryEffectType int32
