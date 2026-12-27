@@ -21,6 +21,12 @@ func (e *engine) once(ctx context.Context, req any, info *grpc.UnaryServerInfo, 
 	u := &e.db.u
 	var receipt *store.NXReceipt
 	switch req.(type) {
+	case *pb.StartExploreRequest, *pb.FinishExploreRequest:
+		receipt = &u.NXExplore
+	case *pb.RetireExploreRequest:
+		u.NXExplore = store.NXReceipt{}
+	case *pb.StartBattleRequest, *pb.FinishBattleRequest:
+		receipt = &u.NXArena
 	case *pb.StartWaveRequest:
 		// Do not consume the entry cost again on an immediate start retry.
 		receipt = &u.NXBegin

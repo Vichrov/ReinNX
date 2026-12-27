@@ -180,7 +180,7 @@ func (s *GachaServiceServer) Draw(ctx context.Context, req *pb.DrawRequest) (*pb
 	cat := s.holder.Get()
 	entry := findCatalogEntry(cat.GachaEntries, req.GachaId)
 	if entry == nil {
-		return nil, fmt.Errorf("gacha %d not found", req.GachaId)
+		return nil, status.Errorf(codes.NotFound, "gacha %d not found", req.GachaId)
 	}
 	// Do not allow a cached draw button to bypass a disabled mod or a closed Content window.
 	if (entry.GachaId == masterdata.AllInOneID || masterdata.RegionalSummonWindow(*entry)) && !gachaActiveAt(*entry, gametime.NowMillis()) {
@@ -349,18 +349,26 @@ func (s *GachaServiceServer) ResetBoxGacha(ctx context.Context, req *pb.ResetBox
 	cat := s.holder.Get()
 	entry := findCatalogEntry(cat.GachaEntries, req.GachaId)
 	if entry == nil {
-		return nil, fmt.Errorf("gacha %d not found", req.GachaId)
+		return nil, status.Errorf(codes.NotFound, "gacha %d not found", req.GachaId)
 	}
+	if _, _, event := masterdata.EventSummonFor(entry.GachaId); !event && len(entry.BoxContents) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "summon has no box")
+	}
+	var resetErr error
 	handler := cat.GachaHandler
 
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	updatedUser, err := s.users.UpdateUser(userId, func(user *store.UserState) {
-		if resetErr := handler.HandleResetBox(user, *entry); resetErr != nil {
+		if resetErr = handler.HandleResetBox(user, *entry); resetErr != nil {
 			log.Printf("[GachaService] ResetBoxGacha error: %v", resetErr)
 		}
 	})
 	if err != nil {
 		return nil, fmt.Errorf("update user: %w", err)
+	}
+
+	if resetErr != nil {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
 	}
 
 	bs := updatedUser.Gacha.BannerStates[entry.GachaId]
@@ -404,8 +412,8 @@ func (s *GachaServiceServer) RewardDraw(ctx context.Context, req *pb.RewardDrawR
 
 	// The Special Gift Roulette: the wheel stops on the amount returned.
 	var gems []int32
+	var drawErr error
 	if _, err := s.users.UpdateUser(userId, func(user *store.UserState) {
-		var drawErr error
 		gems, drawErr = handler.HandleRewardDraw(user, 1)
 		if drawErr != nil {
 			log.Printf("[GachaService] RewardDraw error: %v", drawErr)
@@ -414,6 +422,9 @@ func (s *GachaServiceServer) RewardDraw(ctx context.Context, req *pb.RewardDrawR
 		return nil, fmt.Errorf("update user: %w", err)
 	}
 
+	if drawErr != nil || len(gems) != 1 {
+		return nil, APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeProcessFailed)
+	}
 	results := make([]*pb.RewardGachaItem, 0, len(gems))
 	for _, won := range gems {
 		results = append(results, &pb.RewardGachaItem{

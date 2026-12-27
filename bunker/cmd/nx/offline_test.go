@@ -14,6 +14,7 @@ import (
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/masterdata"
 	"lunar-tear/server/internal/masterdata/memorydb"
+	"lunar-tear/server/internal/missions"
 	"lunar-tear/server/internal/model"
 	"lunar-tear/server/internal/runtime"
 	"lunar-tear/server/internal/store"
@@ -460,5 +461,165 @@ func TestNXUpgradesAndGold(t *testing.T) {
 	u = &s.db.u
 	if u.CharacterRebirths[50].RebirthCount != 2 || u.Materials[36] != 0 || u.ConsumableItems[gold] != 7 {
 		t.Fatal("rebirth payment")
+	}
+}
+
+func TestNXArenaRestart(t *testing.T) {
+	s := fixture(t)
+	pool := s.holder.Get().GachaPool
+	for i := int32(1); i <= 6; i++ {
+		pool.CostumeById[100+i] = masterdata.GachaPoolItem{PossessionId: 100 + i, CharacterId: i, RarityType: model.RaritySSRare}
+		pool.WeaponById[200+i] = masterdata.GachaPoolItem{PossessionId: 200 + i, RarityType: model.RaritySSRare}
+		pool.CostumeWeaponMap[100+i] = 200 + i
+	}
+	var list pb.GetMatchingListResponse
+	s.ok("PvpService/GetMatchingList", nil, &list)
+	if len(list.Matching) < 2 {
+		t.Fatal("no local opponents")
+	}
+	id := list.Matching[0].PlayerId
+	start, finish := "PvpService/StartBattle", "PvpService/FinishBattle"
+	begin := &pb.StartBattleRequest{OpponentPlayerId: id, UseDeckNumber: 1}
+	done := &pb.FinishBattleRequest{OpponentPlayerId: id, IsVictory: true}
+	s.send(finish, done, nil, codes.FailedPrecondition)
+	s.send(start, &pb.StartBattleRequest{OpponentPlayerId: -1}, nil, codes.NotFound)
+	points := s.db.u.Ext.Pvp.BattlePointMilli
+	s.db.u.Ext.Pvp.BattlePointMilli = 0
+	s.send(start, begin, nil, codes.FailedPrecondition)
+	s.db.u.Ext.Pvp.BattlePointMilli = points
+	var deck pb.StartBattleResponse
+	s.ok(start, begin, &deck)
+	if len(deck.OpponentDeckCharacter) != 3 || s.db.u.Ext.Pvp.BattlePointMilli >= points {
+		t.Fatal("missing opponent or no cost")
+	}
+	s.reload()
+	n := s.writes
+	s.ok(start, begin, nil)
+	if s.writes != n {
+		t.Fatal("retry spent points again")
+	}
+	s.send(finish, &pb.FinishBattleRequest{OpponentPlayerId: list.Matching[1].PlayerId}, nil, codes.FailedPrecondition)
+	var a, b pb.FinishBattleResponse
+	s.ok(finish, done, &a)
+	n = s.writes
+	s.reload()
+	s.ok(finish, done, &b)
+	if !proto.Equal(&a, &b) || s.writes != n || s.db.u.Ext.Pvp.Opponent != 0 || len(s.db.u.Ext.Pvp.AttackLog) != 1 {
+		t.Fatal("wrong battle history on replay")
+	}
+}
+
+func TestNXExploreAndOrnament(t *testing.T) {
+	s := fixture(t)
+	s.holder.Get().GameConfig.ConsumableItemIdForExploreTicket = 81
+	s.db.u.ConsumableItems[81] = 1
+	begin := &pb.StartExploreRequest{ExploreId: 3, UseConsumableItemId: 81}
+	start, finish := "ExploreService/StartExplore", "ExploreService/FinishExplore"
+	s.send(start, &pb.StartExploreRequest{ExploreId: 3, UseConsumableItemId: 51}, nil, codes.InvalidArgument)
+	s.ok(start, begin, nil)
+	s.reload()
+	s.ok(start, begin, nil)
+	if s.db.u.ConsumableItems[81] != 0 || s.db.u.Explore.PlayingExploreId != 3 {
+		t.Fatal("exploration admission")
+	}
+	s.send(finish, &pb.FinishExploreRequest{ExploreId: 3, Score: -1}, nil, codes.InvalidArgument)
+	done := &pb.FinishExploreRequest{ExploreId: 3, Score: 100}
+	var a, b pb.FinishExploreResponse
+	s.ok(finish, done, &a)
+	n := s.writes
+	s.reload()
+	s.ok(finish, done, &b)
+	if s.writes != n || !proto.Equal(&a, &b) || a.AcquireStaminaCount <= 0 || s.db.u.ExploreScores[3].MaxScore != 100 {
+		t.Fatal("exploration reward")
+	}
+	s.send(start, begin, nil, codes.FailedPrecondition)
+	gems := s.db.u.Gem.FreeGem
+	s.ok("CageOrnamentService/RecordAccess", &pb.RecordAccessRequest{CageOrnamentId: 16}, nil)
+	req := &pb.ReceiveRewardRequest{CageOrnamentId: 16}
+	var reward pb.ReceiveRewardResponse
+	s.ok("CageOrnamentService/ReceiveReward", req, &reward)
+	if len(reward.CageOrnamentReward) != 1 || s.db.u.Gem.FreeGem != gems+5 {
+		t.Fatal("ornament reward")
+	}
+	s.reload()
+	s.ok("CageOrnamentService/ReceiveReward", req, &reward)
+	if len(reward.CageOrnamentReward) != 0 || s.db.u.Gem.FreeGem != gems+5 {
+		t.Fatal("ornament granted twice")
+	}
+}
+
+func TestNXGachaResetAndDaily(t *testing.T) {
+	s := fixture(t)
+	cat := s.holder.Get()
+	cat.GachaEntries = append(cat.GachaEntries, store.GachaCatalogEntry{
+		GachaId: 66000111, GachaLabelType: model.GachaLabelChapter, IsUserGachaUnlock: true,
+		PricePhases: []store.GachaPricePhaseEntry{{PhaseId: 665599, PriceType: model.PriceTypeGem, Price: 5, DrawCount: 1}},
+		BoxContents: []store.GachaBoxContent{{PossessionType: 5, PossessionId: 231, Count: 1, IsTarget: true}}})
+	reset := "GachaService/ResetBoxGacha"
+	req := &pb.ResetBoxGachaRequest{GachaId: 66000111}
+	s.send(reset, req, nil, codes.FailedPrecondition)
+	s.db.u.Gem.FreeGem = 10
+	s.ok("GachaService/Draw", &pb.DrawRequest{GachaId: 66000111, GachaPricePhaseId: 665599, ExecCount: 1}, nil)
+	s.reload()
+	s.ok(reset, req, nil)
+	if s.db.u.Gacha.BannerStates[66000111].BoxNumber != 2 {
+		t.Fatal("box not replenished")
+	}
+	s.send(reset, req, nil, codes.FailedPrecondition)
+	cat.GachaHandler.Config.RewardGachaDailyMaxCount = 1
+	var spin pb.RewardDrawResponse
+	s.ok("GachaService/RewardDraw", &pb.RewardDrawRequest{}, &spin)
+	s.reload()
+	if len(spin.RewardGachaResult) != 1 || s.db.u.Gem.FreeGem != 5+spin.RewardGachaResult[0].Count {
+		t.Fatal("incorrect daily gems")
+	}
+	s.send("GachaService/RewardDraw", &pb.RewardDrawRequest{}, nil, codes.FailedPrecondition)
+}
+
+func TestNXMissionGrantOnce(t *testing.T) {
+	s := fixture(t)
+	cat := missions.Current()
+	if cat == nil {
+		t.Fatal("missing mission holder")
+	}
+	cat.ById[888] = &missions.Mission{EntityMMission: masterdata.EntityMMission{MissionId: 888, MissionRewardId: 999}}
+	cat.Rewards[999] = []masterdata.EntityMMissionReward{{PossessionType: 12, Count: 12}}
+	s.db.u.Missions[888] = store.UserMissionState{MissionId: 888, ProgressValue: 1, MissionProgressStatusType: missions.StatusClear}
+	before := s.db.u.Gem.FreeGem
+	method := "MissionService/ReceiveMissionRewardsById"
+	req := &pb.ReceiveMissionRewardsByIdRequest{MissionId: []int32{888, 9999}}
+	s.send(method, req, nil, codes.NotFound)
+	req.MissionId[1] = 888
+	var reply pb.ReceiveMissionRewardsResponse
+	s.fail = true
+	s.send(method, req, nil, codes.Internal)
+	s.fail = false
+	s.ok(method, req, &reply)
+	if len(reply.ReceivedPossession) != 1 || s.db.u.Gem.FreeGem != before+12 || len(reply.DiffUserData) == 0 {
+		t.Fatal("mission payout", reply.String())
+	}
+	s.reload()
+	s.ok(method, req, &reply)
+	if len(reply.ReceivedPossession) != 0 || s.db.u.Gem.FreeGem != before+12 || s.db.u.Missions[888].MissionProgressStatusType != missions.StatusRewardReceived {
+		t.Fatal("mission duplicated across reload")
+	}
+}
+func TestNXFriendsAcrossBoot(t *testing.T) {
+	s := fixture(t)
+	var list pb.GetMatchingListResponse
+	s.ok("PvpService/GetMatchingList", nil, &list)
+	id := list.Matching[0].PlayerId
+	s.send("FriendService/SendFriendRequest", &pb.SendFriendRequestRequest{PlayerId: 42}, nil, codes.NotFound)
+	s.ok("FriendService/SendFriendRequest", &pb.SendFriendRequestRequest{PlayerId: id}, nil)
+	s.ok("FriendService/CheerFriend", &pb.CheerFriendRequest{PlayerId: id}, nil)
+	s.ok("FriendService/ReceiveCheer", &pb.ReceiveCheerRequest{PlayerId: id}, nil)
+	s.reload()
+	stamina := s.db.u.Status.StaminaMilliValue
+	s.ok("FriendService/CheerFriend", &pb.CheerFriendRequest{PlayerId: id}, nil)
+	s.ok("FriendService/ReceiveCheer", &pb.ReceiveCheerRequest{PlayerId: id}, nil)
+	var friends pb.GetFriendListResponse
+	s.ok("FriendService/GetFriendList", nil, &friends)
+	if len(friends.FriendUser) != 1 || friends.SendCheerCount != 1 || friends.ReceivedCheerCount != 1 || stamina != s.db.u.Status.StaminaMilliValue {
+		t.Fatal("support duplicated or lost", friends.String())
 	}
 }

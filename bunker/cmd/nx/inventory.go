@@ -4,6 +4,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	pb "lunar-tear/server/gen/proto"
+	"lunar-tear/server/internal/missions"
+	"lunar-tear/server/internal/pvp"
 	"slices"
 )
 
@@ -63,6 +65,103 @@ func (e *engine) checkInventory(v any) error {
 	var ids []string
 	var destroy, parts bool
 	switch req := v.(type) {
+	case *pb.ReceiveMissionRewardsByIdRequest:
+		catalog := missions.Current()
+		if catalog == nil {
+			return locked("mission catalog unavailable")
+		}
+		if len(req.MissionId) == 0 {
+			return invalid("empty mission claim")
+		}
+		for _, id := range req.MissionId {
+			if id <= 0 || catalog.ById[id] == nil {
+				return absent("unknown mission")
+			}
+		}
+		return nil
+	case *pb.ReceiveMissionPassRewardsRequest:
+		catalog := missions.Current()
+		if catalog == nil {
+			return locked("pass catalog unavailable")
+		}
+		if _, ok := catalog.Passes[req.MissionPassId]; !ok {
+			return absent("unknown mission pass")
+		}
+		return nil
+	case *pb.SendFriendRequestRequest:
+		if !pvp.IsCPU(req.PlayerId) {
+			return absent("unknown offline player")
+		}
+		if c := pvp.Current(); c == nil || (!pvp.IsFriend(&u.Ext.Friends, req.PlayerId) && len(u.Ext.Friends.Friends) >= c.Friend.Friends) {
+			return locked("friend list unavailable or full")
+		}
+		return nil
+	case *pb.CheerFriendRequest, *pb.ReceiveCheerRequest:
+		id := req.(interface{ GetPlayerId() int64 }).GetPlayerId()
+		if !pvp.IsFriend(&u.Ext.Friends, id) {
+			return absent("not an offline friend")
+		}
+		return nil
+	case *pb.MaterialSellRequest:
+		if len(req.MaterialPossession) == 0 {
+			return invalid("empty material sale")
+		}
+		return nil
+	case *pb.ConsumableItemSellRequest:
+		if len(req.ConsumableItemPossession) == 0 {
+			return invalid("empty item sale")
+		}
+		return nil
+	case *pb.ConsumableItemUseEffectItemRequest:
+		if req.Count <= 0 {
+			return invalid("invalid item count")
+		}
+		if _, ok := cat.ConsumableItem.All[req.ConsumableItemId]; !ok {
+			return absent("unknown consumable")
+		}
+		return nil
+	case *pb.StartExploreRequest:
+		if _, ok := cat.Explore.Explores[req.ExploreId]; !ok {
+			return absent("unknown exploration")
+		}
+		ticket := req.UseConsumableItemId
+		if ticket < 0 || (ticket != 0 && ticket != cat.GameConfig.ConsumableItemIdForExploreTicket) {
+			return invalid("wrong exploration ticket")
+		}
+		return nil
+	case *pb.FinishExploreRequest:
+		if _, ok := cat.Explore.Explores[req.ExploreId]; !ok {
+			return absent("unknown exploration")
+		}
+		if req.Score < 0 {
+			return invalid("negative score")
+		}
+		return nil
+	case *pb.RetireExploreRequest:
+		if req.ExploreId <= 0 || req.ExploreId != u.Explore.PlayingExploreId {
+			return locked("not the active exploration")
+		}
+		return nil
+	case *pb.ReceiveRewardRequest, *pb.RecordAccessRequest:
+		if req.(interface{ GetCageOrnamentId() int32 }).GetCageOrnamentId() <= 0 {
+			return invalid("invalid cage ornament")
+		}
+		return nil
+	case *pb.OmikujiDrawRequest:
+		if req.OmikujiId <= 0 || cat.Omikuji.LookupAssetId(req.OmikujiId) == 0 {
+			return absent("unknown fortune")
+		}
+		return nil
+	case *pb.SaveBigHuntBattleInfoRequest:
+		if req.ElapsedFrameCount < 0 || (req.BigHuntBattleDetail == nil && len(req.BattleBinary) == 0 && req.ElapsedFrameCount == 0) {
+			return invalid("invalid hunt checkpoint")
+		}
+		return nil
+	case *pb.UpdateGimmickProgressRequest:
+		if req.GimmickId <= 0 {
+			return invalid("missing gimmick")
+		}
+		return nil
 	case *pb.ReleasePanelRequest:
 		if len(req.CharacterBoardPanelId) == 0 {
 			return invalid("empty board selection")

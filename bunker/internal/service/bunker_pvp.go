@@ -5,7 +5,8 @@ package service
 
 import (
 	"context"
-	"fmt"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"log"
 	"math/rand/v2"
 	"time"
@@ -33,7 +34,7 @@ func NewPvpServiceServer(users store.UserRepository, sessions store.SessionRepos
 	return &PvpServiceServer{users: users, sessions: sessions, holder: holder}
 }
 
-var errNoArena = fmt.Errorf("the Arena is not available")
+var errNoArena = status.Error(codes.FailedPrecondition, "the Arena is not available")
 
 // recoverBattlePoints applies an Arena battle point item (items 4001-4005, the
 // recovery shop's refill).
@@ -119,29 +120,37 @@ func (s *PvpServiceServer) GetMatchingList(ctx context.Context, _ *emptypb.Empty
 
 func (s *PvpServiceServer) UpdateMatchingList(ctx context.Context, _ *emptypb.Empty) (*pb.UpdateMatchingListResponse, error) {
 	resp := &pb.UpdateMatchingListResponse{}
+	var refused error
 	err := s.arena(ctx, func(c *pvp.Catalog, u *store.UserState, season masterdata.EntityMPvpSeason, ladder *pvp.Ladder, now int64) {
 		if c.Spend(&u.Ext.Pvp, c.RefreshCost, now) {
 			c.Match(&u.Ext.Pvp, ladder, playerRand(u, now))
 		} else {
-			log.Printf("[PvpService] UpdateMatchingList: not enough battle points")
+			refused = APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeNotEnoughBattlePoint)
+			return
 		}
 		resp.Matching = s.opponents(c, u, ladder)
 	})
+	if err == nil && refused != nil {
+		return nil, refused
+	}
 	return resp, err
 }
 
 func (s *PvpServiceServer) StartBattle(ctx context.Context, req *pb.StartBattleRequest) (*pb.StartBattleResponse, error) {
 	log.Printf("[PvpService] StartBattle: opponent=%d deck=%d", req.OpponentPlayerId, req.UseDeckNumber)
 	resp := &pb.StartBattleResponse{}
+	var refused error
 	err := s.arena(ctx, func(c *pvp.Catalog, u *store.UserState, season masterdata.EntityMPvpSeason, ladder *pvp.Ladder, now int64) {
 		cpu, ok := ladder.Get(req.OpponentPlayerId)
 		if !ok {
+			refused = status.Error(codes.NotFound, "unknown arena opponent")
 			log.Printf("[PvpService] StartBattle: unknown opponent %d", req.OpponentPlayerId)
 			return
 		}
 		cpu = c.Dress(ladder, cpu, u)
 		if !c.Spend(&u.Ext.Pvp, c.BattleCost, now) {
-			log.Printf("[PvpService] StartBattle: not enough battle points; battling anyway")
+			refused = APBError(ctx, model.ScreenTransitionTypeStay, model.NetworkMessageCodeNotEnoughBattlePoint)
+			return
 		}
 		profile := c.ProfileOf(u, store.DeckKey{DeckType: model.DeckTypePvp, UserDeckNumber: req.UseDeckNumber})
 		strength := pvp.Strength(cpu.Point, u.Ext.Pvp.Point)
@@ -149,16 +158,25 @@ func (s *PvpServiceServer) StartBattle(ctx context.Context, req *pb.StartBattleR
 		u.Ext.Pvp.BattleDeck = pvp.BattleDeck(cpu, profile, strength)
 		u.Ext.Pvp.Opponent = cpu.PlayerId
 	})
+	if err == nil && refused != nil {
+		return nil, refused
+	}
 	return resp, err
 }
 
 func (s *PvpServiceServer) FinishBattle(ctx context.Context, req *pb.FinishBattleRequest) (*pb.FinishBattleResponse, error) {
 	resp := &pb.FinishBattleResponse{}
 	granter := s.holder.Get().QuestHandler.Granter
+	var refused error
 	err := s.arena(ctx, func(c *pvp.Catalog, u *store.UserState, season masterdata.EntityMPvpSeason, ladder *pvp.Ladder, now int64) {
 		cpu, ok := ladder.Get(req.OpponentPlayerId)
 		if !ok {
+			refused = status.Error(codes.NotFound, "unknown arena opponent")
 			log.Printf("[PvpService] FinishBattle: unknown opponent %d", req.OpponentPlayerId)
+			return
+		}
+		if u.Ext.Pvp.Opponent != req.OpponentPlayerId {
+			refused = status.Error(codes.FailedPrecondition, "not the active arena opponent")
 			return
 		}
 		cpu = c.Dress(ladder, cpu, u)
@@ -174,6 +192,9 @@ func (s *PvpServiceServer) FinishBattle(ctx context.Context, req *pb.FinishBattl
 		resp.PvpGradeOneMatchRewardId, resp.PvpGradeGroupId = res.OneMatchRewardId, res.GradeGroupId
 	})
 	log.Printf("[PvpService] FinishBattle: victory=%v points %d -> %d, rank %d -> %d", req.IsVictory, resp.BeforePvpPoint, resp.AfterPvpPoint, resp.BeforeRank, resp.AfterRank)
+	if err == nil && refused != nil {
+		return nil, refused
+	}
 	return resp, err
 }
 

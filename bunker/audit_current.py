@@ -47,7 +47,13 @@ def capture(paths):
 # Labels are a source review, independent of successful client play. Side
 # effects with an empty protobuf are operations, not empty implementations.
 constant={'GetFriendRequestList','GetUnreadPop','GetCesaLimit','CheckTransferSetting'}
-special={'CreatePurchaseTransaction':'Offline catalogue grant and local transaction',
+special={'ReceiveStamp':'Conditional event cards without a condition table are omitted',
+         'FinishExplore':'Score and stamina are tracked, item distribution is reconstructed',
+         'OmikujiDraw':'Local fortune artwork, no item reward table',
+         'ReceiveReward':'Cage catalogue rewards once, unmapped birds record access only',
+         'RewardDraw':'Local gem roulette and daily cap, no ad provider',
+         'Draw':'Offline pools and reconstructed rates for some banners',
+         'CreatePurchaseTransaction':'Offline catalogue grant and local transaction',
          'PurchaseGooglePlayStoreProduct':'Local confirmation only',
          'GetUserProfile':'Single player and local rivals',
          'SetPvpDefenseDeck':'rc1 offline ladder',

@@ -72,7 +72,7 @@ jobs:
           cache: false
       - name: Validate snapshots and upgrade transactions
         working-directory: bunker
-        run: go test -count=1 -v ./internal/store ./internal/masterdata ./internal/service ./internal/questflow ./internal/campaign ./internal/userdata ./internal/gacha
+        run: go test -count=1 -v ./internal/...
       - uses: actions/checkout@v4
         with:
           ref: eaa62c40dcbfc464ff6f5d1b9139463c3b21071c
@@ -115,7 +115,7 @@ jobs:
           python -m pip install ziglang==0.13.0 lz4==4.4.5
           export NX_FIXTURE="$RUNNER_TEMP/nx-text.bin"
           mkdir -p tools/bin
-          (cd bunker && go test -count=1 -tags nxtext ./internal/masterdata/memorydb && go build -tags nxtext -o ../tools/bin/rein-master-linux-amd64 ./cmd/nxtext)
+          (cd bunker && go test -count=1 -tags nxtext ./internal/masterdata/memorydb -run TestLanguageTables && go build -tags nxtext -o ../tools/bin/rein-master-linux-amd64 ./cmd/nxtext)
           (cd tools/bundles && go test -mod=vendor ./... && go build -mod=vendor -o ../bin/rein-platform-linux-amd64 .)
           python tests/test_languages.py
           python tests/test_font_profile.py

@@ -123,7 +123,7 @@ func (e *engine) call(path string, body []byte) (reply []byte, names string, err
 		// Old deltas can overwrite newer inventory when replayed. Keep the
 		// result, but retire its diff as soon as another commit succeeds.
 		u := &e.db.u
-		for _, pair := range [][2]*store.NXReceipt{{&u.NXBegin, &before.NXBegin}, {&u.NXWave, &before.NXWave}, {&u.NXFinish, &before.NXFinish}, {&u.NXPack, &before.NXPack}} {
+		for _, pair := range [][2]*store.NXReceipt{{&u.NXArena, &before.NXArena}, {&u.NXExplore, &before.NXExplore}, {&u.NXBegin, &before.NXBegin}, {&u.NXWave, &before.NXWave}, {&u.NXFinish, &before.NXFinish}, {&u.NXPack, &before.NXPack}} {
 			current, prior := pair[0], pair[1]
 			if current.Path != "" && *current == *prior {
 				current.Stale = true

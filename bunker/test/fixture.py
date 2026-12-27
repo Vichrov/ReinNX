@@ -25,6 +25,7 @@ tables.update(m_config=[row('Config',ConfigKey='CONSUMABLE_ITEM_ID_FOR_GOLD',Val
  m_event_quest_sequence=[row('EventQuestSequence',EventQuestSequenceId=1,SortOrder=1,QuestId=4)],
  m_shop_item=[row('ShopItem',ShopItemId=8,PriceType=2,Price=5)],
  m_shop_item_content_possession=[row('ShopItemContentPossession',ShopItemId=8,PossessionType=6,PossessionId=23,Count=2,SortOrder=1)],
+ m_pvp_season=[row('PvpSeason',PvpSeasonId=7,SeasonStartDatetime=1600000000000,SeasonEndDatetime=4070908800000,PvpGradeGroupId=5)],
  m_explore=[row('Explore',ExploreId=3,ConsumeItemCount=1,RewardLotteryCount=0)],
  m_cage_ornament=[row('CageOrnament',CageOrnamentId=16,CageOrnamentRewardId=1,EndDatetime=253402300799000)],
  m_cage_ornament_reward=[row('CageOrnamentReward',CageOrnamentRewardId=1,PossessionType=12,Count=5)],

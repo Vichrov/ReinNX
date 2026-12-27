@@ -20,6 +20,7 @@ type SessionState struct {
 type UserState struct {
 	// These identifiers belong to the local shop, never to an external payment system.
 	NXPurchasePending                 string
+	NXExplore, NXArena                NXReceipt
 	NXBegin, NXFinish, NXWave, NXPack NXReceipt
 	NXPurchaseConfirmed               string
 	UserId                            int64

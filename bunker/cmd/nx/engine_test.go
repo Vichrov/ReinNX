@@ -129,7 +129,7 @@ func TestDispatchMatrix(t *testing.T) {
 		result, _, err := e.call(path, nil)
 		code := status.Code(err)
 		t.Logf("RPC_TEST %s %s %d %d", path, code, len(result), commits)
-		if code == codes.Internal || code == codes.Unimplemented || err != nil && commits != 0 {
+		if code == codes.Unknown || code == codes.Internal || code == codes.Unimplemented || err != nil && commits != 0 {
 			t.Errorf("%s unexpected %v", path, err)
 		}
 	}
