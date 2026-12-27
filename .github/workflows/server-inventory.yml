@@ -1,0 +1,67 @@
+name: Compare pinned server sources
+on:
+  push:
+    branches: [test/offline-server-064]
+    paths: ['.github/workflows/server-inventory.yml']
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir -p inventory
+          git archive --format=tar.gz HEAD bunker native tests docs VERSION CHANGELOG.md README.md THIRD_PARTY.md LICENSE .github/workflows/build.yml >inventory/rc.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NX-audit
+          path: inventory/rc.tar.gz
+          retention-days: 1
+      - uses: actions/checkout@v4
+        with:
+          repository: veritr1x/bunker
+          ref: 8bc81415e47fbb34c0e51c0426d3068046604dfe
+          path: upstream
+          persist-credentials: false
+          sparse-checkout: |
+            overlays/server
+            patches
+            translations/bunker
+      - uses: actions/checkout@v4
+        with:
+          repository: Walter-Sparrow/lunar-tear
+          ref: 9e88aebf39a9c0969582cc24043d7c0d004905a0
+          path: lunar
+          persist-credentials: false
+          sparse-checkout: server
+      - run: |
+          test "$(git -C lunar rev-parse HEAD)" = "$(jq -r '.["lunar-tear"]' upstream/upstream.lock.json)"
+          tar czf inventory/reference.tar.gz upstream/{patches,overlays/server,upstream.lock.json,LICENSE,VERSION,translations/bunker/en.json} lunar/{LICENSE,server}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fan-servers
+          path: inventory/reference.tar.gz
+          retention-days: 1
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.8'
+          cache: false
+      - name: Prepare offline Linux test dependencies
+        working-directory: bunker
+        run: |
+          go mod vendor
+          tar czf ../host-modules.tar.gz vendor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Test-modules
+          path: host-modules.tar.gz
+          retention-days: 1
