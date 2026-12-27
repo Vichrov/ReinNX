@@ -2,6 +2,7 @@
 No game text is included with the tool. Setup's existing language.json remains
 the source of all translated master values. Optional supplemental JSON is a
 flat mapping of complete visible English runs to translated runs, without tags.
+Use --fragments for short runs that are safe only within rich text.
 """
 from pathlib import Path
 import argparse
@@ -14,7 +15,7 @@ def key(text):
     h=14695981039346656037
     for ch in text:h=((h^ord(ch))*1099511628211)&0xffffffffffffffff
     return f"{h:016x}"
-def create(master,extra,language):
+def create(master,extra,language,fragments=None):
     if not re.fullmatch(r"[a-z0-9_-]{1,24}",language):raise ValueError("Invalid language")
     rows={};conflicts=set()
     for name,value in sorted(master.items()):
@@ -25,11 +26,11 @@ def create(master,extra,language):
         rows[h]="@"+name
     for h in conflicts:del rows[h]
     supplied=set()
-    for text,translated in extra.items():
+    for text,translated in list(extra.items())+list((fragments or {}).items()):
         h=key(text)
         if not h or h in supplied or not translated or any(c in translated for c in "<>\t\r\n\0"):
             raise ValueError(f"Invalid or duplicate supplemental entry {text!r}")
-        rows[h]=language+"\t"+translated
+        rows[h]=("" if text in extra else "+")+language+"\t"+translated
         supplied.add(h)
     data="RNXUI1\n"+"".join(h+"\t"+rows[h]+"\n" for h in sorted(rows))
     if len(rows)>4096 or len(data.encode())>524288:raise ValueError("Overlay too large")
@@ -39,11 +40,13 @@ def main():
     parser.add_argument("english_master",type=Path)
     parser.add_argument("out",type=Path)
     parser.add_argument("--extra",type=Path)
+    parser.add_argument("--fragments",type=Path)
     parser.add_argument("--language",default="ru")
     a=parser.parse_args()
     master={}
     for f in sorted(a.english_master.glob("*.json")):master.update(json.loads(f.read_text("utf-8-sig")))
     if not master:parser.error("Expected an en/master folder")
     extra=json.loads(a.extra.read_text("utf-8-sig")) if a.extra else {}
-    a.out.write_bytes(create(master,extra,a.language).encode("utf-8"))
+    parts=json.loads(a.fragments.read_text("utf-8-sig")) if a.fragments else {}
+    a.out.write_bytes(create(master,extra,a.language,parts).encode("utf-8"))
 if __name__=="__main__":main()

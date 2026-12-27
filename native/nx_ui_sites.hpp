@@ -10,8 +10,14 @@ struct Site {uint32_t rva;uint64_t signature;};
 constexpr Site sites[]={{0x31b2a88,0xe045ff4f475f50f0ull},
                         {0x31ad148,0xc931bd26f5233e9bull},
                         {0x450a030,0x8bdafccb056924fcull}};
-constexpr size_t rx=0x6ad79ec,limit=0x6ad8000,tail=limit-sizeof(sites)/sizeof(Site)*32;
-static_assert(tail>=rx && (tail&15)==0);
+// title_trace.cpp and movie_wait.inc need ALL remaining bytes of the
+// last code page. Use the first unoccupied page of the alignment gap
+// inside the existing reservation. The loader checks every PT_LOAD.
+constexpr size_t rx=0x6ad79ec,tail=0x6ad8000,limit=tail+4096;
+static_assert(tail>=rx && (tail&4095)==0);
+inline bool available(uint64_t at,uint64_t size){
+    return !size || at>=limit || (at<=tail && size<=tail-at);
+}
 inline bool check(const uint8_t* mem,size_t size,size_t mapped){
     if(!mem||size!=rx||mapped<limit)return false;
     for(auto site:sites){

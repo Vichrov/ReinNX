@@ -37,6 +37,6 @@ int install(uint8_t* mem,uintptr_t run,size_t size,size_t mapped,Resolve resolve
     make=(decltype(make))resolve("il2cpp_string_new_utf16");
     if(!length||!chars||!make)return -1;
     const uintptr_t hooks[]={(uintptr_t)&set,(uintptr_t)&assign<1>,(uintptr_t)&assign<2>};
-    return route(mem,run,size,mapped,hooks,original)?int(words.size()):-1;
+    return route(mem,run,size,mapped,hooks,original)?int(words.size()+fragments.size()):-1;
 }
 }

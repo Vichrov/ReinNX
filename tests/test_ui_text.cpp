@@ -24,6 +24,7 @@ static void receive(void* object,void* text,bool sync,const void* info){
 int main(int argc,char** argv){
     std::string json="{\n  \"language\": \"ru-RU\",\n  \"master\": {\n    \"demo.1\": \"Test\\nLabel\"\n  }\n}\n";
     std::string tsv="RNXUI1\n"+hexid("One two")+"\t@demo.1\n"+hexid("Button")+"\tru\tOK\n";
+    tsv+=hexid("in")+"\t+ru\tinside\n";
     assert(!build("RNXUI1\nbad",json,words));
     assert(!build(tsv,"{}",words));
     assert(build(tsv,json,words));
@@ -32,6 +33,9 @@ int main(int argc,char** argv){
     assert(test("<link=\"Button\"><u>Button</u></link>")=="<link=\"Button\"><u>OK</u></link>");
     assert(test(" Button \n<color=blue>One two</color>")==" OK \n<color=blue>Test\nLabel</color>");
     assert(test("Button <b")=="Button <b");
+    assert(test("in")=="in" && test(" in ")==" in ");
+    assert(test("<b>in</b>")=="<b>inside</b>");
+    assert(test("in <b>Button</b>")=="inside <b>OK</b>");
     assert(test("Button again")=="Button again");
     assert(!build(tsv+hexid("Button")+"\tru\tBad\n",json,words));
     auto input=jnitext::decode("Button");length=sizeOf;chars=charsOf;make=newText;original[0]=(uintptr_t)&receive;
@@ -44,7 +48,7 @@ int main(int argc,char** argv){
             View row=next(lines);auto pos=row.find('\t');assert(pos!=row.npos);
             assert(test(std::string(row.substr(0,pos)).c_str())==row.substr(pos+1));++ok;
         }
-        printf("PASS private text fixture, %zu entries, %u comparisons\n",words.size(),ok);
+        printf("PASS private text fixture, %zu entries, %u comparisons\n",words.size()+fragments.size(),ok);
     }
     puts("PASS UI by language, master key, formatting, null/malformed, exact visible spans, callback ABI");
 }
