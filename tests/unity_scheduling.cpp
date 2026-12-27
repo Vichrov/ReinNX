@@ -16,6 +16,12 @@ void* invoke(const void* m,void* self,void** args,void** error){
 }
 int main(){
     using namespace playerperf;
+    assert(frameWaitNs(30,5000000+24000000)==4333333);
+    assert(frameWaitNs(30,12000000+24000000)==0);
+    assert(frameWaitNs(30,33333333)==0 && frameWaitNs(0,0)==0);
+    assert(frameWaitNs(60,7000000)==9666666 && frameWaitNs(30,5000000000ull)==0);
+    Phase input;input.add(1000000);input.add(3000000);
+    assert(input.meanMs(2)==2.0 && input.maxMs()==3.0);
     using Action=RenderInterval::Action;
     RenderInterval p;
     assert(!p.bind([](const char*)->void*{return nullptr;}));

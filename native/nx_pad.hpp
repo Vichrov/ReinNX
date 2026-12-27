@@ -246,5 +246,6 @@ public:
 };
 }
 namespace nxpad {
+void sceneChange();
 void poll(Sample,void *(*resolve)(const char*),int width,int height);
 }

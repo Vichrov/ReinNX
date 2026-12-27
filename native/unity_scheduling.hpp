@@ -4,6 +4,18 @@
 #include <cstring>
 
 namespace playerperf {
+// Never accumulate a sleep debt or catch up by advancing the game clock.
+inline uint64_t frameWaitNs(unsigned cap,uint64_t elapsedNs){
+    if(!cap)return 0;
+    const uint64_t interval=1000000000ull/cap;
+    return elapsedNs<interval?interval-elapsedNs:0;
+}
+struct Phase {
+    uint64_t sum=0,peak=0;
+    void add(uint64_t ns){sum+=ns;if(ns>peak)peak=ns;}
+    double meanMs(unsigned n)const{return n?double(sum)/n*1e-6:0.;}
+    double maxMs()const{return peak*1e-6;}
+};
 // MethodInfo is stable for the lifetime of the single IL2CPP domain. A pair
 // of alternating callbacks should not evict each other on every invocation.
 // Thread-local native metadata pointers are never managed references.

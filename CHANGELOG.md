@@ -1,5 +1,14 @@
 # ReinNX development builds
 
+## 0.6.4-rc3 — Switch performance test
+
+- Keep the rc2 offline server, save format, translations, controls and Setup output. Replace only `switch/rein-nx/rein-nx.nro`. Keep your previous NRO and back up your saves before testing.
+- Search two Unity material property ranges with ARM NEON on the pinned Global player. Validate both calls and both function bodies before changing the mapped image. Leave special IDs to Unity. Skip the optimization if the layout differs.
+- Reuse short-lived IL2CPP handles for background controller observations and cache successful metadata lookups. Refresh action targets and invalidate observations across scene changes and interruptions. Let X toggle field auto-run when the game hides its button and the field is clear.
+- Include controller processing in the frame deadline. Report aggregate controller and shader costs in FRAME_COST every 60 frames. Speed up cache lookups for Octo file metadata and GLES binaries without changing either on-disk format.
+- For comparison, create an empty `rein-nx/material-search.off` or `rein-nx/pad-cache.off` on the SD card before launch to disable the respective acceleration. Remove the file to enable it again.
+- The optional differential test uses Zig and qemu-aarch64 on Linux. Run `sh tests/run_material_arm64.sh /path/to/libunity.so` with the original Global 3.7.1 ARM64 player. Hardware performance and stability remain unverified.
+
 ## 0.6.4-rc2 — Offline server test branch
 
 - Keep the 0.6.4-rc1 gamepad, runtime and Setup format. Update selected offline rules and service code to Bunker 2.13.0 and its pinned Lunar Tear revision.

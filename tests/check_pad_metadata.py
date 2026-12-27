@@ -10,6 +10,9 @@ pan = 'Adam.Framework.HumanInterfaceDevice.Gesture.GesturePanData'
 hud = 'Dark.View.HeadUpDisplay.'
 gesture = 'Adam.Framework.FrontEnd.UserInterface.EventSystemGestureDetector'
 requirements = {
+    'Dark.KernelGameplay': 'IsAutoPlaying:0 EnableAutoActorPlayer:0 DisableAutoActorPlayer:0',
+    'Dark.KernelState':'get_SceneStatus:0',
+    'Dark.StateMachine.SceneStatus':'get_CurrentSceneType:0',
     actor: 'GestureOnBegin:1 GestureOnRecognize:1 GestureOnEnd:1 IsPause:0',
     detector: 'GestureOnBegin:1 GestureOnRecognize:1 GestureOnEnd:1',
     camera: 'OnBeginEvent:1 OnRecognizingEvent:1 OnEndEvent:1',
@@ -37,13 +40,14 @@ requirements = {
     'System.Type': '',
 }
 fields = {
+    'UnityEngine.Object':'m_CachedPtr',
     actor: '_gesture', detector: '_gesturePan', camera: '_gesture',
     hud+'AccessIconAction': '_isVisible _currentAccessIconParameter _tapFieldCanvasGroup',
     'Dark.Variable.HeadUpDisplay.Access.AccessIconParameter': 'OnTap',
     hud+'Footer.FooterAction':'_isIn',
     hud+'BattleAutoView':'_autoButton',hud+'BattleMenuView':'_menuButton',
     hud+'BattleHighSpeedView':'_doubleSpeedButton',hud+'BattleCompanionSkillChangeView':'_skillButton',
-    hud+'Menu.AutoRunButtonAction':'_autoRunButton',
+    hud+'Menu.AutoRunButtonAction':'_autoRunButton _blockState',
     'UnityEngine.EventSystems.RaycastResult': 'm_GameObject',
 }
 def verify(path):

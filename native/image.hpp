@@ -39,6 +39,7 @@ public:
     bool add(const std::string&);
     void audit(const std::vector<std::string>& boot) const;
     bool useHorizonFrameClock();
+    bool installMaterialSearch();
     // Engine-clock fix. Without the Android Choreographer the Unity-side
     // timestamp feeding TimeManager::Update is frozen, so deltaTime collapses
     // to its clamp and every fade/scene-load stalls (the eternal gray screen).

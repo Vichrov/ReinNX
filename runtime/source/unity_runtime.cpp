@@ -125,8 +125,11 @@ UnityLaunchResult unityRun(const std::string& lib_dir, const std::string& apk_pa
         compatLog("unity: entering nativeRender loop");
         compatLogFlush();
         int frame = 0, stop = 0;
-        for (; nxContinueUnity(); frame++) {
+        for (;; frame++) {
+            // The HID and managed controller work consumes the same frame
+            // budget as nativeRender. Do not sleep again for that time.
             uint64_t begin = armGetSystemTick();
+            if (!nxContinueUnity()) break;
             jboolean keep = nativeRender(env,player);
             if(nxJniException()){r.errorStage="nativeRender exception";return r;}
             nxUnityFrame(begin,frame);

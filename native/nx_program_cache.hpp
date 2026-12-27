@@ -30,6 +30,21 @@ class Store {
     unsigned count=0,end=0,dirty=0;
     bool writable=false;
     Entry rows[maxPrograms]{};
+    // Index RAM only. Keep the v1 SD files byte-compatible. Row numbers
+    // are 1-based so zero is the end of a chain. A new copy shadows older
+    // rejected entries and only a full key comparison can be a hit.
+    static_assert(maxPrograms<65535 && !(maxPrograms&(maxPrograms-1)));
+    uint16_t heads[maxPrograms]{},next[maxPrograms]{};
+    static unsigned bucket(const Key& key){
+        uint32_t bits;
+        std::memcpy(&bits,key.bytes,sizeof bits);
+        return (bits^(bits>>16))&(maxPrograms-1);
+    }
+    void indexRow(unsigned row){
+        auto &head=heads[bucket(rows[row].key)];
+        next[row]=head;
+        head=uint16_t(row+1);
+    }
     static long length(FILE* f) {
         return std::fseek(f,0,SEEK_END)==0 ? std::ftell(f) : -1;
     }
@@ -44,6 +59,8 @@ public:
         count=unsigned(n)/sizeof(Entry);
         if(count && std::fread(rows,sizeof(Entry),count,table)!=count)return false;
         end=unsigned(size);
+        std::memset(heads,0,sizeof heads);
+        for(unsigned i=0;i<count;++i)if(rows[i].size)indexRow(i);
         // Ignore a torn suffix, and never append to an unaligned index.
         writable=n%sizeof(Entry)==0;
         return true;
@@ -58,7 +75,9 @@ public:
     }
     bool room() const { return writable && count<maxPrograms && end<maxBytes; }
     int find(const Key& key) const {
-        for(unsigned i=count;i>0;--i)if(rows[i-1].size && rows[i-1].key==key)return int(i-1);
+        if(!count)return -1;
+        for(unsigned id=heads[bucket(key)];id;id=next[id-1])
+            if(rows[id-1].size && rows[id-1].key==key)return int(id-1);
         return -1;
     }
     bool read(unsigned i,Byte* data,uint32_t& size,uint32_t& fmt) {
@@ -77,7 +96,8 @@ public:
         if(std::fseek(pack,0,SEEK_END)||std::fwrite(data,1,size,pack)!=size){
             writable=false;return false;
         }
-        rows[count++]=e;
+        rows[count]=e;
+        indexRow(count++);
         end+=size;
         ++dirty;
         // A killed process may lose only the unpublished tail. A later

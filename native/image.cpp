@@ -2,6 +2,7 @@
 // use program headers only. Map every module before resolving cross-library imports.
 #include "image.hpp"
 #include "liveness_storage.hpp"
+#include "nx_material.hpp"
 #include <elf.h>
 #include <algorithm>
 #include <atomic>
@@ -360,6 +361,22 @@ void Group::planTls() {
         size=m.tlsBase+m.tlsBytes;need(size<=8u<<20,"per-thread TLS exceeds 8 MiB");
     }
     tlsAlignment=align;tlsSize=size;tlsReady=true;
+}
+bool Group::installMaterialSearch(){
+#if defined(__SWITCH__) && defined(__aarch64__)
+    auto* m=find("libunity.so");
+    if(!m || sealed || m->low || m->memory.published)return false;
+    bool code=false,data=false;
+    for(auto &seg:m->pages){
+        if(!seg.address && seg.flags==(PF_R|PF_X) && seg.size==nxmaterial::rxEnd)code=true;
+        else if(seg.address<nxmaterial::end)return false;
+        if((seg.flags&PF_R) && seg.address<=nxmaterial::missingPtr &&
+           seg.size>=nxmaterial::missingPtr+sizeof(void*)-seg.address)data=true;
+    }
+    return code && data && nxmaterial::install(m->memory.write,m->memory.run,m->memory.size,nxmaterial::rxEnd);
+#else
+    return false;
+#endif
 }
 // Both lifecycle transitions notify the Java Choreographer unconditionally.
 // On Horizon nativeRender is driven by nxUnityFrame and presented by EGL.

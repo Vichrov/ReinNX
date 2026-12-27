@@ -34,7 +34,8 @@ int main(){
     assert(!cache.lookup(file,st,hit,read) && !hit);
     assert(!cache.lookup(dir,st,hit,read) && !hit);
     assert(!cache.lookup(dir,st,hit,read) && hit);
-    cache.invalidate(dir,true);
+    cache.invalidate(dir+"/",true);
+    assert(!cache.lookup(dir,st,hit,read) && !hit);
     exists=false;
     assert(cache.lookup(file,st,hit,read)==-1);
     puts("Octo stat cache passed");

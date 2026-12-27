@@ -128,6 +128,7 @@ struct Port {
         if(!usable)return false;
         system=bunker_pad_begin(refresh,&ctx.state);
         if(!system)return false;
+        if(refresh || ctx.state.screen!=(lastScreen&3))desktop_focus::invalidatePause();
         ctx.screen=ctx.state.screen;
         ctx.paused=ctx.screen==Field?desktop_focus::fieldPaused():ctx.screen==Battle && battlePaused();
         int screen=ctx.screen+4*int(ctx.ui());
@@ -144,7 +145,7 @@ struct Port {
     static bool desktopGameMoving(){return desktop_move::DesktopPadMoving()!=0;}
     void request(int button){bunker_pad_request(button);}
     void finish(){bunker_pad_frame(system,0);system=nullptr;}
-    void clearFocus(){desktop_focus::resetFocus();}
+    void clearFocus(){desktop_focus::resetFocus();bunker_pad_forget();desktop_focus::invalidatePause();}
     void cancel(){
         if(!usable){deferred=true;return;}
         deferred=false;
@@ -156,6 +157,7 @@ struct Port {
         bunker_pad_frame(nullptr,1);
     }
 };
+void sceneChange(){bunker_pad_forget();desktop_focus::invalidatePause();}
 void poll(Sample sample,Resolve resolve,int w,int h){
     static Controller pad;
     static Port port;

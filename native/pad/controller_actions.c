@@ -1,4 +1,5 @@
 #include "controller_actions.h"
+#include "metadata.h"
 #ifdef BUNKER_REAL_TIME
 #include "real_time.h"
 #endif
@@ -103,9 +104,24 @@ static void *klass(const char *ns, const char *name) {
     }
     return NULL;
 }
+static NxPadMeta methodSlots[256],fieldSlots[256];
+static Method *find_method(void *k,const char *name,int count){
+    NxPadMeta *s=pad_slot(methodSlots,k,name,count);
+    Method *m=pad_hit(s,k,name,count);
+    if(m)return m;
+    m=api.class_get_method_from_name(k,name,count);
+    pad_store(s,k,name,count,m);return m;
+}
+static void *find_field(void *k,const char *name){
+    NxPadMeta *s=pad_slot(fieldSlots,k,name,0);
+    void *f=pad_hit(s,k,name,0);
+    if(f)return f;
+    f=api.class_get_field_from_name(k,name);
+    pad_store(s,k,name,0,f);return f;
+}
 static void *as_type(void *k) { return k ? api.type_get_object(api.class_get_type(k)) : NULL; }
 static int invoke(void *k, void *obj, const char *name, int count, void **args, void **out) {
-    Method *method = k ? api.class_get_method_from_name(k, name, count) : NULL;
+    Method *method = k ? find_method(k, name, count) : NULL;
     if (!method) return 0;
     void *error = NULL, *result = api.runtime_invoke(method, obj, args, &error);
     if (out) *out = error ? NULL : result;
@@ -117,7 +133,7 @@ static void *get(void *obj, const char *name, int count, void **args) {
     return result;
 }
 static void *field(void *obj, const char *name) {
-    void *f = obj ? api.class_get_field_from_name(api.object_get_class(obj), name) : NULL, *value = NULL;
+    void *f = obj ? find_field(api.object_get_class(obj), name) : NULL, *value = NULL;
     if (f) api.field_get_value(obj, f, &value);
     return value;
 }
@@ -131,10 +147,77 @@ static int enabled(void *obj, const char *name) {
     return unbox(get(obj, name, 0, NULL), &yes, sizeof yes) && yes;
 }
 static int active(void *obj) { return obj && enabled(obj, "get_isActiveAndEnabled"); }
+// Adapted from veritr1x/bunker 470b5b25. A background probe may reuse
+// the array, never the active/visible state of its members. Press handlers
+// always search live. Handles are released on idle, focus loss and scenes.
+enum { SEEN_MS=1000, MAX_OBSERVED=64 };
+static struct {
+    uint32_t (*strong)(void *, _Bool);
+    void *(*target)(uint32_t);
+    void (*release)(uint32_t);
+    void *native_ptr;
+} finds;
+typedef struct { const char *ns,*name; uint32_t handle; uint64_t at; } Observation;
+static Observation seen[16];
+static unsigned searches,reuses;
+static int observing,cache_off;
+static void *item(void *array, uintptr_t i);
+void bunker_pad_forget(void){
+    for(size_t i=0;i<sizeof seen/sizeof *seen;i++){
+        if(seen[i].handle)finds.release(seen[i].handle);
+        seen[i]=(Observation){0};
+    }
+    now.scanned_at=0;
+}
+void bunker_pad_cache(int enabled){cache_off=!enabled;if(cache_off)bunker_pad_forget();}
+void bunker_pad_counts(unsigned *lookups,unsigned *hits){*lookups=searches;*hits=reuses;}
+static int still_present(void *array){
+    if(!array)return 0;
+    uintptr_t n=api.array_length(array);
+    if(n>MAX_OBSERVED)return 0;
+    for(uintptr_t i=0;i<n;++i){
+        void *o=item(array,i),*native=NULL;
+        if(!o)return 0;
+        api.field_get_value(o,finds.native_ptr,&native);
+        if(!native)return 0;
+    }
+    return 1;
+}
 static void *instances(const char *ns, const char *name) {
-    void *result = NULL, *type = as_type(klass(ns, name));
-    if (type) invoke(klass("UnityEngine","Object"), NULL, "FindObjectsOfType", 1, (void *[]){type}, &result);
+    Observation *slot=NULL;
+    if(!cache_off && finds.native_ptr && finds.strong && finds.target && finds.release){
+        for(size_t i=0;i<sizeof seen/sizeof *seen;i++){
+            if(!seen[i].name){
+                if(observing){seen[i].ns=ns;seen[i].name=name;slot=&seen[i];}
+                break;
+            }
+            if(!strcmp(seen[i].name,name) && !strcmp(seen[i].ns,ns)){slot=&seen[i];break;}
+        }
+    }
+    const uint64_t time=slot?milliseconds():0;
+    if(slot && observing && slot->handle && time-slot->at<SEEN_MS){
+        void *last=finds.target(slot->handle);
+        if(still_present(last)){++reuses;return last;}
+    }
+    void *result=NULL,*type=as_type(klass(ns,name));
+    if(type){
+        ++searches;
+        invoke(klass("UnityEngine","Object"), NULL, "FindObjectsOfType", 1, (void *[]){type}, &result);
+    }
+    if(slot){
+        uint32_t old=slot->handle;
+        slot->handle=result && api.array_length(result)<=MAX_OBSERVED?finds.strong(result,0):0;
+        slot->at=time;
+        if(old)finds.release(old);
+    }
     return result;
+}
+void *bunker_pad_observe_choices(void){
+    const int was=observing;
+    observing=1;
+    void *a=instances("Dark.Variable.HeadUpDisplay.Choices","VariableChoicesParameter");
+    observing=was;
+    return a;
 }
 static void *item(void *array, uintptr_t i) {
     return ((void **)((uint8_t *)array + api.array_object_header_size()))[i];
@@ -235,12 +318,13 @@ static void *front_at_point(void *thing, Touch *t, float x, float y, float pos[2
     if (!thing || (!hidden && !enabled(thing, "get_isActiveAndEnabled"))) return NULL;
     hit_stage = 2;
     if (!point_of(thing, x, y, pos)) return NULL;
-    hit_stage = 3;
     if (!invoke(api.object_get_class(t->pointer), t->pointer, "set_position", 1, (void *[]){pos}, NULL) ||
         !invoke(api.object_get_class(t->system), t->system, "RaycastAll", 2, (void *[]){t->pointer, t->results}, NULL)) return NULL;
     int count = 0, first = 0;
     void *front = NULL;
-    if (!unbox(get(t->results, "get_Count", 0, NULL), &count, sizeof count) || !count) { HIT_TRACE(NULL, thing, pos, 0); return NULL; }
+    if (!unbox(get(t->results, "get_Count", 0, NULL), &count, sizeof count)) return NULL;
+    hit_stage = 3;
+    if (!count) { HIT_TRACE(NULL, thing, pos, 0); return NULL; }
     hit_stage = 4;
     if (!unbox(get(t->results, "get_Item", 1, (void *[]){&first}), &front, sizeof front)) return NULL;
     hit_stage = 5;
@@ -324,13 +408,13 @@ static int skip(Touch *t) {
     return press_any(bindings, sizeof bindings / sizeof *bindings, t);
 }
 static int number(void *obj, const char *name) {
-    void *f = obj ? api.class_get_field_from_name(api.object_get_class(obj), name) : NULL;
+    void *f = obj ? find_field(api.object_get_class(obj), name) : NULL;
     int32_t value = 0;
     if (f) api.field_get_value(obj, f, &value);
     return value;
 }
 static int flag(void *obj, const char *name) {
-    void *f = obj ? api.class_get_field_from_name(api.object_get_class(obj), name) : NULL;
+    void *f = obj ? find_field(api.object_get_class(obj), name) : NULL;
     uint8_t value = 0;
     if (f) api.field_get_value(obj, f, &value);
     return value != 0;
@@ -845,6 +929,29 @@ static int story_skip(void) {
     }
     return 0;
 }
+// The field hides the auto-run button with its other buttons while nothing is touched, and a press finds
+// nothing there. The button only turns the game's auto-run on or off, so that is done directly then:
+// in a scene where the button works, with nothing blocking it and no dialog or question open.
+static int field_auto_run(Touch *t) {
+    void *kernel = klass("Dark", "KernelGameplay"), *status = NULL, *box = NULL;
+
+    int32_t scene = 0;
+    uint8_t running = 0;
+    if (now.screen != PAD_SCREEN_FIELD || front_dialog() || choice(3) || choice(2) || picture_book() || !kernel) return 0;
+    if (!invoke(klass("Dark", "KernelState"), NULL, "get_SceneStatus", 0, NULL, &status) || !status ||
+        !unbox(get(status, "get_CurrentSceneType", 0, NULL), &scene, sizeof scene) || scene != 1) return 0;
+    void *found = instances("Dark.View.HeadUpDisplay.Menu", "AutoRunButtonAction");
+    for (uintptr_t j = 0; found && j < api.array_length(found); ++j) {
+        void *obj = item(found, j);
+        if (!active(obj) || !find_field(api.object_get_class(obj), "_blockState") || number(obj,"_blockState")) continue;
+        void *button=field(obj,"_autoRunButton");
+        if (!button || !uncovered(button,t) || (hit_stage!=3 && hit_stage!=5)) continue;
+        if (!invoke(kernel, NULL, "IsAutoPlaying", 0, NULL, &box) || !unbox(box, &running, 1)) return 0;
+        PAD_LOG("auto_run: hidden, running %d", running);
+        return invoke(kernel, NULL, running ? "DisableAutoActorPlayer" : "EnableAutoActorPlayer", 0, NULL, NULL);
+    }
+    return 0;
+}
 static void act(int action, Touch *t) {
     static const Binding auto_run = {"Dark.View.HeadUpDisplay.Menu","AutoRunButtonAction","_autoRunButton"},
         companion = {"Dark.View.HeadUpDisplay","BattleCompanionSkillChangeView","_skillButton"},
@@ -856,7 +963,7 @@ static void act(int action, Touch *t) {
     switch (action) {
     case PAD_ACT_SKIP: if (!skip(t)) traced("story skip", story_skip()); break;
     case PAD_ACT_BACK: go_back(); break;
-    case PAD_ACT_AUTO_RUN: traced("auto_run", press_any(&auto_run, 1, t)); break;
+    case PAD_ACT_AUTO_RUN: traced("auto_run", press_any(&auto_run, 1, t) || field_auto_run(t)); break;
     case PAD_ACT_WALK_TOGGLE: now.walking = !now.walking; publish(); break;
     case PAD_ACT_SKILL_1:
         if (!traced("companion 1", companion_skill(0, t)) && now.selected >= 0) traced("skill 1", weapon_skill(now.selected, 0, t));
@@ -891,7 +998,7 @@ static void apply_walk(int held) {
     if (!walk.run_pan_level) {
         void *k = klass("Dark.Animation", "ActorControllerWithGesturePan");
         if (k && walk.class_init) walk.class_init(k);
-        walk.run_pan_level = k ? api.class_get_field_from_name(k, "RunPanLevel") : NULL;
+        walk.run_pan_level = k ? find_field(k, "RunPanLevel") : NULL;
         if (!walk.run_pan_level) { walk.static_get = NULL; return; }
     }
     if (held) walk.static_get(walk.run_pan_level, &now.walk_level);
@@ -928,6 +1035,7 @@ static void frame(void *self, int covered) {
     // Something lies over the game (the host says so): what was pressed is not for the game.
     int right = atomic_exchange(&scroll_right, 0), down = atomic_exchange(&scroll_down, 0), scrolled = right || down;
     if (covered) {
+        bunker_pad_forget();
         atomic_store(&taken, end);
         if (lifting.waiting) {
             void *d = kept(&lifting.detector);
@@ -957,7 +1065,11 @@ static void frame(void *self, int covered) {
     menu_after_in();
     // Keys act on the screen that is really showing, so once one is used the screen is watched either way.
     // The first key looks at once: until then, with "direct buttons" off, the screen was not being told apart.
-    if (due) look(time, direct || keys, keys != keys_seen);
+    if (due) {
+        observing=(keys==keys_seen && at==end && !scrolled);
+        look(time, direct || keys, keys != keys_seen);
+        observing=0;
+    }
     keys_seen = keys;
     Touch t = {0};
     if (scrolled && touch(&t, self)) {
@@ -1017,6 +1129,10 @@ void bunker_pad_prepare(void *(*resolve)(const char *)) {
     *(void **)&handles.target = resolve("il2cpp_gchandle_get_target");
     *(void **)&handles.release = resolve("il2cpp_gchandle_free");
     if (!handles.weak || !handles.target || !handles.release) return;
+    *(void **)&finds.strong=resolve("il2cpp_gchandle_new");
+    finds.target=handles.target;finds.release=handles.release;
+    void *obj=klass("UnityEngine","Object");
+    if(obj)finds.native_ptr=find_field(obj,"m_CachedPtr");
     now.selected = -1;
     prepared = 1;
 }
@@ -1032,15 +1148,14 @@ void *bunker_pad_begin(int refresh, BunkerPadState *out) {
     // Publish the actual screen on the very first controller frame too.
     now.direct = 1;
     uint64_t time = milliseconds();
-    if (refresh && now.scanned_at && time - now.scanned_at < 250) {
-        int previous = now.screen;
-        look_screen(1);
-        if (previous != now.screen) now.scanned_at = 0;
-    }
-    if (!now.scanned_at || time - now.scanned_at >= 250) {
-        event_system = self;
-        look(time, 1, 0);
-        event_system = NULL;
+    if(refresh || look_due(time)){
+        event_system=self;
+        observing=!refresh;
+        // A press must see a newly opened question or popover immediately.
+        // On quiet frames use the existing time-sliced observation schedule.
+        look(time,1,refresh!=0);
+        observing=0;
+        event_system=NULL;
     }
     bunker_pad_state(out);
     return self;

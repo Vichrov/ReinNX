@@ -32,3 +32,9 @@ void bunker_pad_state(BunkerPadState *out);
 void bunker_pad_prepare(void *(*resolve)(const char *));
 void *bunker_pad_begin(int refresh, BunkerPadState *out);
 void bunker_pad_frame(void *system, int covered);
+
+// Main thread only, while attached to the game's single IL2CPP domain.
+void bunker_pad_forget(void);
+void bunker_pad_cache(int enabled);
+void bunker_pad_counts(unsigned *lookups,unsigned *hits);
+void *bunker_pad_observe_choices(void);

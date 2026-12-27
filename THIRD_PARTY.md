@@ -12,6 +12,7 @@ ReinNX source and build scripts: https://github.com/Vichrov/ReinNX
 | [VNX Translation Core](https://github.com/Viridite/VNX-Translation-Core/tree/bcc2aa821696c1c9cdf795f6465a320fa7652cf3) and [VNX Unity Runtime](https://github.com/Viridite/VNX-Unity-Runtime/tree/60ef615c637775d551673bdd16e90d8887b6afe3) | Android ABI, JNI, Bionic, EGL, Unity integration, APK cache and audio | [Android Horizon NX license](LICENSE) |
 | [vln_nx](https://github.com/NaGaa95/vln_nx/tree/e364f52d019432eacb528600437ad8469b1870f8) by NaGaa95 | Executable ELF mapping and OpenSL ES | MIT, [loader](native/LICENSE-vln.txt) and [audio](vendor/vln-audio/LICENSE) |
 | [reincomp](https://github.com/veritr1x/reincomp/blob/4c60d106444275c9e6ecc7288e04b012bbdda593/build/linux_player/native_gc.cpp) | Global 3.7.1 garbage collector thread table | [MIT](notices/reincomp.txt) |
+| [re[in]comp Switch material lookup](https://github.com/veritr1x/reincomp/commit/49448d2dd843963c9323c5e5df4459da175b4424) | Adapted the AArch64 vector search in `native/nx_material.hpp` to the ReinNX ELF loader | [MIT](notices/reincomp.txt) |
 | [nghttp2 1.65.0](https://github.com/nghttp2/nghttp2/tree/v1.65.0) | Local HTTP/2 transport | [MIT](vendor/nghttp2/COPYING) |
 | [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) by the Mbed TLS Contributors | libmbedcrypto for Octo MD5 checks | [Apache 2.0](vendor/mbedcrypto-Apache-2.0.txt) |
 | [LZ4](https://github.com/lz4/lz4) | Switch block compression | [BSD](vendor/lz4/COPYRIGHT) |
@@ -19,6 +20,8 @@ ReinNX source and build scripts: https://github.com/Vichrov/ReinNX
 The NRO is built with [devkitPro](https://github.com/devkitPro), [libnx](https://github.com/switchbrew/libnx), the GCC runtime, newlib and Switch portlibs. See [notices](notices) for the included license texts for SDL2, Mesa, Nouveau/libdrm, MiniZip, zlib, FreeType, HarfBuzz and other dependencies. See the [package recipes](https://github.com/devkitPro/pacman-packages) for sources. The build scripts and Makefile allow rebuilding and relinking the runtime with replacement libraries.
 
 ### Controller adaptations
+
+The rc3 controller includes adaptations from Bunker 2.14.0 for [short-lived observation caches](https://github.com/veritr1x/bunker/commit/470b5b252b554c0e048b7395220e4c9dbcf1fe97) and [field auto-run](https://github.com/veritr1x/bunker/commit/12a6b81d9d3d839d2234d0e9f096b24da8a4e9d2). See the [Bunker license](bunker/LICENSE.bunker).
 
 The files under `native/pad/` derive from the following MIT-licensed sources by veritr1x (2026).
 

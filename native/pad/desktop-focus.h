@@ -485,9 +485,7 @@ static bool scrollBy(P scroller,int direction){
     return true;
 }
 // The frontmost UI object at a point (Unity pixels from the bottom left), or null.
-static P frontAt(float x,float y){
-    HitTest test;
-    if(!test.init())return nullptr;
+static P rayFront(HitTest &test,float x,float y){
     float pos[2]={x,y};
     int count=0,index=0;
     P hit=nullptr;
@@ -496,12 +494,18 @@ static P frontAt(float x,float y){
        !value(get(test.results,"get_Count"),count) || !count || !value(get(test.results,"get_Item",{&index}),hit))return nullptr;
     return hit;
 }
+static P frontAt(float x,float y){
+    HitTest test;
+    return test.init()?rayFront(test,x,y):nullptr;
+}
+static ULONGLONG fieldLookAt,battleLookAt;
+static void invalidatePause(){fieldLookAt=battleLookAt=0;}
 // On the field the D-pad walks; it moves the focus only while something lies over the field: the Mom
 // menu, a question, a dialog (anything frontmost at the centre of the screen other than the field's own
 // drag area), or while nothing walks (the title, a loading scene).
 static bool fieldPaused(){
     // Asked every frame on the field: look again at most every 100 ms (each look makes a pointer event).
-    static ULONGLONG lookAt=0;
+    auto &lookAt=fieldLookAt;
     static bool cached=false;
     const auto tick=GetTickCount64();
     if(tick<lookAt)return cached;
@@ -509,6 +513,7 @@ static bool fieldPaused(){
     P controller=desktop_move::current();
     bool paused=!controller || flag(controller,"IsPause");
     std::string front;
+    FILE *log=trace();
     if(!paused){
         // Free when the field's own drag area (a gesture catcher covering most of the screen) is frontmost
         // at most of five points; a menu or a question covers it.
@@ -517,9 +522,11 @@ static bool fieldPaused(){
         static P detectorType=[]{P c=type("Adam.Framework.FrontEnd.UserInterface","EventSystemGestureDetector");
                                  return c?il2cpp_type_get_object(il2cpp_class_get_type(c)):nullptr;}();
         static constexpr float points[5][2]={{.5f,.5f},{.3f,.3f},{.7f,.3f},{.3f,.7f},{.7f,.7f}};
-        int free=0;
+        // RaycastAll clears the list on every call, as in HitTest::hits.
+        HitTest probe;bool ready=w && probe.init();
+        int free=0,covered=0;
         for(auto &point:points){
-            P hit=w?frontAt(w*point[0],h*point[1]):nullptr;
+            P hit=ready?rayFront(probe,w*point[0],h*point[1]):nullptr;
             P detector=hit && detectorType?componentOf(hit,detectorType):nullptr;
             float rect[4]{};
             bool big=false;
@@ -532,11 +539,13 @@ static bool fieldPaused(){
             // layer such as "Mama's News") covers the field.
             big=big && fieldDragArea(detector);
             free+=big || !hit;
-            front+=(front.empty()?"":",")+(hit?nameOf(hit):std::string("-"))+(big?"*":"");
+            covered+=!big && hit;
+            if(!log && (free>=3 || covered>=3))break;
+            if(log)front+=(front.empty()?"":",")+(hit?nameOf(hit):std::string("-"))+(big?"*":"");
         }
         paused=free<3;
         // A question on the field ("Enter story?", "Begin battle?") covers only a strip at the bottom.
-        P choices=paused?nullptr:all("Dark.Variable.HeadUpDisplay.Choices","VariableChoicesParameter");
+        P choices=paused?nullptr:bunker_pad_observe_choices();
         // Asked only while it stands waiting for an answer (VariableChoicesState: StateType Idle, 3), as
         // Bunker's confirm checks: the object stays live after it is answered.
         static P stateType=[]{P c=type("Dark.Variable.HeadUpDisplay.Choices","VariableChoicesState");
@@ -550,13 +559,15 @@ static bool fieldPaused(){
             auto kindField=data?il2cpp_class_get_field_from_name(classOf(data),"StateType"):nullptr;
             int kind=-1;
             if(kindField)invoke("il2cpp_field_get_value",data,kindField,&kind);
-            if(kind==3){paused=true;front+=" +question";}
+            if(kind==3){paused=true;if(log)front+=" +question";}
         }
     }
+    if(log){
     static std::string last="?";
     const std::string now=std::to_string(int(controller!=nullptr))+std::to_string(int(paused))+front;
     if(now!=last)if(auto f=trace()){std::fprintf(f,"field controller=%d overlay=%d front=%s\n",int(controller!=nullptr),int(paused),front.c_str());std::fflush(f);}
     last=now;
+    }
     cached=paused;
     return paused;
 }
@@ -570,7 +581,7 @@ static bool fieldPaused(){
 // battle (Time.timeScale at 0: the battle menu, the quit question).
 static bool battlePaused(){
     using namespace desktop_focus;
-    static ULONGLONG lookAt=0;
+    auto &lookAt=battleLookAt;
     static bool cached=false;
     const auto tick=GetTickCount64();
     if(tick<lookAt)return cached;

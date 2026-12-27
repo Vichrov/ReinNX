@@ -2,7 +2,7 @@ name: Build ReinNX
 on:
   workflow_dispatch:
   push:
-    branches: [main, feat/translations, fix/battle-allocator, test/offline-server-064]
+    branches: [main, feat/translations, fix/battle-allocator, test/offline-server-064, test/perf-064-rc3]
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -29,6 +29,8 @@ jobs:
           c++ -std=c++17 -O2 -pthread -Inative tests/test_waits_nx.cpp native/futex.cpp -o /tmp/waits && /tmp/waits
           c++ -std=c++17 -O2 -Inative tests/unity_scheduling.cpp -o /tmp/player && /tmp/player
           c++ -std=c++17 -O2 -Inative tests/test_program_cache.cpp -lz -o /tmp/glcache && /tmp/glcache
+          c++ -std=c++17 -O2 -Inative tests/test_material.cpp -o /tmp/material && /tmp/material
+          c++ -std=c++17 -O2 -DCHECK_RC3 -Inative tests/test_octo_workload.cpp -o /tmp/octperf && /tmp/octperf
           c++ -std=c++17 -O2 -Inative tests/test_apb_error.cpp -o /tmp/fault && /tmp/fault
           bash tests/test_gamepad.sh
           python3 bunker/audit.py
@@ -96,7 +98,7 @@ jobs:
         run: |
           REIN_SERVER_ONLY=1 bash tests/run_host.sh
   windows:
-    if: github.ref != 'refs/heads/fix/battle-allocator' && github.ref != 'refs/heads/test/offline-server-064'
+    if: github.ref != 'refs/heads/fix/battle-allocator' && github.ref != 'refs/heads/test/offline-server-064' && github.ref != 'refs/heads/test/perf-064-rc3'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

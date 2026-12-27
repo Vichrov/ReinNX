@@ -2,7 +2,7 @@
 
 Experimental native Nintendo Switch port of NieR Re[in]carnation. ReinNX runs the original Android ARM64 client on Horizon OS and includes a single-player Bunker server. The game runs on the console without Android, CPU emulation, streaming or a PC server.
 
-**Development preview 0.6.2** — A Switch Lite reached a main quest with translated bundles and the original client database on 0.6.0. Setup now preserves that combination. The CPU changes need hardware testing. A full playthrough and the squad menu exit still need verification.
+**Performance test 0.6.4-rc3** — This branch builds on the rc2 offline server. See the [test notes](CHANGELOG.md) for controller, Unity and cache changes. Install only the NRO over rc2. Hardware testing is pending.
 
 **Android Horizon NX / Viridite was created by Aaronateataco.** ReinNX is a free, source-available derivative. Read the [license](LICENSE) and [third-party credits](THIRD_PARTY.md) before redistributing a build.
 

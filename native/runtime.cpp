@@ -409,6 +409,7 @@ static void samplePlayer(unsigned idx){
     }
     static int prior=0,previousN=-1,previousReady=-1;
     const bool changed=prior!=scene || n!=previousN || ready!=previousReady;
+    if(changed)nxpad::sceneChange();
     if(!changed && idx%60!=59)return;
     auto d=delta?delta():-1.f,u=unscaled?unscaled():-1.f,s=scale?scale():-1.f;
     const int fps=target?target():-1,resources=resourceReady.load();
@@ -550,8 +551,9 @@ extern "C" unsigned nxShowKeyboard(const char* initial,unsigned limit,char* resu
     return rc;
 }
 #include "file_abi.hpp"
+static playerperf::Phase padTime;
 void nxUnityFrame(uint64_t begin,unsigned idx){
-    if(nxKeyboardFrame()){keyboardRelease=true;begin=armGetSystemTick();frames=0;frameMax=0;}
+    if(nxKeyboardFrame()){keyboardRelease=true;begin=armGetSystemTick();frames=0;frameMax=0;padTime={};}
     if(current)if(auto handle=nxPollBilling()){
         auto status=sendBillingFailure(handle,[](const char* symbol){return current->symbol("libil2cpp.so",symbol);});
         compatLogFmt("BILLING %s",status);
@@ -569,8 +571,8 @@ void nxUnityFrame(uint64_t begin,unsigned idx){
     static uint64_t capNs=0;
     uint64_t elapsed=armTicksToNs(armGetSystemTick()-begin);
     if(!frames)capNs=0;
-    if(limit && elapsed<1000000000ull/limit)capNs+=1000000000ull/limit-elapsed;
-    if(limit && elapsed<1000000000ull/limit)svcSleepThread(1000000000ull/limit-elapsed);
+    const auto wait=playerperf::frameWaitNs(limit,elapsed);
+    if(wait){capNs+=wait;svcSleepThread(wait);}
     auto now=armGetSystemTick();if(!frames)frameStart=begin;
     if(!idx)compatLogFmt("STAGE first nativeRender ms=%.2f",elapsedMs(begin));
     ++frames;frameMax=std::max(frameMax,uint64_t(armTicksToNs(now-begin)));
@@ -584,6 +586,17 @@ void nxUnityFrame(uint64_t begin,unsigned idx){
                     100.0*(cpu-prevCpu)/(now-prevWall),armTicksToNs(cpu-prevCpu)/(1e6*frames),capNs/(1e6*frames));
             prevWall=now;prevCpu=cpu;
         }else if(!prevWall){compatLogFmt("PERF thread tick unavailable rc=%08x",rc);prevWall=now;}
+        unsigned probes=0,hits=0;
+        bunker_pad_counts(&probes,&hits);
+        static unsigned prevProbes=0,prevHits=0;
+        static uint64_t compilePrev=0,linkPrev=0;
+        auto compile=timing::compile.ns.load(std::memory_order_relaxed);
+        auto linkTime=timing::link.ns.load(std::memory_order_relaxed);
+        compatLogFmt("FRAME_COST n=%u pad_mean_ms=%.3f pad_peak_ms=%.3f scans=%u reused=%u gl_compile_ms=%.2f gl_link_ms=%.2f",
+            frames,padTime.meanMs(frames),padTime.maxMs(),probes-prevProbes,hits-prevHits,
+            (compile-compilePrev)*1e-6,(linkTime-linkPrev)*1e-6);
+        prevProbes=probes;prevHits=hits;compilePrev=compile;linkPrev=linkTime;
+        padTime={};
         nxMemory("nativeRender");frames=0;frameMax=0;}
 }
 static void* padSymbol(const char* name){return current->symbol("libil2cpp.so",name);}
@@ -595,6 +608,7 @@ bool nxContinueUnity(){
     static unsigned samples=0;
     if(!init){
         padInitializeAny(&pad);
+        bunker_pad_cache(access("sdmc:/rein-nx/pad-cache.off",F_OK)!=0);
         appletHook(&cookie,[](AppletHookType event,void*){
             if(event==AppletHookType_OnFocusState)focusTransition.store(true);
         },nullptr);
@@ -634,7 +648,9 @@ bool nxContinueUnity(){
         static auto self=(void*(*)())padSymbol("il2cpp_thread_current");
         attached=self && self();
     }
+    const auto padBegin=armGetSystemTick();
     nxpad::poll(s,attached?padSymbol:nullptr,layer.window.width,layer.window.height);
+    padTime.add(armTicksToNs(armGetSystemTick()-padBegin));
     return running && !leave;
 }
 static void* resolve(const std::string& n){if(n=="__tls_get_addr")return (void*)&guestTlsAddress;void* p=shimResolve(n.c_str());return p?p:shimResolveFallback(n.c_str());}
@@ -758,6 +774,9 @@ bool runModules(bool execute,std::string& verdict){
     if(execute && globalUnity){
         if(!group->useHorizonFrameClock()){verdict="Unity frame clock / object sweep signature mismatch.";return false;}
         nxLog("FRAME CLOCK Horizon nativeRender timer and EGL; Android Handler start/stop omitted");
+        if(access("sdmc:/rein-nx/material-search.off",F_OK)==0)
+            nxLog("MATERIAL original (opt-out)");
+        else nxLog(group->installMaterialSearch()?"MATERIAL NEON active sites=2":"MATERIAL original (layout mismatch)");
     }
     startupdiag::progress("static import audit");
     group->audit(bootModules);

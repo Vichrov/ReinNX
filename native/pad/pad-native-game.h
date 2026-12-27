@@ -4,6 +4,7 @@
 // (the resolver Bunker's modules get). Call these on Unity's main thread only, after start(resolve).
 // The Windows player compiles the same headers in native-frame-log.h.
 #include "pad-native.h"
+#include "metadata.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -61,9 +62,19 @@ inline P il2cpp_domain_get_assemblies(P domain,size_t *count) { return P(invoke(
 inline P il2cpp_assembly_get_image(P assembly) { return P(invoke("il2cpp_assembly_get_image",assembly)); }
 inline P il2cpp_class_from_name(P image,const char *ns,const char *name) { return P(invoke("il2cpp_class_from_name",image,ns,name)); }
 inline P il2cpp_class_get_method_from_name(P cls,const char *name,int count) {
-    return P(invoke("il2cpp_class_get_method_from_name",cls,name,count));
+    static NxPadMeta slots[256]{};
+    auto s=pad_slot(slots,cls,name,count);
+    if(auto hit=pad_hit(s,cls,name,count))return hit;
+    P method=P(invoke("il2cpp_class_get_method_from_name",cls,name,count));
+    pad_store(s,cls,name,count,method);return method;
 }
-inline P il2cpp_class_get_field_from_name(P cls,const char *name) { return P(invoke("il2cpp_class_get_field_from_name",cls,name)); }
+inline P il2cpp_class_get_field_from_name(P cls,const char *name) {
+    static NxPadMeta slots[256]{};
+    auto s=pad_slot(slots,cls,name,0);
+    if(auto hit=pad_hit(s,cls,name,0))return hit;
+    P f=P(invoke("il2cpp_class_get_field_from_name",cls,name));
+    pad_store(s,cls,name,0,f);return f;
+}
 inline P il2cpp_class_get_type(P cls) { return P(invoke("il2cpp_class_get_type",cls)); }
 inline P il2cpp_type_get_object(P type) { return P(invoke("il2cpp_type_get_object",type)); }
 inline const char *il2cpp_class_get_name(P cls) { return reinterpret_cast<const char *>(invoke("il2cpp_class_get_name",cls)); }
