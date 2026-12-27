@@ -19,18 +19,18 @@ type SessionState struct {
 
 type UserState struct {
 	// These identifiers belong to the local shop, never to an external payment system.
-	NXPurchasePending        string
-	NXFinish, NXWave, NXPack NXReceipt
-	NXPurchaseConfirmed      string
-	UserId                   int64
-	Uuid                     string
-	PlayerId                 int64
-	OsType                   int32
-	PlatformType             int32
-	UserRestrictionType      int32
-	RegisterDatetime         int64
-	GameStartDatetime        int64
-	LatestVersion            int64
+	NXPurchasePending                 string
+	NXBegin, NXFinish, NXWave, NXPack NXReceipt
+	NXPurchaseConfirmed               string
+	UserId                            int64
+	Uuid                              string
+	PlayerId                          int64
+	OsType                            int32
+	PlatformType                      int32
+	UserRestrictionType               int32
+	RegisterDatetime                  int64
+	GameStartDatetime                 int64
+	LatestVersion                     int64
 
 	BirthYear            int32
 	BirthMonth           int32

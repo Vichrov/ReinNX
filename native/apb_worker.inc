@@ -69,7 +69,9 @@ struct Embedded {
             blocked=true;stop();return 13;
         }
         if(prev!=slots.gen)nxLog("APB saved gen="+std::to_string(slots.gen)+" memory="+std::to_string(a.allocated));
-        if(!rc && a.x[4]){
+        if(rc && a.x[5] && a.x[4]==a.x[5] && a.x[5]<=23){
+            trailer.assign((const char*)a.x[3],a.x[5]);
+        }else if(!rc && a.x[4]){
             auto p=(uint8_t*)a.x[3];
             trailer.assign((const char*)p,a.x[5]);out.assign(p+a.x[5],p+a.x[4]);
         }

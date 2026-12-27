@@ -40,12 +40,14 @@ func (s *CompanionServiceServer) Enhance(ctx context.Context, req *pb.CompanionE
 		companion, ok := user.Companions[req.UserCompanionUuid]
 		if !ok {
 			log.Printf("[CompanionService] Enhance: companion uuid=%s not found", req.UserCompanionUuid)
+			rejected = true
 			return
 		}
 
 		compDef, ok := catalog.CompanionById[companion.CompanionId]
 		if !ok {
 			log.Printf("[CompanionService] Enhance: companion master id=%d not found", companion.CompanionId)
+			rejected = true
 			return
 		}
 

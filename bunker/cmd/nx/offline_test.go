@@ -147,7 +147,19 @@ func TestNXWaveQuestAndRetry(t *testing.T) {
 	s := fixture(t)
 	begin := &pb.StartMainQuestRequest{QuestId: 1, IsMainFlow: true}
 	s.ok("QuestService/StartMainQuest", begin, nil)
+	s.reload()
+	starts := s.writes
+	s.ok("QuestService/StartMainQuest", begin, nil)
+	if s.writes != starts {
+		t.Fatal("retried quest start committed twice")
+	}
+	s.send("BattleService/FinishWave", &pb.FinishWaveRequest{}, nil, codes.FailedPrecondition)
 	s.ok("BattleService/StartWave", &pb.StartWaveRequest{}, nil)
+	s.reload()
+	s.ok("BattleService/StartWave", &pb.StartWaveRequest{}, nil)
+	if s.db.u.Battle.StartCount != 1 {
+		t.Fatal("retried wave start counted twice")
+	}
 	finish := &pb.FinishWaveRequest{ElapsedFrameCount: 120, BattleDetail: &pb.BattleDetail{MaxDamage: 960, ComboCount: 7, PlayerWeaponActiveSkillUsedCount: 2, CostumeBattleInfo: []*pb.CostumeBattleInfo{{IsAlive: true, MaxHp: 100, RemainingHp: 65}}}}
 	s.ok("BattleService/FinishWave", finish, nil)
 	s.reload()
@@ -341,4 +353,112 @@ func TestNXSequenceOnce(t *testing.T) {
 	}
 	req.GimmickSequenceId = 0
 	s.send("GimmickService/UpdateSequence", req, nil, codes.InvalidArgument)
+}
+
+func TestNXSideStoryRun(t *testing.T) {
+	s := fixture(t)
+	move := "SideStoryQuestService/MoveSideStoryQuestProgress"
+	scene := "SideStoryQuestService/UpdateSideStoryQuestSceneProgress"
+	reset := "QuestService/ResetLimitContentQuestProgress"
+	r := &pb.MoveSideStoryQuestRequest{SideStoryQuestId: 2}
+	s.send(move, &pb.MoveSideStoryQuestRequest{SideStoryQuestId: 100}, nil, codes.NotFound)
+	var first pb.MoveSideStoryQuestResponse
+	s.ok(move, r, &first)
+	if s.db.u.SideStoryActiveProgress.CurrentSideStoryQuestSceneId != 4 || len(first.DiffUserData) == 0 {
+		t.Fatal("missing intro or diff", first.String())
+	}
+	s.send(scene, &pb.UpdateSideStoryQuestSceneProgressRequest{SideStoryQuestId: 2, SideStoryQuestSceneId: 654}, nil, codes.InvalidArgument)
+	step := &pb.UpdateSideStoryQuestSceneProgressRequest{SideStoryQuestId: 2, SideStoryQuestSceneId: 5}
+	s.ok(scene, step, nil)
+	s.reload()
+	n := s.writes
+	s.ok(scene, step, nil)
+	if s.writes != n {
+		t.Fatal("duplicate scene commit")
+	}
+	s.ok("QuestService/StartEventQuest", &pb.StartEventQuestRequest{EventQuestChapterId: 1, QuestId: 4, UserDeckNumber: 1}, nil)
+	s.ok("QuestService/FinishEventQuest", &pb.FinishEventQuestRequest{EventQuestChapterId: 1, QuestId: 4}, nil)
+	s.reload()
+	s.ok(move, r, nil)
+	if s.db.u.SideStoryActiveProgress.CurrentSideStoryQuestSceneId != 8 || s.db.u.SideStoryQuests[2].SideStoryQuestStateType != model.SideStoryQuestStateCleared {
+		t.Fatal("missing side story conclusion")
+	}
+	s.send(reset, &pb.ResetLimitContentQuestProgressRequest{EventQuestChapterId: 100, QuestId: 4}, nil, codes.InvalidArgument)
+	s.ok(reset, &pb.ResetLimitContentQuestProgressRequest{EventQuestChapterId: 1, QuestId: 4}, nil)
+	s.reload()
+	if s.db.u.SideStoryActiveProgress.CurrentSideStoryQuestId != 0 || s.db.u.SideStoryQuests[2].HeadSideStoryQuestSceneId != 0 || s.db.u.QuestLimitContentStatus[4].LimitContentQuestStatusType != 0 || s.db.u.Quests[4].ClearCount != 1 {
+		t.Fatal("wrong reset scope")
+	}
+	s.ok(move, r, nil)
+	if s.db.u.SideStoryActiveProgress.CurrentSideStoryQuestSceneId != 4 {
+		t.Fatal("did not return to intro")
+	}
+}
+
+func TestNXUpgradesAndGold(t *testing.T) {
+	s := fixture(t)
+	c := s.holder.Get()
+	cfg := c.GameConfig
+	cfg.WeaponLimitBreakAvailableCount = 2
+	cfg.CostumeLimitBreakAvailableCount = 1
+	gold := cfg.ConsumableItemIdForGold
+	cost := masterdata.NumericalFunc{Type: model.NumericalFunctionTypeLinear, Params: []int32{3, 0}}
+	c.Weapon.Weapons[901] = masterdata.EntityMWeapon{WeaponId: 901, WeaponSpecificEnhanceId: 12, WeaponSpecificLimitBreakMaterialGroupId: 21}
+	c.Weapon.LimitBreakMaterialsByGroup[21] = []masterdata.EntityMWeaponSpecificLimitBreakMaterialGroup{{MaterialId: 33, Count: 10}}
+	c.Costume.Costumes[902] = masterdata.EntityMCostume{CostumeId: 902, CostumeLimitBreakMaterialGroupId: 24, RarityType: 3, CharacterId: 50}
+	c.Costume.LimitBreakMaterialsByGroup[24] = []masterdata.EntityMCostumeLimitBreakMaterialGroup{{MaterialId: 34, Count: 5}, {MaterialId: 35, Count: 5}}
+	c.Costume.LimitBreakCostByRarity[3] = cost
+	c.CharacterRebirth.StepGroupByCharacterId[50] = 64
+	cfg.CharacterRebirthConsumeGold = 4
+	for i := int32(0); i < 2; i++ {
+		c.CharacterRebirth.StepByGroupAndCount[masterdata.StepKey{GroupId: 64, BeforeRebirthCount: i}] = masterdata.EntityMCharacterRebirthStepGroup{CharacterRebirthMaterialGroupId: 31}
+	}
+	c.CharacterRebirth.MaterialsByGroupId[31] = []masterdata.EntityMCharacterRebirthMaterialGroup{{MaterialId: 36, Count: 2}}
+	u := &s.db.u
+	u.Weapons["w"] = store.WeaponState{UserWeaponUuid: "w", WeaponId: 901, Level: 1}
+	u.Costumes["c"] = store.CostumeState{UserCostumeUuid: "c", CostumeId: 902, Level: 1}
+	u.Materials[33], u.Materials[34], u.Materials[35], u.Materials[36] = 40, 15, 12, 4
+	u.ConsumableItems[gold] = 59
+	w := "WeaponService/LimitBreakByMaterial"
+	weapon := &pb.LimitBreakByMaterialRequest{UserWeaponUuid: "w", Materials: map[int32]int32{33: 20}}
+	s.send(w, weapon, nil, codes.FailedPrecondition)
+	// A missing master price must never result in a free upgrade.
+	c.Weapon.LimitBreakCostByMaterialByEnhanceId[12] = cost
+	s.send(w, weapon, nil, codes.FailedPrecondition)
+	raw, _ := proto.Marshal(weapon)
+	_, _, err := s.call("/apb.api.weapon.WeaponService/LimitBreakByMaterial", raw)
+	if f, ok := err.(*clientFault); !ok || f.fields != "1,900000,900000" || status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("missing client error: %#v", err)
+	}
+	u.ConsumableItems[gold] = 90
+	weapon.Materials[33] = 19
+	s.send(w, weapon, nil, codes.FailedPrecondition)
+	weapon.Materials[33] = 20
+	var wr pb.LimitBreakByMaterialResponse
+	s.ok(w, weapon, &wr)
+	if len(wr.DiffUserData) == 0 || u.Weapons["w"].LimitBreakCount != 2 || u.Materials[33] != 20 || u.ConsumableItems[gold] != 30 {
+		t.Fatal("multi-step weapon upgrade", wr.String())
+	}
+	s.send(w, weapon, nil, codes.FailedPrecondition)
+	s.send("WeaponService/Evolve", &pb.EvolveRequest{UserWeaponUuid: "w"}, nil, codes.FailedPrecondition)
+	costume := &pb.LimitBreakRequest{UserCostumeUuid: "c", Materials: map[int32]int32{34: 2, 35: 3}}
+	slot := "CostumeService/LimitBreak"
+	s.send(slot, costume, nil, codes.FailedPrecondition)
+	costume.Materials = map[int32]int32{34: 5}
+	s.ok(slot, costume, nil)
+	s.send(slot, costume, nil, codes.FailedPrecondition)
+	s.reload()
+	u = &s.db.u
+	if u.Costumes["c"].LimitBreakCount != 1 || u.Materials[34] != 10 || u.Materials[35] != 12 || u.ConsumableItems[gold] != 15 {
+		t.Fatal("costume payment")
+	}
+	r := &pb.RebirthRequest{CharacterId: 50, RebirthCount: 3}
+	s.send("CharacterService/Rebirth", r, nil, codes.FailedPrecondition)
+	r.RebirthCount = 2
+	s.ok("CharacterService/Rebirth", r, nil)
+	s.reload()
+	u = &s.db.u
+	if u.CharacterRebirths[50].RebirthCount != 2 || u.Materials[36] != 0 || u.ConsumableItems[gold] != 7 {
+		t.Fatal("rebirth payment")
+	}
 }

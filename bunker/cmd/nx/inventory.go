@@ -36,6 +36,9 @@ func (e *engine) checkInventory(v any) error {
 		if !ok {
 			return absent("costume not owned")
 		}
+		if _, ascend := v.(*pb.LimitBreakRequest); ascend && row.LimitBreakCount >= cat.GameConfig.CostumeLimitBreakAvailableCount {
+			return locked("costume ascension limit reached")
+		}
 		if _, ok := cat.Costume.Costumes[row.CostumeId]; !ok {
 			return absent("unknown costume")
 		}
@@ -46,6 +49,12 @@ func (e *engine) checkInventory(v any) error {
 		row, ok := u.Weapons[target]
 		if !ok {
 			return absent("weapon not owned")
+		}
+		switch v.(type) {
+		case *pb.LimitBreakByWeaponRequest, *pb.LimitBreakByMaterialRequest:
+			if row.LimitBreakCount >= cat.GameConfig.WeaponLimitBreakAvailableCount {
+				return locked("weapon ascension limit reached")
+			}
 		}
 		if _, ok := cat.Weapon.Weapons[row.WeaponId]; !ok {
 			return absent("unknown weapon")

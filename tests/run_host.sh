@@ -9,6 +9,11 @@ for src in vendor/nghttp2/*.c; do cc "${cflags[@]}" -c "$src" -o "$tmp/$(basenam
 c++ -std=c++17 -O2 -pthread -Ivendor/nghttp2/include native/server.cpp tests/server_host.cpp "$tmp"/*.o -lcrypto -l:liblz4.so.1 -o "$tmp/server"
 c++ -std=c++17 -O2 -pthread -Ivendor/nghttp2/include native/server.cpp tests/octo_index_host.cpp "$tmp"/*.o -lcrypto -l:liblz4.so.1 -o "$tmp/index-test"
 "$tmp/index-test" "$tmp"
+if [[ "${REIN_SERVER_ONLY:-0}" == 1 ]]; then
+    REIN_SERVER_HOST="$tmp/server" python3 tests/test_server.py
+    REIN_SERVER_HOST="$tmp/server" python3 tests/test_seed.py
+    exit 0
+fi
 c++ -std=c++17 -O2 -pthread native/vm_abi.cpp native/sparse_vm.cpp native/net_abi.cpp tests/abi_host.cpp -o "$tmp/abi"
 "$tmp/abi"
 c++ -std=c++17 -O2 native/net_abi.cpp tests/grpc_stream.cpp -o "$tmp/grpc_stream"

@@ -56,6 +56,36 @@ func makeEngine(db *repo, h *runtime.Holder, save func([]byte) error) *engine {
 	return e
 }
 
+// Do not return error metadata via the successful diff path. It must
+// survive rollback and preserve gRPC status, but never contain client data.
+type clientFault struct {
+	cause  error
+	fields string
+}
+
+func (f *clientFault) Error() string              { return f.cause.Error() }
+func (f *clientFault) GRPCStatus() *status.Status { return status.Convert(f.cause) }
+func (f *clientFault) Unwrap() error              { return f.cause }
+func (t *trailers) withFault(err error) error {
+	var values []string
+	for _, key := range []string{"x-apb-screen-transition-type", "x-apb-message-code", "x-apb-message-text-id"} {
+		v := t.md.Get(key)
+		if len(v) != 1 || len(v[0]) == 0 || len(v[0]) > 10 {
+			return err
+		}
+		for _, c := range v[0] {
+			if c < '0' || c > '9' {
+				return err
+			}
+		}
+		values = append(values, v[0])
+	}
+	if len(values[0]) != 1 {
+		return err
+	}
+	return &clientFault{err, strings.Join(values, ",")}
+}
+
 type trailers struct {
 	path string
 	md   metadata.MD
@@ -93,7 +123,8 @@ func (e *engine) call(path string, body []byte) (reply []byte, names string, err
 		// Old deltas can overwrite newer inventory when replayed. Keep the
 		// result, but retire its diff as soon as another commit succeeds.
 		u := &e.db.u
-		for current, prior := range map[*store.NXReceipt]*store.NXReceipt{&u.NXWave: &before.NXWave, &u.NXFinish: &before.NXFinish, &u.NXPack: &before.NXPack} {
+		for _, pair := range [][2]*store.NXReceipt{{&u.NXBegin, &before.NXBegin}, {&u.NXWave, &before.NXWave}, {&u.NXFinish, &before.NXFinish}, {&u.NXPack, &before.NXPack}} {
+			current, prior := pair[0], pair[1]
 			if current.Path != "" && *current == *prior {
 				current.Stale = true
 			}
@@ -208,7 +239,7 @@ func (e *engine) dispatch(path string, body []byte) (reply []byte, names string,
 		return nil
 	}, e.once)
 	if err != nil {
-		return nil, "", err
+		return nil, "", tr.withFault(err)
 	}
 	switch res := resp.(type) {
 	case *pb.CreatePurchaseTransactionResponse:

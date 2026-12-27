@@ -29,6 +29,7 @@ jobs:
           c++ -std=c++17 -O2 -pthread -Inative tests/test_waits_nx.cpp native/futex.cpp -o /tmp/waits && /tmp/waits
           c++ -std=c++17 -O2 -Inative tests/unity_scheduling.cpp -o /tmp/player && /tmp/player
           c++ -std=c++17 -O2 -Inative tests/test_program_cache.cpp -lz -o /tmp/glcache && /tmp/glcache
+          c++ -std=c++17 -O2 -Inative tests/test_apb_error.cpp -o /tmp/fault && /tmp/fault
           bash tests/test_gamepad.sh
           python3 bunker/audit.py
           python3 bunker/audit_current.py
@@ -90,11 +91,10 @@ jobs:
           go test -count=1 -v -tags=rein_horizon ./cmd/nx
           python3 test/fixture.py "$REIN_TEST_MASTER" --dense
           GOMEMLIMIT=145MiB GOMAXPROCS=1 go test -count=1 -tags=rein_horizon ./cmd/nx -run '^TestCatalog$'
-          go test -count=1 -tags nxtext ./internal/masterdata/memorydb -run TestLanguageTables
+          go test -count=1 -tags nxtext ./internal/masterdata/memorydb
       - name: Check HTTP/2 bootstrap, resource index and Setup seed
         run: |
-          sed -n '1,11p;27,28p' tests/run_host.sh >tests/local_rpc.sh
-          bash tests/local_rpc.sh
+          REIN_SERVER_ONLY=1 bash tests/run_host.sh
   windows:
     if: github.ref != 'refs/heads/fix/battle-allocator' && github.ref != 'refs/heads/test/offline-server-064'
     runs-on: ubuntu-latest
@@ -115,7 +115,7 @@ jobs:
           python -m pip install ziglang==0.13.0 lz4==4.4.5
           export NX_FIXTURE="$RUNNER_TEMP/nx-text.bin"
           mkdir -p tools/bin
-          (cd bunker && go test -count=1 -tags nxtext ./internal/masterdata/memorydb -run TestLanguageTables && go build -tags nxtext -o ../tools/bin/rein-master-linux-amd64 ./cmd/nxtext)
+          (cd bunker && go test -count=1 -tags nxtext ./internal/masterdata/memorydb && go build -tags nxtext -o ../tools/bin/rein-master-linux-amd64 ./cmd/nxtext)
           (cd tools/bundles && go test -mod=vendor ./... && go build -mod=vendor -o ../bin/rein-platform-linux-amd64 .)
           python tests/test_languages.py
           python tests/test_font_profile.py

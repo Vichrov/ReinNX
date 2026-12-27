@@ -3,7 +3,10 @@ package service
 import (
 	"context"
 	"fmt"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"log"
+	"slices"
 
 	pb "lunar-tear/server/gen/proto"
 	"lunar-tear/server/internal/gametime"
@@ -74,8 +77,13 @@ func setSideStoryActive(user *store.UserState, questId, sceneId int32, nowMillis
 
 func setSideStoryScene(user *store.UserState, info *masterdata.SideStoryQuestInfo, questId, sceneId int32, nowMillis int64) {
 	progress := user.SideStoryQuests[questId]
+	previous := progress
 	progress.HeadSideStoryQuestSceneId = sceneId
 	applySideStoryProgressState(&progress, info, user)
+	if progress == previous && user.SideStoryActiveProgress.CurrentSideStoryQuestId == questId &&
+		user.SideStoryActiveProgress.CurrentSideStoryQuestSceneId == sceneId {
+		return
+	}
 	progress.LatestVersion = nowMillis
 	user.SideStoryQuests[questId] = progress
 	setSideStoryActive(user, questId, sceneId, nowMillis)
@@ -88,11 +96,11 @@ func (s *SideStoryQuestServiceServer) MoveSideStoryQuestProgress(ctx context.Con
 	nowMillis := gametime.NowMillis()
 	info := s.holder.Get().SideStory.QuestById[req.SideStoryQuestId]
 
+	if info == nil || len(info.Quests) == 0 {
+		return nil, status.Error(codes.NotFound, "unknown side story run")
+	}
+	resolved := false
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
-		if info == nil || len(info.Quests) == 0 {
-			log.Printf("[SideStoryQuestService] unknown sideStoryQuestId=%d, skipping", req.SideStoryQuestId)
-			return
-		}
 
 		existing, exists := user.SideStoryQuests[req.SideStoryQuestId]
 
@@ -110,11 +118,15 @@ func (s *SideStoryQuestServiceServer) MoveSideStoryQuestProgress(ctx context.Con
 			return
 		}
 		setSideStoryScene(user, info, req.SideStoryQuestId, scene, nowMillis)
+		resolved = true
 	})
 	if err != nil {
 		return nil, fmt.Errorf("side story quest move side story quest progress: %w", err)
 	}
 
+	if !resolved {
+		return nil, status.Error(codes.FailedPrecondition, "missing side story scene")
+	}
 	return &pb.MoveSideStoryQuestResponse{}, nil
 }
 
@@ -125,6 +137,15 @@ func (s *SideStoryQuestServiceServer) UpdateSideStoryQuestSceneProgress(ctx cont
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 	info := s.holder.Get().SideStory.QuestById[req.SideStoryQuestId]
+
+	if info == nil || len(info.Quests) == 0 {
+		return nil, status.Error(codes.NotFound, "unknown side story run")
+	}
+	if !slices.ContainsFunc(info.Scenes, func(scene masterdata.SideStorySceneInfo) bool {
+		return scene.SceneId == req.SideStoryQuestSceneId
+	}) {
+		return nil, status.Error(codes.InvalidArgument, "scene does not belong to side story")
+	}
 
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
 		setSideStoryScene(user, info, req.SideStoryQuestId, req.SideStoryQuestSceneId, nowMillis)

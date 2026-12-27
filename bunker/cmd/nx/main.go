@@ -137,6 +137,10 @@ func main() {
 			}
 			if problem != nil {
 				code = uintptr(status.Code(problem))
+				if fault, ok := problem.(*clientFault); ok {
+					response = []byte(fault.fields)
+					namesLen = uintptr(len(response))
+				}
 				log.Printf("NX %s failed: %v", path, problem)
 			}
 		}()

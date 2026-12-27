@@ -3,6 +3,7 @@
 // Local bootstrap services. Protocol names and Octo routes follow Lunar Tear (MIT).
 #include "jni_text.hpp"
 #include "server.hpp"
+#include "apb_error.hpp"
 #ifdef __SWITCH__
 #include "diagnostics.hpp"
 #endif
@@ -312,9 +313,19 @@ ssize_t responseData(nghttp2_session* session,int32_t id,uint8_t* dst,size_t len
     if(r.pos==r.output.size()){
         *flags|=NGHTTP2_DATA_FLAG_EOF|NGHTTP2_DATA_FLAG_NO_END_STREAM;
         std::string code=std::to_string(r.status),stamp=std::to_string(nowSeconds()*1000);
-        nghttp2_nv trailers[]={header("grpc-status",code.c_str()),header("x-apb-response-datetime",stamp.c_str()),header("x-apb-update-user-data-names",r.updates.c_str())};
+        nghttp2_nv trailers[5]={header("grpc-status",code.c_str()),header("x-apb-response-datetime",stamp.c_str())};
         bool account=r.path=="/apb.api.user.UserService/Auth"||r.path=="/apb.api.user.UserService/RegisterUser"||r.path=="/apb.api.user.UserService/TransferUser";
-        if(nghttp2_submit_trailer(session,id,trailers,account?1:(r.updates.empty()?2:3)))return NGHTTP2_ERR_CALLBACK_FAILURE;
+        size_t count=account?1:2;
+        ApbErrorFields fault;
+        if(!account && !r.updates.empty()){
+            if(!r.status)trailers[count++]=header("x-apb-update-user-data-names",r.updates.c_str());
+            else if(fault.decode(r.updates)){
+                trailers[count++]=header("x-apb-screen-transition-type",fault.transition.c_str());
+                trailers[count++]=header("x-apb-message-code",fault.code.c_str());
+                trailers[count++]=header("x-apb-message-text-id",fault.text.c_str());
+            }
+        }
+        if(nghttp2_submit_trailer(session,id,trailers,count))return NGHTTP2_ERR_CALLBACK_FAILURE;
     }return n;
 }
 int frame(nghttp2_session* session,const nghttp2_frame* f,void* u){

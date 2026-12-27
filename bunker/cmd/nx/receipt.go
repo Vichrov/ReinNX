@@ -22,12 +22,10 @@ func (e *engine) once(ctx context.Context, req any, info *grpc.UnaryServerInfo, 
 	var receipt *store.NXReceipt
 	switch req.(type) {
 	case *pb.StartWaveRequest:
-		// A Continue can start the next fight directly without a quest start.
-		u.NXWave = store.NXReceipt{}
-		u.NXFinish = store.NXReceipt{}
+		// Do not consume the entry cost again on an immediate start retry.
+		receipt = &u.NXBegin
 	case *pb.StartMainQuestRequest, *pb.RestartMainQuestRequest, *pb.StartExtraQuestRequest, *pb.RestartExtraQuestRequest, *pb.StartEventQuestRequest, *pb.RestartEventQuestRequest, *pb.StartBigHuntQuestRequest, *pb.RestartBigHuntQuestRequest:
-		u.NXFinish = store.NXReceipt{}
-		u.NXWave = store.NXReceipt{}
+		receipt = &u.NXBegin
 	case *pb.FinishMainQuestRequest, *pb.FinishExtraQuestRequest, *pb.FinishEventQuestRequest, *pb.FinishBigHuntQuestRequest:
 		receipt = &u.NXFinish
 	case *pb.FinishWaveRequest:
@@ -57,7 +55,7 @@ func (e *engine) once(ctx context.Context, req any, info *grpc.UnaryServerInfo, 
 	}
 	digest := sha256.Sum256(b)
 	path := info.FullMethod
-	if receipt.Path == path && receipt.Digest == digest {
+	if receipt.Path == path && receipt.Digest == digest && !(receipt == &u.NXBegin && receipt.Stale) {
 		if receipt.Omitted {
 			return nil, status.Error(codes.AlreadyExists, "already committed; refresh user data")
 		}
@@ -80,7 +78,12 @@ func (e *engine) once(ctx context.Context, req any, info *grpc.UnaryServerInfo, 
 		}
 		return out.Interface(), nil
 	}
-	if receipt == &u.NXWave && receipt.Path != "" && !u.Battle.IsActive {
+	if receipt == &u.NXBegin {
+		// Allow a new clear for this run, even if its final request is
+		// byte-identical to the previous run. A failed start rolls back.
+		u.NXFinish, u.NXWave = store.NXReceipt{}, store.NXReceipt{}
+	}
+	if receipt == &u.NXWave && !u.Battle.IsActive {
 		return nil, status.Error(codes.FailedPrecondition, "wave already closed")
 	}
 	if receipt == &u.NXPack && u.NXPurchasePending != "" && receipt.Path != "" {

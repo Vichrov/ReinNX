@@ -19,7 +19,7 @@ tables.update(m_config=[row('Config',ConfigKey='CONSUMABLE_ITEM_ID_FOR_GOLD',Val
  m_quest_scene_choice_effect=[row('QuestSceneChoiceEffect',QuestSceneChoiceEffectId=i+100,QuestSceneChoiceGroupingId=55) for i in [1,2]],
  m_gimmick=[row('Gimmick',GimmickId=123,GimmickType=8)],
  m_gimmick_interval=[row('GimmickInterval',GimmickId=123,MaxValue=3,IntervalValue=30)],
- m_side_story_quest_scene=[row('SideStoryQuestScene',SideStoryQuestId=2,SideStoryQuestSceneId=i+3,SortOrder=i) for i in [1,2]],
+ m_side_story_quest_scene=[row('SideStoryQuestScene',SideStoryQuestId=2,SideStoryQuestSceneId=i+3,SortOrder=i) for i in range(1,8)],
  m_side_story_quest_limit_content=[row('SideStoryQuestLimitContent',SideStoryQuestLimitContentId=2,EventQuestChapterId=1,DifficultyType=1)],
  m_event_quest_sequence_group=[row('EventQuestSequenceGroup',EventQuestSequenceGroupId=1,EventQuestSequenceId=1,DifficultyType=1)],
  m_event_quest_sequence=[row('EventQuestSequence',EventQuestSequenceId=1,SortOrder=1,QuestId=4)],

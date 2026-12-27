@@ -93,12 +93,14 @@ func (s *WeaponServiceServer) EnhanceByMaterial(ctx context.Context, req *pb.Enh
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceByMaterial: weapon uuid=%s not found", req.UserWeaponUuid)
+			rejected = true
 			return
 		}
 
 		wm, ok := catalog.Weapons[weapon.WeaponId]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceByMaterial: weapon master id=%d not found", weapon.WeaponId)
+			rejected = true
 			return
 		}
 
@@ -112,6 +114,7 @@ func (s *WeaponServiceServer) EnhanceByMaterial(ctx context.Context, req *pb.Enh
 		thresholds, ok := catalog.ExpByEnhanceId[levelingEnhanceId]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceByMaterial: exp thresholds for enhance id=%d not found", levelingEnhanceId)
+			rejected = true
 			return
 		}
 
@@ -240,18 +243,21 @@ func (s *WeaponServiceServer) Evolve(ctx context.Context, req *pb.EvolveRequest)
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
 			log.Printf("[WeaponService] Evolve: weapon uuid=%s not found", req.UserWeaponUuid)
+			rejected = true
 			return
 		}
 
 		wm, ok := catalog.Weapons[weapon.WeaponId]
 		if !ok {
 			log.Printf("[WeaponService] Evolve: weapon master id=%d not found", weapon.WeaponId)
+			rejected = true
 			return
 		}
 
 		evolvedId, ok := catalog.EvolutionNextWeaponId[weapon.WeaponId]
 		if !ok {
 			log.Printf("[WeaponService] Evolve: no evolution for weaponId=%d", weapon.WeaponId)
+			rejected = true
 			return
 		}
 
@@ -372,12 +378,14 @@ func (s *WeaponServiceServer) EnhanceSkill(ctx context.Context, req *pb.EnhanceS
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceSkill: weapon uuid=%s not found", req.UserWeaponUuid)
+			rejected = true
 			return
 		}
 
 		wm, ok := catalog.Weapons[weapon.WeaponId]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceSkill: weapon master id=%d not found", weapon.WeaponId)
+			rejected = true
 			return
 		}
 
@@ -391,6 +399,7 @@ func (s *WeaponServiceServer) EnhanceSkill(ctx context.Context, req *pb.EnhanceS
 		}
 		if skillGroup == nil {
 			log.Printf("[WeaponService] EnhanceSkill: skillId=%d not found in group=%d", req.SkillId, wm.WeaponSkillGroupId)
+			rejected = true
 			return
 		}
 
@@ -404,12 +413,14 @@ func (s *WeaponServiceServer) EnhanceSkill(ctx context.Context, req *pb.EnhanceS
 		}
 		if skillIdx < 0 {
 			log.Printf("[WeaponService] EnhanceSkill: slot=%d not found for weapon uuid=%s", skillGroup.SlotNumber, req.UserWeaponUuid)
+			rejected = true
 			return
 		}
 
 		maxLevelFunc, ok := catalog.SkillMaxLevelByEnhanceId[wm.WeaponSpecificEnhanceId]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceSkill: no max skill level func for enhanceId=%d", wm.WeaponSpecificEnhanceId)
+			rejected = true
 			return
 		}
 		maxLevel := maxLevelFunc.Evaluate(weapon.LimitBreakCount)
@@ -422,6 +433,7 @@ func (s *WeaponServiceServer) EnhanceSkill(ctx context.Context, req *pb.EnhanceS
 		addCount := min(req.AddLevelCount, maxLevel-currentLevel)
 		if addCount <= 0 {
 			log.Printf("[WeaponService] EnhanceSkill: already at max level %d", currentLevel)
+			rejected = true
 			return
 		}
 
@@ -475,12 +487,14 @@ func (s *WeaponServiceServer) EnhanceAbility(ctx context.Context, req *pb.Enhanc
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceAbility: weapon uuid=%s not found", req.UserWeaponUuid)
+			rejected = true
 			return
 		}
 
 		wm, ok := catalog.Weapons[weapon.WeaponId]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceAbility: weapon master id=%d not found", weapon.WeaponId)
+			rejected = true
 			return
 		}
 
@@ -494,6 +508,7 @@ func (s *WeaponServiceServer) EnhanceAbility(ctx context.Context, req *pb.Enhanc
 		}
 		if abilityGroup == nil {
 			log.Printf("[WeaponService] EnhanceAbility: abilityId=%d not found in group=%d", req.AbilityId, wm.WeaponAbilityGroupId)
+			rejected = true
 			return
 		}
 
@@ -507,12 +522,14 @@ func (s *WeaponServiceServer) EnhanceAbility(ctx context.Context, req *pb.Enhanc
 		}
 		if abilityIdx < 0 {
 			log.Printf("[WeaponService] EnhanceAbility: slot=%d not found for weapon uuid=%s", abilityGroup.SlotNumber, req.UserWeaponUuid)
+			rejected = true
 			return
 		}
 
 		maxLevelFunc, ok := catalog.AbilityMaxLevelByEnhanceId[wm.WeaponSpecificEnhanceId]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceAbility: no max ability level func for enhanceId=%d", wm.WeaponSpecificEnhanceId)
+			rejected = true
 			return
 		}
 		maxLevel := maxLevelFunc.Evaluate(weapon.LimitBreakCount)
@@ -525,6 +542,7 @@ func (s *WeaponServiceServer) EnhanceAbility(ctx context.Context, req *pb.Enhanc
 		addCount := min(req.AddLevelCount, maxLevel-currentLevel)
 		if addCount <= 0 {
 			log.Printf("[WeaponService] EnhanceAbility: already at max level %d", currentLevel)
+			rejected = true
 			return
 		}
 
@@ -577,6 +595,7 @@ func (s *WeaponServiceServer) LimitBreakByMaterial(ctx context.Context, req *pb.
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
 			log.Printf("[WeaponService] LimitBreakByMaterial: weapon uuid=%s not found", req.UserWeaponUuid)
+			rejected = true
 			return
 		}
 
@@ -588,6 +607,7 @@ func (s *WeaponServiceServer) LimitBreakByMaterial(ctx context.Context, req *pb.
 		wm, ok := catalog.Weapons[weapon.WeaponId]
 		if !ok {
 			log.Printf("[WeaponService] LimitBreakByMaterial: weapon master id=%d not found", weapon.WeaponId)
+			rejected = true
 			return
 		}
 
@@ -606,6 +626,9 @@ func (s *WeaponServiceServer) LimitBreakByMaterial(ctx context.Context, req *pb.
 		}
 		if costFunc, ok := catalog.LimitBreakCostByMaterialByEnhanceId[wm.WeaponSpecificEnhanceId]; ok && totalMaterialCount > 0 {
 			cost.gold = costFunc.Evaluate(totalMaterialCount)
+		} else {
+			rejected = true
+			return
 		}
 		if !cost.affordable(user, config.ConsumableItemIdForGold) {
 			rejected = true
@@ -653,6 +676,7 @@ func (s *WeaponServiceServer) LimitBreakByWeapon(ctx context.Context, req *pb.Li
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
 			log.Printf("[WeaponService] LimitBreakByWeapon: weapon uuid=%s not found", req.UserWeaponUuid)
+			rejected = true
 			return
 		}
 
@@ -664,6 +688,7 @@ func (s *WeaponServiceServer) LimitBreakByWeapon(ctx context.Context, req *pb.Li
 		wm, ok := catalog.Weapons[weapon.WeaponId]
 		if !ok {
 			log.Printf("[WeaponService] LimitBreakByWeapon: weapon master id=%d not found", weapon.WeaponId)
+			rejected = true
 			return
 		}
 
@@ -699,6 +724,9 @@ func (s *WeaponServiceServer) LimitBreakByWeapon(ctx context.Context, req *pb.Li
 		cost := newUpgradeCost()
 		if costFunc, ok := catalog.LimitBreakCostByWeaponByEnhanceId[wm.WeaponSpecificEnhanceId]; ok && consumedCount > 0 {
 			cost.gold = costFunc.Evaluate(consumedCount)
+		} else {
+			rejected = true
+			return
 		}
 		if !cost.affordable(user, config.ConsumableItemIdForGold) {
 			rejected = true
@@ -752,12 +780,14 @@ func (s *WeaponServiceServer) EnhanceByWeapon(ctx context.Context, req *pb.Enhan
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceByWeapon: weapon uuid=%s not found", req.UserWeaponUuid)
+			rejected = true
 			return
 		}
 
 		wm, ok := catalog.Weapons[weapon.WeaponId]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceByWeapon: weapon master id=%d not found", weapon.WeaponId)
+			rejected = true
 			return
 		}
 
@@ -771,6 +801,7 @@ func (s *WeaponServiceServer) EnhanceByWeapon(ctx context.Context, req *pb.Enhan
 		thresholds, ok := catalog.ExpByEnhanceId[levelingEnhanceId]
 		if !ok {
 			log.Printf("[WeaponService] EnhanceByWeapon: exp thresholds for enhance id=%d not found", levelingEnhanceId)
+			rejected = true
 			return
 		}
 
@@ -938,17 +969,20 @@ func (s *WeaponServiceServer) Awaken(ctx context.Context, req *pb.WeaponAwakenRe
 		weapon, ok := user.Weapons[req.UserWeaponUuid]
 		if !ok {
 			log.Printf("[WeaponService] Awaken: weapon uuid=%s not found", req.UserWeaponUuid)
+			rejected = true
 			return
 		}
 
 		awakenRow, ok := catalog.AwakenByWeaponId[weapon.WeaponId]
 		if !ok {
 			log.Printf("[WeaponService] Awaken: no awaken data for weaponId=%d", weapon.WeaponId)
+			rejected = true
 			return
 		}
 
 		if _, already := user.WeaponAwakens[req.UserWeaponUuid]; already {
 			log.Printf("[WeaponService] Awaken: weapon uuid=%s already awakened", req.UserWeaponUuid)
+			rejected = true
 			return
 		}
 

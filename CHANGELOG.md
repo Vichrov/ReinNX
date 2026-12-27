@@ -4,7 +4,8 @@
 
 - Keep the 0.6.4-rc1 gamepad, runtime and Setup format. Update selected offline rules and service code to Bunker 2.13.0 and its pinned Lunar Tear revision.
 - Handle battle wave results, story choices, restricted party power, hidden story eligibility, portal fruit and inventory changes. Update mission targeting, events, equipment costs, summons and shop awards.
-- Deep-copy mutable player extensions. Commit bounded completion receipts in the same snapshot as the reward. Exercise rejection, replay, restart and old gob decoding with synthetic data.
+- Resolve side story resets from either a chapter run or its member battle. Reject missing scenes and invalid equipment upgrades. Forward client error codes and screen transitions via the HTTP/2 trailers.
+- Deep-copy mutable player extensions. Commit bounded start and completion receipts in the same snapshot as the reward. Exercise rejection, replay, restart and old gob decoding with synthetic data.
 - Keep the local arena and friend simulation. See [handler comparison](docs/ReinNX-0.6.4-rc2-API.csv) for exceptions. An implemented route does not establish campaign playability.
 - Back up the entire save folder before testing. Only replace switch/rein-nx/rein-nx.nro. Hardware and full master tests pending.
 

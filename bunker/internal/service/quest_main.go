@@ -370,26 +370,47 @@ func (s *QuestServiceServer) ResetLimitContentQuestProgress(ctx context.Context,
 
 	cat := s.holder.Get()
 	engine := cat.QuestHandler
-	quests := engine.LimitContentRunQuests(req.EventQuestChapterId, req.QuestId)
+	// A reset can identify a run by its parent story or any child fight.
+	// Resolve both before clearing anything, including chapter-wide deck locks.
+	chapter, story := req.EventQuestChapterId, int32(0)
+	var quests []int32
 	if cat.SideStory != nil {
-		if info := cat.SideStory.QuestById[req.QuestId]; info != nil && len(info.Quests) > 0 {
-			quests = info.Quests
+		for id, info := range cat.SideStory.QuestById {
+			if len(info.Quests) == 0 || (id != req.QuestId && !slices.Contains(info.Quests, req.QuestId)) {
+				continue
+			}
+			ch := cat.SideStory.ChapterByEventQuestId[info.Quests[0]]
+			if ch <= 0 || (req.EventQuestChapterId != 0 && ch != req.EventQuestChapterId) {
+				continue
+			}
+			if story != 0 {
+				return nil, status.Error(codes.FailedPrecondition, "ambiguous side story")
+			}
+			chapter, story, quests = ch, id, info.Quests
 		}
+	}
+	if story == 0 && engine.LimitContent != nil {
+		if seq := engine.LimitContent.SequenceByQuestId[req.QuestId]; seq != nil && seq.EventQuestChapterId == chapter {
+			quests = seq.QuestIds
+		}
+	}
+	if chapter <= 0 || len(quests) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "unknown limit content run or chapter")
 	}
 	userId := CurrentUserId(ctx, s.users, s.sessions)
 	nowMillis := gametime.NowMillis()
 	_, err := s.users.UpdateUser(userId, func(user *store.UserState) {
-		if _, exists := user.SideStoryQuests[req.QuestId]; exists {
-			user.SideStoryQuests[req.QuestId] = store.SideStoryQuestProgress{
+		if old, exists := user.SideStoryQuests[story]; exists && (old.HeadSideStoryQuestSceneId != 0 || old.SideStoryQuestStateType != model.SideStoryQuestStateUnknown) {
+			user.SideStoryQuests[story] = store.SideStoryQuestProgress{
 				HeadSideStoryQuestSceneId: 0,
 				SideStoryQuestStateType:   model.SideStoryQuestStateUnknown,
 				LatestVersion:             nowMillis,
 			}
 		}
 
-		engine.ResetLimitContentRun(user, req.EventQuestChapterId, quests)
+		engine.ResetLimitContentRun(user, chapter, quests)
 
-		if cur := user.SideStoryActiveProgress.CurrentSideStoryQuestId; cur == req.QuestId || slices.Contains(quests, cur) {
+		if cur := user.SideStoryActiveProgress.CurrentSideStoryQuestId; cur != 0 && (cur == story || slices.Contains(quests, cur)) {
 			user.SideStoryActiveProgress = store.SideStoryActiveProgress{
 				LatestVersion: nowMillis,
 			}

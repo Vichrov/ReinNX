@@ -45,12 +45,14 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
 			log.Printf("[CostumeService] Enhance: costume uuid=%s not found", req.UserCostumeUuid)
+			rejected = true
 			return
 		}
 
 		cm, ok := catalog.Costumes[costume.CostumeId]
 		if !ok {
 			log.Printf("[CostumeService] Enhance: costume master id=%d not found", costume.CostumeId)
+			rejected = true
 			return
 		}
 
@@ -63,6 +65,7 @@ func (s *CostumeServiceServer) Enhance(ctx context.Context, req *pb.EnhanceReque
 		thresholds, ok := catalog.ExpByRarity[cm.RarityType]
 		if !ok {
 			log.Printf("[CostumeService] Enhance: exp thresholds for rarity=%d not found", cm.RarityType)
+			rejected = true
 			return
 		}
 
@@ -131,11 +134,13 @@ func (s *CostumeServiceServer) Awaken(ctx context.Context, req *pb.AwakenRequest
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
 			log.Printf("[CostumeService] Awaken: costume uuid=%s not found", req.UserCostumeUuid)
+			rejected = true
 			return
 		}
 
 		if _, ok := catalog.AwakenByCostumeId[costume.CostumeId]; !ok {
 			log.Printf("[CostumeService] Awaken: no awaken data for costumeId=%d", costume.CostumeId)
+			rejected = true
 			return
 		}
 
@@ -184,12 +189,14 @@ func (s *CostumeServiceServer) EnhanceActiveSkill(ctx context.Context, req *pb.E
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
 			log.Printf("[CostumeService] EnhanceActiveSkill: costume uuid=%s not found", req.UserCostumeUuid)
+			rejected = true
 			return
 		}
 
 		cm, ok := catalog.Costumes[costume.CostumeId]
 		if !ok {
 			log.Printf("[CostumeService] EnhanceActiveSkill: costume master id=%d not found", costume.CostumeId)
+			rejected = true
 			return
 		}
 
@@ -204,6 +211,7 @@ func (s *CostumeServiceServer) EnhanceActiveSkill(ctx context.Context, req *pb.E
 		if enhanceMatId < 0 {
 			log.Printf("[CostumeService] EnhanceActiveSkill: no skill group for costumeId=%d groupId=%d lb=%d",
 				costume.CostumeId, cm.CostumeActiveSkillGroupId, costume.LimitBreakCount)
+			rejected = true
 			return
 		}
 
@@ -213,6 +221,7 @@ func (s *CostumeServiceServer) EnhanceActiveSkill(ctx context.Context, req *pb.E
 		maxLevelFunc, ok := catalog.ActiveSkillMaxLevelByRarity[cm.RarityType]
 		if !ok {
 			log.Printf("[CostumeService] EnhanceActiveSkill: no max level func for rarity=%d", cm.RarityType)
+			rejected = true
 			return
 		}
 		maxLevel := maxLevelFunc.Evaluate(1)
@@ -224,6 +233,7 @@ func (s *CostumeServiceServer) EnhanceActiveSkill(ctx context.Context, req *pb.E
 		addCount := min(req.AddLevelCount, maxLevel-currentLevel)
 		if addCount <= 0 {
 			log.Printf("[CostumeService] EnhanceActiveSkill: already at max level %d", currentLevel)
+			rejected = true
 			return
 		}
 
@@ -275,6 +285,7 @@ func (s *CostumeServiceServer) LimitBreak(ctx context.Context, req *pb.LimitBrea
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
 			log.Printf("[CostumeService] LimitBreak: costume uuid=%s not found", req.UserCostumeUuid)
+			rejected = true
 			return
 		}
 
@@ -286,6 +297,7 @@ func (s *CostumeServiceServer) LimitBreak(ctx context.Context, req *pb.LimitBrea
 		cm, ok := catalog.Costumes[costume.CostumeId]
 		if !ok {
 			log.Printf("[CostumeService] LimitBreak: costume master id=%d not found", costume.CostumeId)
+			rejected = true
 			return
 		}
 
@@ -302,6 +314,9 @@ func (s *CostumeServiceServer) LimitBreak(ctx context.Context, req *pb.LimitBrea
 			cost.addMaterial(materialId, count)
 			if costFunc, ok := catalog.LimitBreakCostByRarity[cm.RarityType]; ok {
 				cost.gold = costFunc.Evaluate(count)
+			} else {
+				rejected = true
+				return
 			}
 		}
 		if !cost.affordable(user, config.ConsumableItemIdForGold) {
@@ -342,12 +357,14 @@ func (s *CostumeServiceServer) UnlockLotteryEffectSlot(ctx context.Context, req 
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
 			log.Printf("[CostumeService] UnlockLotteryEffectSlot: costume uuid=%s not found", req.UserCostumeUuid)
+			rejected = true
 			return
 		}
 
 		effectRow, ok := catalog.LotteryEffects[[2]int32{costume.CostumeId, req.SlotNumber}]
 		if !ok {
 			log.Printf("[CostumeService] UnlockLotteryEffectSlot: no lottery effect for costumeId=%d slot=%d", costume.CostumeId, req.SlotNumber)
+			rejected = true
 			return
 		}
 
@@ -407,18 +424,21 @@ func (s *CostumeServiceServer) DrawLotteryEffect(ctx context.Context, req *pb.Dr
 		costume, ok := user.Costumes[req.UserCostumeUuid]
 		if !ok {
 			log.Printf("[CostumeService] DrawLotteryEffect: costume uuid=%s not found", req.UserCostumeUuid)
+			rejected = true
 			return
 		}
 
 		effectRow, ok := catalog.LotteryEffects[[2]int32{costume.CostumeId, req.SlotNumber}]
 		if !ok {
 			log.Printf("[CostumeService] DrawLotteryEffect: no lottery effect for costumeId=%d slot=%d", costume.CostumeId, req.SlotNumber)
+			rejected = true
 			return
 		}
 
 		oddsPool := catalog.LotteryEffectOdds[effectRow.CostumeLotteryEffectOddsGroupId]
 		if len(oddsPool) == 0 {
 			log.Printf("[CostumeService] DrawLotteryEffect: empty odds pool for groupId=%d", effectRow.CostumeLotteryEffectOddsGroupId)
+			rejected = true
 			return
 		}
 
