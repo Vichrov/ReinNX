@@ -613,10 +613,29 @@ PAD_EXPORT int DesktopPadFocus(int direction,int confirm,int field,const float *
     // A (only as it goes down: holding it is no new question) on a stale look looks at once. A move on a
     // stale look waits for one, as does the move after a scroll once the list has moved.
     const auto rest=[]{return GetTickCount64()+std::max<ULONGLONG>(250,ULONGLONG(9*scanning.spentMs));};
+    // A on a focused control can revalidate just that control instead
+    // of walking and raycasting the rest of the menu. Never use an old
+    // position or a hidden control. Fall back on the full path if unsure.
+    bool checked=false,recheck=false;
+    if(confirm && !holding && !direction && !back && !waitingDirection && !retryDirection &&
+       !scanning.active && scanning.done && scanning.changes==changes){
+        P target=focus.target();
+        int at=target?indexOf(target):-1;
+        if(at>=0 && items[at].kind!=Screen && items[at].kind!=Backdrop){
+            Candidate c{target,items[at].kind};
+            recheck=true;
+            HitTest test;float point[2];
+            if(live(c,w,h) && test.init() && test.hits(target,point,w,h) &&
+               !hiddenPrompt(target) && !fadedIcon(test.lastHit,target)){
+                items[at].x=point[0];items[at].y=point[1];
+                checked=true;
+            }
+        }
+    }
     const bool pressed=direction || (confirm && !holding);
     uint64_t objects=0;
-    if(pressed)gatherInto(nullptr,objects);
-    const bool current=pressed && scanning.fresh(now) && objects==scanning.foundObjects;
+    if(pressed && !checked && !recheck)gatherInto(nullptr,objects);
+    const bool current=checked || (!recheck && pressed && scanning.fresh(now) && objects==scanning.foundObjects);
     if(pressed && !current){
         scanning.done=false;  // stale: no press uses it again
         if(scanning.active && scanning.objects!=objects)scanning.active=false;  // begun on what is gone
@@ -627,7 +646,7 @@ PAD_EXPORT int DesktopPadFocus(int direction,int confirm,int field,const float *
     }
     if(direction && !current){waitingDirection=direction;direction=0;}
     const bool waiting=waitingDirection || (retryDirection && now>=retryAt);
-    if(!scanning.fresh(now) || !waiting){
+    if(!checked && (!scanning.fresh(now) || !waiting)){
         if(waiting && scanning.active && scanning.changes!=changes)scanning.active=false;  // begun before a scroll
         if(waiting || scanning.active || now>=scanAt)
             if(scanSome(waiting?12:1.5))scanAt=rest();

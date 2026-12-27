@@ -20,7 +20,7 @@ CPP := $(wildcard native/*.cpp runtime/source/*.cpp)
 C := native/pad/controller_actions.c native/pad/controller_rules.c $(wildcard vendor/nghttp2/*.c) vendor/vln-audio/opensles.c
 OBJECTS := $(OUT)/native/apb_switch.o $(CPP:%.cpp=$(OUT)/%.o) $(C:%.c=$(OUT)/%.o)
 LIBS := -lmbedcrypto -llz4 -lSDL2_ttf -lSDL2_mixer -lSDL2 -lopusfile -lopus -lFLAC -lvorbisidec -logg -lmpg123 -lmodplug -lfreetype -lharfbuzz -lpng -lbz2 -lz -lminizip -lEGL -lGLESv2 -lglapi -ldrm_nouveau -lnx -lm
-ICON := $(NX)/default_icon.jpg
+ICON ?= $(NX)/default_icon.jpg
 FIXTURES := $(addprefix romfs/probe/,libprobe_base.so libprobe_plugin.so libprobe_tls.so)
 .PHONY: all clean fixture
 .DEFAULT_GOAL := all

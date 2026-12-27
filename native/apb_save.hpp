@@ -9,12 +9,13 @@
 // Alternate complete generations. Neither file is ever written in place.
 struct ApbSave {
     std::string dir;
+    std::string stem="apb-player-";
     uint64_t owner=0,gen=0;
     static constexpr size_t limit=16*1024*1024;
     static uint64_t hash(const void* ptr,size_t n,uint64_t v=14695981039346656037ull){
         auto p=(const uint8_t*)ptr;while(n--)v=(v^*p++)*1099511628211ull;return v;
     }
-    std::string path(unsigned slot)const{return dir+"/apb-player-"+std::to_string(slot)+".bin";}
+    std::string path(unsigned slot)const{return dir+"/"+stem+std::to_string(slot)+".bin";}
     int read(const std::string& base,const std::string& key,std::vector<uint8_t>& out){
         dir=base;owner=hash(key.data(),key.size());gen=0;bool found=false;
         for(unsigned slot=0;slot<2;slot++){

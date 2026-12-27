@@ -1,3 +1,4 @@
+static char editorClass,prefsClass;
 static char billClient,billBuilder,billState,billUpdates,billResult;
 static char httpClass,httpTaskClass,httpResultClass;
 static constexpr char downloadSig[]="(Ljava/lang/String;Ljava/lang/String;ZLjp/qualiarts/octo/lib/IHttpCallback;)Ljp/qualiarts/octo/lib/HttpAsyncTask;";
@@ -11,6 +12,8 @@ static char objectClass, integerClass, statClass, ctorClass, methodClass, fieldC
 static char adjustClass, configClass, adjustEventClass, packageManagerClass, assetsClass;
 struct JavaClassInfo { jclass handle; const char* binary; };
 static const JavaClassInfo knownClasses[]={
+    {&prefsClass,"android/content/SharedPreferences"},
+    {&editorClass,"android/content/SharedPreferences$Editor"},
     {&billResult,"com/android/billingclient/api/BillingResult"},
     {&billUpdates,"com/android/billingclient/api/PurchasesUpdatedListener"},
     {&billState,"com/android/billingclient/api/BillingClientStateListener"},

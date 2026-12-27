@@ -7,6 +7,7 @@
 #include "jni_text.hpp"
 #include "input_bridge.hpp"
 #include <map>
+#include "nx_preferences.hpp"
 #include "compat/loader.h"
 #include "compat/achievements.h"
 #include "compat/jni.h"
@@ -444,6 +445,7 @@ static jstring stringFromBytes(jbyteArray array,const char* charset){
     return jdup(jnitext::encode(units.data(),units.size()).c_str());
 }
 #include "reflect.inc"
+#include "preferences.inc"
 static jclass   s_FindClass(JNIEnv*, const char* n) {
     if(g_unity_mode && n){
         for(auto& c:knownClasses)if(!strcmp(n,c.binary))return c.handle;
@@ -492,13 +494,13 @@ static void     s_FatalError(JNIEnv*, const char* m) {
 }
 static jint     s_PushLocalFrame(JNIEnv*, jint)         { return 0; }
 static jobject  s_PopLocalFrame(JNIEnv*, jobject o)     { return o; }
-static jobject  s_NewGlobalRef(JNIEnv*, jobject o)      {referenceEvent(o,1);stringRef(o,true,1);return o;}
-static void     s_DeleteGlobalRef(JNIEnv*, jobject o)      {referenceEvent(o,-1);stringRef(o,true,-1);}
-static void     s_DeleteLocalRef(JNIEnv*, jobject o) {referenceEvent(o,-1,true);stringRef(o,false,-1);}
+static jobject  s_NewGlobalRef(JNIEnv*, jobject o)      {referenceEvent(o,1);prefsjni::ref(o,true,1);stringRef(o,true,1);return o;}
+static void     s_DeleteGlobalRef(JNIEnv*, jobject o)      {referenceEvent(o,-1);prefsjni::ref(o,true,-1);stringRef(o,true,-1);}
+static void     s_DeleteLocalRef(JNIEnv*, jobject o) {referenceEvent(o,-1,true);prefsjni::ref(o,false,-1);stringRef(o,false,-1);}
 static jboolean s_IsSameObject(JNIEnv*, jobject a, jobject b) {
     return a == b ? JNI_TRUE : JNI_FALSE;
 }
-static jobject  s_NewLocalRef(JNIEnv*, jobject o) {referenceEvent(o,1,true);stringRef(o,false,1);return o;}
+static jobject  s_NewLocalRef(JNIEnv*, jobject o) {referenceEvent(o,1,true);prefsjni::ref(o,false,1);stringRef(o,false,1);return o;}
 static jint     s_EnsureLocalCapacity(JNIEnv*, jint)    { return 0; }
 static jobject  s_AllocObject(JNIEnv*, jclass)          { return nullptr; }
 static jclass s_GetObjectClass(JNIEnv*, jobject o){
@@ -517,6 +519,7 @@ static jclass s_GetObjectClass(JNIEnv*, jobject o){
     return eventSlot(o)?&motionClass:DUMMY_CLASS;
 }
 static jboolean s_IsInstanceOf(JNIEnv*, jobject o, jclass c){
+    if(c==&prefsClass||c==&editorClass)return !o||prefsjni::type(o)==c;
     if(c==&loaderClass)return !o || o==&applicationLoader;
     if(c==&unityClass)return !o || o==nxPlayerObject();
     if(c==&activityClass || c==&contextClass)return !o || o==nxActivityObject();
@@ -932,6 +935,7 @@ extern "C" void* nxBillingResult(){
 }
 
 static jclass objectType(jobject o){
+    if(auto c=prefsjni::type(o))return c;
     if(binaryName(o))return &classClass;
     if(asField(o))return &fieldClass;
     if(o==&zoneObject)return &zoneClass;
@@ -968,6 +972,8 @@ static jclass objectType(jobject o){
 
 // ─── Instance-method call stubs ───────────────────────────────────────────────
 static jobject s_CallObjectMethodV(JNIEnv*, jobject recv, jmethodID mid, va_list args) {
+    if(auto pref=prefsjni::lookup(recv,methodEntry(mid)))return prefsjni::variadic(*pref,recv,args).l;
+
     // The *Immediate achievement calls hand back a Task, so they arrive here
     // rather than as void calls. Checked before the Unity gate because GPGS is
     // just as common in the cocos2d titles.
@@ -986,6 +992,8 @@ static jobject s_CallObjectMethod(JNIEnv* env, jobject recv, jmethodID mid, ...)
     return r;
 }
 static jobject s_CallObjectMethodA(JNIEnv* env,jobject recv,jmethodID mid,const jvalue* args){
+    if(auto pref=prefsjni::lookup(recv,methodEntry(mid)))return prefsjni::call(*pref,recv,args).l;
+
     if(auto b=methodEntry(mid);b && b->owner==&billBuilder && !strcmp(b->name,"setListener"))
         return args?s_CallObjectMethod(env,recv,mid,args[0].l):nullptr;
     auto e=methodEntry(mid);
@@ -1049,6 +1057,8 @@ static bool offlineSetter(jobject recv,MethodEntry* e,const jvalue* a){
 #include "lilium.inc"
 #include "keyboard.inc"
 static void s_CallVoidMethodV(JNIEnv*, jobject recv, jmethodID mid, va_list args) {
+    if(auto pref=prefsjni::lookup(recv,methodEntry(mid))){prefsjni::variadic(*pref,recv,args);return;}
+
     if(isEdit(methodEntry(mid))){syncEdit(va_arg(args,jobject));return;}
     if(otherInput(methodEntry(mid)))return;
     if(isShow(methodEntry(mid))){
@@ -1100,6 +1110,8 @@ static void s_CallVoidMethod(JNIEnv* env, jobject recv, jmethodID mid, ...) {
     va_end(ap);
 }
 static void s_CallVoidMethodA(JNIEnv* env,jobject recv,jmethodID mid,const jvalue* args){
+    if(auto pref=prefsjni::lookup(recv,methodEntry(mid))){prefsjni::call(*pref,recv,args);return;}
+
     if(isEdit(methodEntry(mid))){syncEdit(args?args[0].l:nullptr);return;}
     if(otherInput(methodEntry(mid)))return;
     if(isShow(methodEntry(mid))){
@@ -1126,6 +1138,8 @@ static void s_CallVoidMethodA(JNIEnv* env,jobject recv,jmethodID mid,const jvalu
     s_CallVoidMethod(env,recv,mid);
 }
 static jboolean s_CallBoolMethodV(JNIEnv*, jobject recv, jmethodID mid, va_list args) {
+    if(auto pref=prefsjni::lookup(recv,methodEntry(mid)))return prefsjni::variadic(*pref,recv,args).z;
+
     if(auto op=methodEntry(mid);op && op->owner==&billClient && !strcmp(op->name,"isReady"))return false;
     if(auto op=methodEntry(mid);op && op->owner==&httpResultClass && !strcmp(op->name,"isError")){
         auto r=jget(recv);return !r || !r->transfer || r->transfer->error!=nullptr;
@@ -1140,6 +1154,8 @@ static jboolean s_CallBoolMethod(JNIEnv* env, jobject recv, jmethodID mid, ...) 
     return r;
 }
 static jboolean s_CallBoolMethodA(JNIEnv* env, jobject recv, jmethodID mid, const jvalue* args){
+    if(auto pref=prefsjni::lookup(recv,methodEntry(mid)))return prefsjni::call(*pref,recv,args).z;
+
     auto e=methodEntry(mid);
     if(e && args && !strcmp(e->name,"equals") && !strcmp(e->sig,"(Ljava/lang/Object;)Z"))
         return s_CallBoolMethod(env,recv,mid,(const char*)args[0].l);
@@ -1224,6 +1240,8 @@ static jint eventIntCore(JNIEnv* env,jobject o,jmethodID m,int axis){
     return 0;
 }
 static jint eventIntV(JNIEnv* env,jobject o,jmethodID m,va_list ap){
+    if(auto pref=prefsjni::lookup(o,methodEntry(m)))return prefsjni::variadic(*pref,o,ap).i;
+
     if(o==&audioService && !strcmp(eventMethod(m),"requestAudioFocus") && strstr(methodEntry(m)->sig,";II)I")){
         auto listener=va_arg(ap,jobject);int stream=va_arg(ap,int);int gain=va_arg(ap,int);
         return focusChange(listener,true,stream,gain);
@@ -1238,6 +1256,8 @@ static jint eventInt(JNIEnv* env,jobject o,jmethodID m,...){
     va_end(ap);return v;
 }
 static jint eventIntA(JNIEnv* env,jobject o,jmethodID m,const jvalue* a){
+    if(auto pref=prefsjni::lookup(o,methodEntry(m)))return prefsjni::call(*pref,o,a).i;
+
     if(a && o==&audioService && !strcmp(eventMethod(m),"requestAudioFocus") && strstr(methodEntry(m)->sig,";II)I"))
         return focusChange(a[0].l,true,a[1].i,a[2].i);
     if(a && o==&audioService && !strcmp(eventMethod(m),"abandonAudioFocus"))return focusChange(a[0].l,false);
@@ -1251,13 +1271,17 @@ static jlong eventLongCore(JNIEnv*,jobject o,jmethodID m){
     if(!strcmp(n,"getEventTimeNano")||!strcmp(n,"getEventTimeNanos"))return e->data.eventMs*1000000;
     return 0;
 }
-static jlong eventLongV(JNIEnv* env,jobject o,jmethodID m,va_list ap){(void)ap;return eventLongCore(env,o,m);}
+static jlong eventLongV(JNIEnv* env,jobject o,jmethodID m,va_list ap){
+    if(auto pref=prefsjni::lookup(o,methodEntry(m)))return prefsjni::variadic(*pref,o,ap).j;
+(void)ap;return eventLongCore(env,o,m);}
 static jlong eventLong(JNIEnv* env,jobject o,jmethodID m,...){
     va_list ap;va_start(ap,m);
     jlong v=eventLongV(env,o,m,ap);
     va_end(ap);return v;
 }
-static jlong eventLongA(JNIEnv* env,jobject o,jmethodID m,const jvalue* a){(void)a;return eventLongCore(env,o,m);}
+static jlong eventLongA(JNIEnv* env,jobject o,jmethodID m,const jvalue* a){
+    if(auto pref=prefsjni::lookup(o,methodEntry(m)))return prefsjni::call(*pref,o,a).j;
+(void)a;return eventLongCore(env,o,m);}
 static jfloat coordinate(jobject o,jmethodID m,int axis){
     if(o==&panelDisplay && !strcmp(eventMethod(m),"getRefreshRate"))return 60.f;
     auto e=eventSlot(o);if(!e)return 0;auto n=eventMethod(m);
@@ -1268,10 +1292,14 @@ static jfloat coordinate(jobject o,jmethodID m,int axis){
     return 0;
 }
 static jfloat eventFloatV(JNIEnv*,jobject o,jmethodID m,va_list ap){
+    if(auto pref=prefsjni::lookup(o,methodEntry(m)))return prefsjni::variadic(*pref,o,ap).f;
+
     return coordinate(o,m,eventSlot(o)&&!strcmp(eventMethod(m),"getAxisValue")?va_arg(ap,int):0);
 }
 static jfloat eventFloat(JNIEnv* env,jobject o,jmethodID m,...){va_list ap;va_start(ap,m);float v=eventFloatV(env,o,m,ap);va_end(ap);return v;}
-static jfloat eventFloatA(JNIEnv*,jobject o,jmethodID m,const jvalue* a){return coordinate(o,m,eventSlot(o)&&a&&!strcmp(eventMethod(m),"getAxisValue")?a[0].i:0);}
+static jfloat eventFloatA(JNIEnv*,jobject o,jmethodID m,const jvalue* a){
+    if(auto pref=prefsjni::lookup(o,methodEntry(m)))return prefsjni::call(*pref,o,a).f;
+return coordinate(o,m,eventSlot(o)&&a&&!strcmp(eventMethod(m),"getAxisValue")?a[0].i:0);}
 // new Scanner(InputStream, charset) wraps the stream's bytes so next() can
 // return them; other constructors stay null (unchanged behavior).
 static bool isScanner(jclass cls,jmethodID mid){

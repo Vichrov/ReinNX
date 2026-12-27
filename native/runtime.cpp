@@ -4,6 +4,8 @@
 #include "unity_scheduling.hpp"
 #include "jni_text.hpp"
 #include "journal_queue.hpp"
+#include "nx_preferences.hpp"
+#include "nx_ui_text.hpp"
 #include "bunker_profile.hpp"
 #include "apk_assets.hpp"
 #include "process_stat.hpp"
@@ -82,7 +84,8 @@ static void reportTiming(){
 }
 static void writeJournal(void*) {
     bool dirty=false;
-    uint64_t priorFlush=armGetSystemTick();
+    uint64_t priorFlush=armGetSystemTick(),prefSync=priorFlush;
+    unsigned prefLog=0;
     for (;;) {
         const bool finishing=journalStop.load();
         JournalLine line{};
@@ -95,6 +98,11 @@ static void writeJournal(void*) {
         if (lost) fprintf(journal,"JOURNAL dropped=%u\n",lost);
         dirty|=batch || lost;
         auto now=armGetSystemTick();
+        if(nxprefs::store.pending() && (finishing||armTicksToNs(now-prefSync)>=500000000)){
+            bool ok=nxprefs::store.flush();
+            if(prefLog<6||finishing){fprintf(journal,"PREFS async flush=%s\n",ok?"ok":"failed");++prefLog;dirty=true;}
+            prefSync=now;
+        }
         bool force=finishing || journalSync.exchange(false);
         if(dirty && (force || armTicksToNs(now-lastJournalSync)>=1000000000)){
             fflush(journal);fsync(fileno(journal));
@@ -121,11 +129,13 @@ const char* gamePath(){return content;}
 const char* journalPath(){return path;}
 void openJournal(){
     mkdir("sdmc:/rein-nx",0777);mkdir("sdmc:/rein-nx/logs",0777);mkdir("sdmc:/rein-nx/save",0777);
+    int prefStatus=nxprefs::store.open("sdmc:/rein-nx/save");
     startTick=armGetSystemTick();
     time_t now=time(nullptr);struct tm t{};localtime_r(&now,&t);char stamp[48];strftime(stamp,sizeof(stamp),"%Y%m%d-%H%M%S",&t);
     snprintf(path,sizeof(path),"sdmc:/rein-nx/logs/run-%s-%08x.log",stamp,(unsigned)startTick);
     static char logBuffer[32768];
     journal=fopen(path,"a");if(journal){setvbuf(journal,logBuffer,_IOFBF,sizeof(logBuffer));
+        fprintf(journal,"PREFS open=%s\n",prefStatus<0?"damaged (read-only)":prefStatus?"restored":"new");
         fprintf(journal,"NRO base=%p SVC hints setPermission=%u map=%u unmap=%u processHandle=%08x\n",_start,unsigned(envIsSyscallHinted(0x73)),unsigned(envIsSyscallHinted(0x77)),unsigned(envIsSyscallHinted(0x78)),envGetOwnProcessHandle());fflush(journal);
         auto rc=threadCreate(&journalWriter,writeJournal,nullptr,nullptr,0x10000,0x2d,-2);
         if (R_SUCCEEDED(rc)) {
@@ -137,7 +147,7 @@ void openJournal(){
     }
 }
 void closeJournal() {
-    if (!journalActive.exchange(false)) return;
+    if (!journalActive.exchange(false)) {if(nxprefs::store.pending())nxprefs::store.flush();return;}
     journalStop.store(true);
     threadWaitForExit(&journalWriter); threadClose(&journalWriter); fclose(journal);
 }
@@ -588,6 +598,18 @@ void nxUnityFrame(uint64_t begin,unsigned idx){
         }else if(!prevWall){compatLogFmt("PERF thread tick unavailable rc=%08x",rc);prevWall=now;}
         unsigned probes=0,hits=0;
         bunker_pad_counts(&probes,&hits);
+        static unsigned lastReport=0;
+        unsigned reads=nxprefs::reads.load(),edits=nxprefs::edits.load();
+        if((!lastReport && reads) || reads+edits>=lastReport+128){
+            compatLogFmt("PREFS reads=%u hits=%u edits=%u submitted=%u",reads,nxprefs::found.load(),edits,nxprefs::submitted.load());
+            lastReport=reads+edits;
+        }
+        static unsigned prevText=0;
+        unsigned translated=nxui::hits.load(std::memory_order_relaxed);
+        if(translated!=prevText){
+            compatLogFmt("UI-TEXT total=%u rich=%u",translated,nxui::tagged.load());
+            prevText=translated;
+        }
         static unsigned prevProbes=0,prevHits=0;
         static uint64_t compilePrev=0,linkPrev=0;
         auto compile=timing::compile.ns.load(std::memory_order_relaxed);
@@ -623,7 +645,7 @@ bool nxContinueUnity(){
     s.focused=running && !focusTransition.exchange(false) && appletGetFocusState()==AppletFocusState_InFocus;
     s.typing=keyboardRelease || nxKeyboardPending();
     const bool leave=s.focused && !s.typing && (padGetButtonsDown(&pad)&HidNpadButton_Plus);
-    if(leave)s.focused=false;
+    if(leave){nxLog("INPUT + exit requested");s.focused=false;}
     if(keyboardRelease)keyboardRelease=(held&HidNpadButton_Plus)!=0;
     HidTouchScreenState state{};
     s.touch=hidGetTouchScreenStates(&state,1)>0 && state.count;

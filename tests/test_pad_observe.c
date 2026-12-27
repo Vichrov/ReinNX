@@ -13,11 +13,34 @@ static int stamp(clockid_t clock, struct timespec *v){
 #include "../native/pad/controller_actions.c"
 #undef clock_gettime
 
-typedef struct {uintptr_t size;void *obj[1];} Array;
+typedef struct {uintptr_t size;void *obj[8];} Array;
 static int enabled_ui=1,scene=1,block,running,start,stop,rayfail;
 static int stub,dead,shown,auto_button,menu,battle;
 static float dummy[4]={1,1,1,1};
 static Array empty,button={1,{&auto_button}},footer={1,{&menu}},presenter={1,{&battle}};
+static int child,skip_array;
+static Array scene_array,views[40];
+static unsigned written_views,barriers;
+static void *type_of(void *o){
+    if(o==&child)return "DerivedButton";
+    if(o==&battle)return "BattleSystemMenuPresenter";
+    if(o==&menu)return "FooterAction";
+    if(o==&auto_button)return "AutoRunButtonAction";
+    return o;
+}
+static _Bool subtype(void *k,void *base,_Bool interfaces){
+    return !strcmp(base,"MonoBehaviour")||(!strcmp(base,"AutoRunButtonAction")&&!strcmp(k,"DerivedButton"));
+}
+static void *allocate(void *k,uintptr_t n){
+    if(skip_array)return NULL;
+    assert(!strcmp(k,"Object")&&n<=8&&written_views<40);
+    views[written_views].size=n;
+    return &views[written_views++];
+}
+static void setref(void *a,void **p,void *o){
+    assert(p>=(void**)&((Array*)a)->obj[0]&&p<(void**)&((Array*)a)->obj[8]);
+    ++barriers;*p=o;
+}
 static void *fake[2],*refs[40];
 static unsigned retained,queries,methods,fields;
 static void *domain(void){return &stub;}
@@ -58,6 +81,7 @@ static void *dispatch(Method *m,void *obj,void **args,void **exception){
     if(!strcmp(name,"FindObjectsOfType")){
         const char *kind=args[0];
         ++queries;
+        if(!strcmp(kind,"MonoBehaviour"))return &scene_array;
         if(!strcmp(kind,"AutoRunButtonAction"))return &button;
         if(shown==PAD_SCREEN_BATTLE && !strcmp(kind,"BattleSystemMenuPresenter"))return &presenter;
         if(shown==PAD_SCREEN_MENUS && !strcmp(kind,"FooterAction"))return &footer;
@@ -100,6 +124,36 @@ int main(void){
     observing=0;shown=PAD_SCREEN_FIELD;assert(instances(ns,"FooterAction")==&empty && queries==before+3);
     shown=PAD_SCREEN_BATTLE;assert(bunker_pad_begin(1,&s) && s.screen==PAD_SCREEN_BATTLE);
     bunker_pad_frame(NULL,1);assert(!retained && !now.scanned_at);
+    // A real press used to do six independent scene walks even before
+    // the action. Compare the exact observations, with an empty result,
+    // a derived type, and an object appearing on the following poll.
+    shown=PAD_SCREEN_FIELD;before=queries;
+    assert(bunker_pad_begin(1,&s)&&s.screen==PAD_SCREEN_FIELD);
+    unsigned old_queries=queries-before;
+    bunker_pad_frame(NULL,1);assert(!retained && old_queries>1);
+    api.object_get_class=type_of;
+    snap.base="MonoBehaviour";snap.array_new=allocate;snap.write=setref;snap.subclass=subtype;
+    scene_array=(Array){2,{&child,&auto_button}};
+    before=queries;assert(bunker_pad_begin(1,&s)&&s.screen==PAD_SCREEN_FIELD);
+    Array *r=instances("Dark.View.HeadUpDisplay.Menu","AutoRunButtonAction");
+    assert(r && r->size==2 && r->obj[0]==&child && r->obj[1]==&auto_button);
+    assert(bunker_pad_press_objects("Dark.View.HeadUpDisplay.Menu","AutoRunButtonAction")==r);
+    assert(barriers==2 && queries==before+1);
+    bunker_pad_end_poll();bunker_pad_frame(NULL,1);assert(!retained);
+    scene_array=(Array){1,{&battle}};
+    assert(bunker_pad_begin(1,&s)&&s.screen==PAD_SCREEN_BATTLE);
+    assert(queries==before+2);bunker_pad_frame(NULL,1);assert(!retained);
+    scene_array=(Array){1,{&menu}};
+    assert(bunker_pad_begin(1,&s)&&s.screen==PAD_SCREEN_MENUS);
+    bunker_pad_end_poll();bunker_pad_end_poll();bunker_pad_frame(NULL,1);assert(!retained);
+    skip_array=1;shown=PAD_SCREEN_FIELD;
+    assert(bunker_pad_begin(1,&s)&&s.screen==PAD_SCREEN_FIELD);
+    bunker_pad_frame(NULL,1);assert(!retained);skip_array=0;
+    scene_array.size=SNAP_OBJECTS+1;
+    assert(bunker_pad_begin(1,&s)&&s.screen==PAD_SCREEN_FIELD && snap.oversize);
+    bunker_pad_frame(NULL,1);assert(!retained && !snap.oversize);
+    snap.base=NULL;api.object_get_class=same;
+    printf("PASS button edge field look: typed searches=%u batched=1, subclass order, barriers, new screens, bounds, release\n",old_queries);
     // The fallback needs valid native handles. No unresolved API is invoked.
     finds.strong=NULL;observing=1;before=queries;
     instances(ns,"FooterAction");instances(ns,"FooterAction");assert(queries==before+2 && !retained);

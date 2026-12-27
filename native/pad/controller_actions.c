@@ -162,7 +162,9 @@ static Observation seen[16];
 static unsigned searches,reuses;
 static int observing,cache_off;
 static void *item(void *array, uintptr_t i);
+#include "press_snapshot.inc"
 void bunker_pad_forget(void){
+    snapshot_end();snap.oversize=0;
     for(size_t i=0;i<sizeof seen/sizeof *seen;i++){
         if(seen[i].handle)finds.release(seen[i].handle);
         seen[i]=(Observation){0};
@@ -199,7 +201,8 @@ static void *instances(const char *ns, const char *name) {
         void *last=finds.target(slot->handle);
         if(still_present(last)){++reuses;return last;}
     }
-    void *result=NULL,*type=as_type(klass(ns,name));
+    void *result=bunker_pad_press_objects(ns,name);
+    void *type=result?NULL:as_type(klass(ns,name));
     if(type){
         ++searches;
         invoke(klass("UnityEngine","Object"), NULL, "FindObjectsOfType", 1, (void *[]){type}, &result);
@@ -1112,6 +1115,7 @@ void bunker_pad_frame(void *system, int covered) {
     if (!prepared) return;
     atomic_store(&ready, 1);
     frame(system, covered);
+    snapshot_end();
     event_system = NULL;
 }
 void bunker_pad_prepare(void *(*resolve)(const char *)) {
@@ -1129,6 +1133,10 @@ void bunker_pad_prepare(void *(*resolve)(const char *)) {
     *(void **)&handles.target = resolve("il2cpp_gchandle_get_target");
     *(void **)&handles.release = resolve("il2cpp_gchandle_free");
     if (!handles.weak || !handles.target || !handles.release) return;
+    *(void **)&snap.array_new=resolve("il2cpp_array_new");
+    *(void **)&snap.subclass=resolve("il2cpp_class_is_subclass_of");
+    *(void **)&snap.write=resolve("il2cpp_gc_wbarrier_set_field");
+    snap.base=klass("UnityEngine","MonoBehaviour");
     *(void **)&finds.strong=resolve("il2cpp_gchandle_new");
     finds.target=handles.target;finds.release=handles.release;
     void *obj=klass("UnityEngine","Object");
@@ -1139,6 +1147,7 @@ void bunker_pad_prepare(void *(*resolve)(const char *)) {
 // Switch calls this before routing a sample, on the same thread as bunker_pad_frame.
 // Resolve the live system every time. Never carry its pointer through a collection.
 void *bunker_pad_begin(int refresh, BunkerPadState *out) {
+    snapshot_begin(refresh);
     if (!prepared) return NULL;
     static void *systems;
     if (!systems) systems = klass("UnityEngine.EventSystems","EventSystem");

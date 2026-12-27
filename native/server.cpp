@@ -517,6 +517,8 @@ bool serverStart(const std::string& root,int httpPort,int grpcPort,const std::st
     catch(...){stopWorkers(*s);nxLog("SERVER thread allocation failed");return false;}
     server=std::move(s);nxLog("SERVER loopback HTTP="+std::to_string(httpPort)+" h2c="+std::to_string(grpcPort));return true;
 }
+// Quiesce worker threads without tearing down APB while the guest is mapped.
+void serverQuiesce(){if(server)stopWorkers(*server);}
 void serverStop(){if(!server)return;stopWorkers(*server);server.reset();}
 bool serverHealth(int port){
     int c=socket(AF_INET,SOCK_STREAM,0);if(c<0)return false;timeout(c);

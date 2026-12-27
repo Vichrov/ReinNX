@@ -1,3 +1,4 @@
+#include "nx_exit.hpp"
 #include "diagnostics.hpp"
 #include "guest_keys.hpp"
 #include "gc_threads.hpp"
@@ -237,7 +238,7 @@ void monitor(void*) {
                 if (!(padGetButtons(&pad) & HidNpadButton_Plus)) plusSince = 0;
                 else if (!plusSince) plusSince = now;
                 else if (armTicksToNs(now - plusSince) >= 2 * second && lastTick.load() == tick && watching.load()) {
-                    Line line; line.add("EXIT requested with + during stall\n"); append(line); svcExitProcess();
+                    Line line; line.add("EXIT requested with + during stall\n"); append(line); nxexit::finish();
                 }
             }
         }

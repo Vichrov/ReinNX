@@ -66,5 +66,15 @@ int main(){
     assert(second);
     cache.insert(first);cache.insert(second);
     assert(cache.contains(first)&&cache.contains(second));
+    MethodCache mixed;
+    const void* methods[192];
+    for(unsigned i=0;i<192;++i)methods[i]=reinterpret_cast<const void*>(uintptr_t(0x70000000u+i*64));
+    unsigned hits=0;
+    for(unsigned n=0;n<20;++n)for(auto& method:methods){
+        if(mixed.contains(method))++hits;
+        else mixed.insert(method);
+    }
+    assert(hits>3000);
+    std::printf("Mixed metadata lookups: %u hits / 3840\n",hits);
     std::puts("Unity scheduling, scene sampling and metadata cache passed");
 }

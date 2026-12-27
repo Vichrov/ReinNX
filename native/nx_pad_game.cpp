@@ -170,7 +170,21 @@ void poll(Sample sample,Resolve resolve,int w,int h){
     }
     port.usable=resolve && initialized;
     if(port.usable && port.deferred)port.cancel();
+    const auto at=GetTickCount64();
+    unsigned n0,h0; bunker_pad_counts(&n0,&h0);
     Marker marker=pad.frame(sample,port);
+    // Also end the query scope on touch, keyboard and early return paths.
+    bunker_pad_end_poll();
+    const auto took=GetTickCount64()-at;
+    static uint64_t after=0;
+    if(took>=33 && at>=after){
+        unsigned n,h,b,v,largest,rejected;
+        bunker_pad_counts(&n,&h);
+        bunker_pad_snapshot_counts(&b,&v,&largest,&rejected);
+        compatLogFmt("PAD slow ms=%llu held=%x screen=%d scans=%u reused=%u batches=%u views=%u maxObjects=%u fallback=%u",
+          (unsigned long long)took,sample.buttons,port.lastScreen,n-n0,h-h0,b,v,largest,rejected);
+        after=at+750;
+    }
     port.system=nullptr;
     reticle.store(pack(marker),std::memory_order_relaxed);
 }

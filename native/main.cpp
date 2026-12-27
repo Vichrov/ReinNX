@@ -10,6 +10,7 @@
 #include "diagnostics.hpp"
 #include "net_abi.hpp"
 #include "server.hpp"
+#include "nx_exit.hpp"
 
 namespace {
 PadState pad;
@@ -74,7 +75,10 @@ bool launch(bool sockets, std::string& status) {
     auto stackRc=svcGetInfo(&stack,InfoType_StackRegionSize,CUR_PROCESS_HANDLE,0);
     nxLog("VA aslr_bytes="+std::to_string(aslr)+" stack_region_bytes="+std::to_string(stack)+
           " rc="+std::to_string(aslrRc)+"/"+std::to_string(stackRc));
-    const auto settings=readSettings();
+    auto settings=readSettings();
+    if(FILE* opt=fopen("sdmc:/rein-nx/540p.flag","rb")){
+        fclose(opt);settings.width=960;
+    }
     setRenderLimit(settings.fps);
     setRenderSize(settings.width,settings.width==1280?720:540);
     nxLog("BOOT direct Unity launch "+std::to_string(settings.width)+" wide, "+std::to_string(settings.fps)+" FPS");
@@ -132,10 +136,11 @@ int main(int,char**) {
     }
     nxLog("RESULT "+status);
     if (!ok && !guestAttempted()) reportFailure(status);
+    if(guestAttempted()){serverQuiesce();nxLog("EXIT Horizon request, server drained");}
     nxLog("EXIT");
     startupdiag::close();
     closeJournal();
-    if (guestAttempted()) svcExitProcess();
+    if (guestAttempted()) nxexit::finish();
     serverStop();
     if (sockets) socketExit();
     SDL_Quit();

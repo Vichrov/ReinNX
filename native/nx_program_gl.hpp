@@ -23,27 +23,36 @@ static void bytes(Sha256Context& ctx,const void* p,uint32_t len){
     if(len)sha256ContextUpdate(&ctx,p,len);
 }
 static bool init(){
-    if(!access("sdmc:/rein-nx/shader-cache.off",F_OK))return false;
+    if(!access("sdmc:/rein-nx/shader-cache.off",F_OK)){compatLogFmt("GLCACHE disabled by flag");return false;}
     context=eglGetCurrentContext();
-    if(context==EGL_NO_CONTEXT)return false;
+    if(context==EGL_NO_CONTEXT){compatLogFmt("GLCACHE no EGL context");return false;}
     const auto* version=(const char*)glGetString(GL_VERSION);
-    if(!version || !std::strstr(version,"OpenGL ES 3."))return false;
+    // Program binaries are core in GLES 3 and desktop OpenGL 4.1.
+    // The version, formats and renderer are all part of the driver key.
+    int major=0,minor=0;
+    bool desktop=version && std::sscanf(version,"%d.%d",&major,&minor)==2 &&
+                 (major>4 || (major==4 && minor>=1));
+    if(!version || (!std::strstr(version,"OpenGL ES 3.")&&!desktop)){
+        compatLogFmt("GLCACHE unsupported GL version=%s",version?version:"none");return false;
+    }
     glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS,&numFormats);
-    if(numFormats<1||numFormats>16)return false;
+    if(numFormats<1||numFormats>16){
+        compatLogFmt("GLCACHE unsupported binaryFormats=%d GL=%s",numFormats,version);return false;
+    }
     glGetIntegerv(GL_PROGRAM_BINARY_FORMATS,formats);
     Sha256Context sha;
     sha256ContextCreate(&sha);
     for(GLenum k : {GL_VENDOR,GL_RENDERER,GL_VERSION,GL_SHADING_LANGUAGE_VERSION}){
         auto v=(const char*)glGetString(k);
-        if(!v)return false;
+        if(!v){compatLogFmt("GLCACHE missing driver string=%x",k);return false;}
         bytes(sha,v,std::strlen(v));
     }
     bytes(sha,formats,numFormats*sizeof(GLint));
     sha256ContextGetHash(&sha,driver.bytes);
     if(!store.open("sdmc:/rein-nx/gles-v1.idx","sdmc:/rein-nx/gles-v1.bin")){
-        store.close();return false;
+        store.close();compatLogFmt("GLCACHE SD index or data unavailable");return false;
     }
-    compatLogFmt("GLCACHE GLES=%s binaryFormats=%d entries=%u",version,numFormats,store.entries());
+    compatLogFmt("GLCACHE GL=%s binaryFormats=%d entries=%u",version,numFormats,store.entries());
     return true;
 }
 static bool enabled(){
@@ -53,7 +62,6 @@ static bool enabled(){
     if(owner.compare_exchange_strong(empty,self)){
         if(!init()){
             disabled.store(true);
-            compatLogFmt("GLCACHE off (flag, no supported GLES binary format, or SD unavailable)");
             return false;
         }
     }else if(empty!=self||context!=eglGetCurrentContext()){

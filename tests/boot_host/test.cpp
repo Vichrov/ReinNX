@@ -51,6 +51,7 @@ bool serverStart(const std::string& root,int h,int g,const std::string& save){
     assert(!lan && h==8080 && g==8003);events+='B';return true;
 }
 bool serverHealth(int){return healthy;}
+void serverQuiesce(){events+='Q';}
 void serverStop(){events+='X';}
 bool guestAttempted(){return attempt;}
 void setRenderSize(unsigned w,unsigned h){width=w;height=h;}
@@ -70,13 +71,17 @@ void settings(int slot,unsigned seq,unsigned w,bool broken){
 int main(){
     assert(!fs::exists("sdmc:"));
     fs::create_directories("sdmc:/rein-nx/content/server");
-    run("JSUCE");assert(width==1280 && height==720 && fps==30 && !probes);
+    run("JSUQCE");assert(width==1280 && height==720 && fps==30 && !probes);
+    std::ofstream("sdmc:/rein-nx/540p.flag").close();
+    run("JSUQCE");assert(width==960 && height==540 && fps==30);
+    fs::remove("sdmc:/rein-nx/540p.flag");
+    run("JSUQCE");assert(width==1280 && height==720 && fps==30);
     std::ofstream("sdmc:/rein-nx/content/server/player.seed")<<"seed";
     settings(1,1,960,false);settings(0,2,1280,true);
-    run("JSBUCE");assert(width==960 && height==540 && fps==60 && !probes);
+    run("JSBUQCE");assert(width==960 && height==540 && fps==60 && !probes);
     healthy=false;run("JSB!CEX");
     std::ofstream("sdmc:/rein-nx/bunker-host.txt")<<"192.168.1.2\r\n";
-    run("JSUCE");assert(probes==3);
+    run("JSUQCE");assert(probes==3);
     std::ofstream("sdmc:/rein-nx/bunker-host.txt")<<"invalid";
     run("JS!CEX");
     romOK=false;run("J!CEX");

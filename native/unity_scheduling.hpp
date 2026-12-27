@@ -20,10 +20,10 @@ struct Phase {
 // of alternating callbacks should not evict each other on every invocation.
 // Thread-local native metadata pointers are never managed references.
 struct MethodCache {
-    const void* entries[32][2]{};
+    const void* entries[128][2]{};
     static unsigned bucket(const void* method){
         auto key=reinterpret_cast<std::uintptr_t>(method)>>3;
-        return unsigned(key^(key>>5)^(key>>10))&31u;
+        return unsigned(key^(key>>7)^(key>>14))&127u;
     }
     bool contains(const void* method) const {
         const auto& row=entries[bucket(method)];

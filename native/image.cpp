@@ -3,6 +3,9 @@
 #include "image.hpp"
 #include "liveness_storage.hpp"
 #include "nx_material.hpp"
+#ifdef __SWITCH__
+#include "nx_ui_dispatch.hpp"
+#endif
 #include <elf.h>
 #include <algorithm>
 #include <atomic>
@@ -625,6 +628,12 @@ bool Group::link(const std::vector<std::string>& roots) {
                 log(nxlive::install(m->memory.write,h.p_memsz) ? "LIVENESS storage enabled (8+2 MiB)" : "LIVENESS original (layout mismatch)");
                 unsigned n=nxTraceTitle(m->memory.write,m->base(),h.p_memsz);
                 log("TITLE trace sites="+std::to_string(n));
+                int labels=nxui::install(m->memory.write,m->base(),h.p_memsz,m->memory.size,[&](const char* key){
+                    auto it=m->exports.find(key);
+                    return it==m->exports.end()?uintptr_t(0):it->second;
+                });
+                log(labels>0?"UI-TEXT active sites=3 entries="+std::to_string(labels):
+                    labels?"UI-TEXT skipped (layout or ABI mismatch)":"UI-TEXT off (no compatible overlay)");
             }
         }
 #endif

@@ -2,7 +2,7 @@ name: Build ReinNX
 on:
   workflow_dispatch:
   push:
-    branches: [main, feat/translations, fix/battle-allocator, test/offline-server-064, test/perf-064-rc3]
+    branches: [main, feat/translations, fix/battle-allocator, test/offline-server-064, test/perf-064-rc3, test/input-064-rc4]
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -23,6 +23,7 @@ jobs:
         run: |
           python3 tests/check_nro.py dist/rein-nx.nro dist/romfs
           bash tests/test_boot.sh
+          bash tests/test_input_runtime.sh
           c++ -std=c++17 -O2 -Inative tests/test_octo_stat.cpp -o /tmp/stat-test && /tmp/stat-test
           c++ -O2 -Inative tests/test_apb_poll.cpp -o /tmp/test-poll && /tmp/test-poll
           c++ -std=c++17 -O2 -pthread -Inative tests/test_liveness.cpp -o /tmp/live && /tmp/live
@@ -98,7 +99,7 @@ jobs:
         run: |
           REIN_SERVER_ONLY=1 bash tests/run_host.sh
   windows:
-    if: github.ref != 'refs/heads/fix/battle-allocator' && github.ref != 'refs/heads/test/offline-server-064' && github.ref != 'refs/heads/test/perf-064-rc3'
+    if: github.ref != 'refs/heads/fix/battle-allocator' && github.ref != 'refs/heads/test/offline-server-064' && github.ref != 'refs/heads/test/perf-064-rc3' && github.ref != 'refs/heads/test/input-064-rc4'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

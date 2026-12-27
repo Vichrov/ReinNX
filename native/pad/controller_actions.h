@@ -38,3 +38,7 @@ void bunker_pad_forget(void);
 void bunker_pad_cache(int enabled);
 void bunker_pad_counts(unsigned *lookups,unsigned *hits);
 void *bunker_pad_observe_choices(void);
+
+void *bunker_pad_press_objects(const char *ns,const char *name);
+void bunker_pad_end_poll(void);
+void bunker_pad_snapshot_counts(unsigned *walks,unsigned *views,unsigned *largest,unsigned *reject);

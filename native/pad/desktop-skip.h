@@ -44,6 +44,7 @@ static bool call(P cls,P instance,const char *name,std::initializer_list<P> args
 }
 // Only the one-argument System.Type overload is present in the supported client.
 static P objects(const char *ns,const char *name){
+    if(P a=bunker_pad_press_objects(ns,name))return a;
     P cls=type(ns,name), result=nullptr;
     static P base=type("UnityEngine","Object");
     P t=cls?il2cpp_type_get_object(il2cpp_class_get_type(cls)):nullptr;

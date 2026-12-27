@@ -1,5 +1,16 @@
 # ReinNX development builds
 
+## 0.6.4-rc4 — Input, preferences and UI text test
+
+- Implement typed JNI SharedPreferences including independent editors, apply, commit and deletion. Persist the actual selections to two rotating `rein-nx/save/unity-prefs-*.bin` slots. An unreadable pair stays protected. Answers discarded by earlier builds must be entered once. The existing APB save files have separate names and ownership.
+- Drain local server workers and the log writer on normal Plus exit. Request applet termination via Horizon before the fallback process exit. The expected destination in application mode is HOME.
+- Batch button-edge scene lookups through one ordered MonoBehaviour query. Use GC handles and managed arrays, check object visibility and hit-test the focused button. Discard the batch after each poll. Large scenes and unsupported types keep typed search. For comparison, `rein-nx/pad-cache.off` disables the batch and observations.
+- Increase the per-thread Unity method cache to 256 slots. Report slow input polls, preference counts, text matches and specific GL cache failures. Check desktop GL 4.1+ binary support as well as GLES 3. No assumption that the device advertises a usable binary format.
+- Optional performance test. An empty `rein-nx/540p.flag` requests 960×540 on the next launch without writing the game's graphics settings. Remove it to use the previous render dimensions.
+- An optional `rein-nx/ui-extra.tsv` links English text fingerprints to the installed Setup master translations. Exact visible spans may also have supplemental translations. Hooks require the checked 3.7.1 layout and an eligible language. Rich text tags and links stay intact. Removing the TSV restores the rc3 text path. Images, videos and unmatched text stay unchanged.
+- Create a private index with `python3 tools/ui_overlay.py /path/to/en/master ui-extra.tsv --language ru --extra supplement.json`. The JSON maps complete visible English runs to plain translated runs. Build with `make ICON=/path/to/private-256x256.jpg` for a personal hbmenu icon. Do not commit proprietary assets.
+- Host checks include `bash tests/test_input_runtime.sh`, `bash tests/test_boot.sh` and `bash tests/test_gamepad.sh`. The optional AArch64 Linux check in `tests/test_ui_sites.cpp` uses the caller's original libil2cpp.so and a synthetic return sequence. Hardware testing is pending.
+
 ## 0.6.4-rc3 — Switch performance test
 
 - Keep the rc2 offline server, save format, translations, controls and Setup output. Replace only `switch/rein-nx/rein-nx.nro`. Keep your previous NRO and back up your saves before testing.
