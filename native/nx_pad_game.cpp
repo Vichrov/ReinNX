@@ -116,6 +116,7 @@ struct Port {
             if(!resolve(full)){compatLogFmt("PAD unavailable export=%s",full);return false;}
         }
         if(!il2cpp_domain_get() || !type("UnityEngine.EventSystems","EventSystem"))return false;
+        bunker_pad_perf(!nxperf::comparison);
         bunker_pad_prepare(resolve);
         compatLogFmt("PAD IL2CPP ready field=%d camera=%d battle=%d buttons=%d",
             type("Dark.Animation","ActorControllerWithGesturePan")!=nullptr,
@@ -172,6 +173,8 @@ void poll(Sample sample,Resolve resolve,int w,int h){
     if(port.usable && port.deferred)port.cancel();
     const auto at=GetTickCount64();
     unsigned n0,h0; bunker_pad_counts(&n0,&h0);
+    const auto find0=typedMs+bunker_pad_lookup_ms(), extra0=typedScans, ray0=raycasts;
+    unsigned b0,v0,max0,fail0;bunker_pad_snapshot_counts(&b0,&v0,&max0,&fail0);
     Marker marker=pad.frame(sample,port);
     // Also end the query scope on touch, keyboard and early return paths.
     bunker_pad_end_poll();
@@ -181,8 +184,9 @@ void poll(Sample sample,Resolve resolve,int w,int h){
         unsigned n,h,b,v,largest,rejected;
         bunker_pad_counts(&n,&h);
         bunker_pad_snapshot_counts(&b,&v,&largest,&rejected);
-        compatLogFmt("PAD slow ms=%llu held=%x screen=%d scans=%u reused=%u batches=%u views=%u maxObjects=%u fallback=%u",
-          (unsigned long long)took,sample.buttons,port.lastScreen,n-n0,h-h0,b,v,largest,rejected);
+        compatLogFmt("PAD slow ms=%llu held=%x screen=%d scans=%u reused=%u batches=%u views=%u maxObjects=%u fallback=%u extra=%u find_ms=%u rays=%u",
+          (unsigned long long)took,sample.buttons,port.lastScreen,n-n0,h-h0,b-b0,v-v0,largest,rejected-fail0,
+          typedScans-extra0,typedMs+bunker_pad_lookup_ms()-find0,raycasts-ray0);
         after=at+750;
     }
     port.system=nullptr;

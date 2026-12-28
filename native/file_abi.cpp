@@ -5,6 +5,7 @@
 #ifdef __SWITCH__
 #include "process_stat.hpp"
 #include "timing.hpp"
+#include "frame_cost.hpp"
 #include "vm_abi.hpp"
 #include <sys/iosupport.h>
 #endif
@@ -107,7 +108,7 @@ std::string path(const char* raw){
         host.insert(sizeof(ilCache)-1,"-bunker");
     return bunker::path(host.c_str());
 }
-std::string readPath(const char* name){
+static std::string resolveRead(const char* name,struct stat* first,bool* valid){
     if(name && !std::strncmp(name,"/sys/devices/system/cpu/",24)){
         auto file=processstat::snapshot(name);
         if(!file.empty())return file;
@@ -131,11 +132,16 @@ std::string readPath(const char* name){
     std::string resident;
     if(apkassets::resident(base,local.c_str()+sizeof(base),resident))return resident;
     struct stat st{};
-    if(!stat(local.c_str(),&st) || (errno!=ENOENT && errno!=ENOTDIR))return local;
+    if(!stat(local.c_str(),&st)){
+        if(first && valid){*first=st;*valid=true;}
+        return local;
+    }
+    if(errno!=ENOENT && errno!=ENOTDIR)return local;
     std::string cached;
     if(FILE* f=apkassets::open(base,local.c_str()+sizeof(base),cached)){std::fclose(f);return cached;}
     return local;
 }
+std::string readPath(const char* name){return resolveRead(name,nullptr,nullptr);}
 namespace {
 // Bionic arm64 uses the asm-generic kernel stat ABI. Newlib has different
 // offsets even for st_mode and st_size.
@@ -181,16 +187,37 @@ int statByName(const char* name,struct stat& st,std::string* resolved=nullptr){
     // Includes resolution of APK, loose and negative paths plus the final
     // stat. Overlaps assets/zip counters and does not include ordinary reads.
     timing::Scope track{timing::pathStat};
+    struct MainStat {
+        uint64_t start;
+        ~MainStat(){if(nxperf::player)nxperf::local.stats.add(armGetSystemTick()-start);}
+    } measured{track.start};
 #endif
-    auto local=readPath(name);
+    bool direct=false;
+    auto local=resolveRead(name,&st,&direct);
+#ifdef __SWITCH__
+    if(direct && !nxperf::comparison){
+        if(resolved)*resolved=std::move(local);
+        return 0;
+    }
+#endif
     if(dataAncestor(local)){
         st={};st.st_mode=S_IFDIR|0555;st.st_nlink=2;
         if(resolved)*resolved=local;
         return 0;
     }
     bool hit=false;
-    int rc=octoStats.lookup(local,st,hit,apkassets::assetStat);
+    int rc=octoStats.lookup(local,st,hit,[](const std::string& p,struct stat& out){
+#ifdef __SWITCH__
+        // Paths in the writable cache cannot be in the APK asset catalog.
+        if(!nxperf::comparison && p.compare(0,sizeof("sdmc:/rein-nx/save/octo/")-1,"sdmc:/rein-nx/save/octo/")==0)
+            return ::stat(p.c_str(),&out);
+#endif
+        return apkassets::assetStat(p,out);
+    });
     int err=errno;
+#ifdef __SWITCH__
+    if(hit && nxperf::player)++nxperf::local.hits;
+#endif
     if(under(local.c_str(),"sdmc:/rein-nx/save/octo/v1")){
         static std::atomic<unsigned> probes{},hits{},errors{};
         if(hit)++hits;

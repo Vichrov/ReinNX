@@ -145,7 +145,8 @@ static struct Scanning {
 // The objects of each kind that may be controls, into list when given, and a print of which they are.
 // Only gathered here: which are live and the size of a control is asked as each is tested (testSome),
 // within its budget.
-static void gatherInto(std::vector<Candidate> *list,uint64_t &print){
+static void gatherInto(std::vector<Candidate> *list,uint64_t &print,bool backOnly=false){
+    bunker_pad_batch_ui();
     print=0;
     auto add=[&](P array,Kind kind){
         if(list==&scanning.candidates && !pendingRoots.retain(array))return;
@@ -157,6 +158,7 @@ static void gatherInto(std::vector<Candidate> *list,uint64_t &print){
     };
     add(all("Dark.View.UserInterface.Parts","DarkButton"),Tap);
     add(all("Adam.Framework.FrontEnd.UserInterface","EventSystemGestureDetector"),Gesture);
+    if(backOnly)return;
     add(all("Dark.View.Title","TitleScreen"),Screen);
     add(all("UnityEngine.UI","Selectable"),Click);
 }
@@ -172,6 +174,7 @@ static void gather(){
     scanning.changes=changes;
     scanning.startedAt=GetTickCount64();
     pendingRoots.clear();
+    bunker_pad_batch_ui();
     findHiddenPrompts();
     gatherInto(&list,scanning.objects);
 }
@@ -273,7 +276,18 @@ static bool scanSome(double budgetMs){
     int w=0,h=0;
     screenSize(w,h);
     if(!w || !h)return false;
-    if(!scanning.active)gather();
+    if(!scanning.active){
+        auto begin=GetTickCount64();
+        gather();
+        // Gathering itself can consume the whole background/routing slice.
+        // Leave candidates rooted and do not spend a second slice this poll.
+        if(!nxperf::comparison){
+            double spent=double(GetTickCount64()-begin);
+            scanning.spentMs+=spent;
+            if(spent>=budgetMs)return false;
+            budgetMs-=spent;
+        }
+    }
     if(!testSome(w,h,budgetMs))return false;
     finish(w,h);
     return true;
@@ -409,7 +423,7 @@ static bool findBackArrow(Item &out){
     if(!w || !h || !test.init())return false;
     std::vector<Candidate> list;
     uint64_t print=0;
-    gatherInto(&list,print);
+    gatherInto(&list,print,!nxperf::comparison);
     for(auto &candidate:list){
         float position[2];
         if((candidate.kind!=Tap && candidate.kind!=Gesture) || nameOf(candidate.object)!="back_button")continue;
@@ -489,6 +503,7 @@ static P rayFront(HitTest &test,float x,float y){
     float pos[2]={x,y};
     int count=0,index=0;
     P hit=nullptr;
+    ++raycasts;
     if(!call(classOf(test.pointer),test.pointer,"set_position",{pos}) ||
        !call(classOf(test.system),test.system,"RaycastAll",{test.pointer,test.results}) ||
        !value(get(test.results,"get_Count"),count) || !count || !value(get(test.results,"get_Item",{&index}),hit))return nullptr;
@@ -603,6 +618,7 @@ static bool battlePaused(){
 // battlePaused().
 PAD_EXPORT int DesktopPadFocus(int direction,int confirm,int field,const float *from,float *out){
     using namespace desktop_focus;
+    bool backHandled=false;
     const bool back=(confirm&2)!=0;  // B, on the frame it went down
     confirm&=1;
     if(field && !(field==2?battlePaused():fieldPaused())){cancelPress();focus.set(nullptr,true);retryDirection=0;waitingDirection=0;return 0;}
@@ -610,6 +626,13 @@ PAD_EXPORT int DesktopPadFocus(int direction,int confirm,int field,const float *
     int w=0,h=0;
     screenSize(w,h);
     if(!w || !h)return 0;
+    // Back has a self-contained, live raycast. Do not start a background
+    // menu scan just before leaving that menu. Keep the dialog fallback.
+    if(!nxperf::comparison && back && !direction && !confirm && !holding){
+        Item arrow{};
+        if(findBackArrow(arrow)){pressBackArrow(arrow);return 4;}
+        backHandled=true;
+    }
     // A (only as it goes down: holding it is no new question) on a stale look looks at once. A move on a
     // stale look waits for one, as does the move after a scroll once the list has moved.
     const auto rest=[]{return GetTickCount64()+std::max<ULONGLONG>(250,ULONGLONG(9*scanning.spentMs));};
@@ -634,7 +657,8 @@ PAD_EXPORT int DesktopPadFocus(int direction,int confirm,int field,const float *
     }
     const bool pressed=direction || (confirm && !holding);
     uint64_t objects=0;
-    if(pressed && !checked && !recheck)gatherInto(nullptr,objects);
+    if(pressed && !checked && !recheck && (nxperf::comparison || scanning.fresh(now) || scanning.active))
+        gatherInto(nullptr,objects);
     const bool current=checked || (!recheck && pressed && scanning.fresh(now) && objects==scanning.foundObjects);
     if(pressed && !current){
         scanning.done=false;  // stale: no press uses it again
@@ -646,7 +670,7 @@ PAD_EXPORT int DesktopPadFocus(int direction,int confirm,int field,const float *
     }
     if(direction && !current){waitingDirection=direction;direction=0;}
     const bool waiting=waitingDirection || (retryDirection && now>=retryAt);
-    if(!checked && (!scanning.fresh(now) || !waiting)){
+    if(!checked && !backHandled && (!scanning.fresh(now) || !waiting)){
         if(waiting && scanning.active && scanning.changes!=changes)scanning.active=false;  // begun before a scroll
         if(waiting || scanning.active || now>=scanAt)
             if(scanSome(waiting?12:1.5))scanAt=rest();
@@ -654,7 +678,7 @@ PAD_EXPORT int DesktopPadFocus(int direction,int confirm,int field,const float *
     if(!direction && waitingDirection && scanning.fresh(now)){direction=waitingDirection;waitingDirection=0;}
     // B on a page: its header's back arrow, where a finger would go back. Some pages (the Menu screen)
     // ignore the Android back key that Bunker sends. Dialogs cover the arrow and keep Bunker's back.
-    if(back){
+    if(back && !backHandled){
         Item arrow{};
         if(findBackArrow(arrow)){pressBackArrow(arrow);return 4;}
     }

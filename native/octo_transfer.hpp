@@ -22,15 +22,16 @@ struct Stream {
         mbedtls_md5_free(&hash);
     }
 };
-// Advance on isComplete polls. Keep the read bounded and release descriptors
-// and digest state on every terminal path, including cancellation.
-struct Result {
-    std::unique_ptr<Stream> io;
+// This value can be published independently of the stream and digest.
+struct Progress {
     int length=0,written=0,status=0;
     bool complete=false,ioError=false;
     const char* error=nullptr;
     const char* code=nullptr;
     char md5[33]{};
+};
+struct Result : Progress {
+    std::unique_ptr<Stream> io;
     void fail(int http,const char* why,bool disk=true){
         if(complete)return;
         status=http;error=why;ioError=disk;
@@ -67,12 +68,17 @@ struct Result {
     }
     void step(){
         if(complete || !io)return;
-        auto& s=*io;
         std::vector<unsigned char> data(std::min(262144,length-written));
-        if(!data.empty()){
-            size_t n=data.size();
-            if(fread(data.data(),1,n,s.src)!=n || fwrite(data.data(),1,n,s.dst)!=n ||
-               mbedtls_md5_update_ret(&s.hash,data.data(),n)){
+        advance(data.data(),data.size(),[]{return true;});
+    }
+    template<class Commit>
+    void advance(unsigned char* data,size_t capacity,Commit reserve){
+        if(complete || !io)return;
+        auto& s=*io;
+        const size_t n=std::min(capacity,size_t(length-written));
+        if(n){
+            if(fread(data,1,n,s.src)!=n || fwrite(data,1,n,s.dst)!=n ||
+               mbedtls_md5_update_ret(&s.hash,data,n)){
                 fail(200,"cache transfer failed");return;
             }
             written+=int(n);
@@ -80,8 +86,11 @@ struct Result {
         if(written!=length)return;
         unsigned char digest[16];
         int rc=fclose(s.dst);s.dst=nullptr;
-        if(rc || mbedtls_md5_finish_ret(&s.hash,digest) ||
-           std::rename(s.temp.c_str(),s.finalPath.c_str())){
+        if(rc || mbedtls_md5_finish_ret(&s.hash,digest)){
+            fail(200,"cache commit failed");return;
+        }
+        if(!reserve()){fail(0,"Connection is aborted by user",false);return;}
+        if(std::rename(s.temp.c_str(),s.finalPath.c_str())){
             fail(200,"cache commit failed");return;
         }
         s.temp.clear();

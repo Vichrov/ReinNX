@@ -1,6 +1,7 @@
 #include <map>
 #include "image.hpp"
 #include "timing.hpp"
+#include "frame_cost.hpp"
 #include "process_stat.hpp"
 #include "net_abi.hpp"
 #include "loopback.hpp"
@@ -407,8 +408,11 @@ static void arenaGate(const char* who) {
                  who, elfCurrentModule(), elfCurrentCtor(), why);
 }
 
-static void* sh_malloc(size_t n) { g_sh_malloc_calls++; arenaGate("malloc"); return malloc(n); }
-static void* sh_calloc(size_t a, size_t b) { g_sh_calloc_calls++; arenaGate("calloc"); return calloc(a, b); }
+static inline void playerRequest(size_t bytes){
+    if(nxperf::player){++nxperf::traffic.allocs;nxperf::traffic.requested+=bytes;}
+}
+static void* sh_malloc(size_t n) { playerRequest(n);g_sh_malloc_calls++; arenaGate("malloc"); return malloc(n); }
+static void* sh_calloc(size_t a, size_t b) { playerRequest(a && b>SIZE_MAX/a?0:a*b);g_sh_calloc_calls++; arenaGate("calloc"); return calloc(a, b); }
 
 // ─── Heap integrity walk ────────────────────────────────────────────────────
 // The arena is corrupt before anything faults: _malloc_r calls _free_r
@@ -708,6 +712,7 @@ bool shimHeapCheck(char* why, size_t whysz) {
 
 static void sh_free(void* p) {
     if (!p) return;
+    if(nxperf::player)++nxperf::traffic.frees;
     g_sh_free_calls++;
     arenaGate("free");
     if (!memIsHeap(p)) {
@@ -736,7 +741,7 @@ static void sh_free(void* p) {
     free(p);
 }
 static void* sh_realloc(void* p, size_t n) {
-    g_sh_realloc_calls++;
+    playerRequest(n);g_sh_realloc_calls++;
     arenaGate("realloc");
     if (p && (!memIsHeap(p) || !looksLikeNewlibChunk(p))) {
         compatLogFmt("realloc rejected unowned ptr %p size=%zu", p, n);
@@ -905,7 +910,9 @@ static int stub_open(const char* path,int flags,...) {
     int mode=0666;
     if(flags&0x40){va_list args;va_start(args,flags);mode=va_arg(args,int);va_end(args);}
     auto mapped=obbRemap(path);const char* actual=mapped.empty()?path:mapped.c_str();
+    const auto tOpen=nxperf::player?armGetSystemTick():0;
     int fd=open(actual,host,guestfs::creationMode(mode));
+    if(tOpen)nxperf::local.opens.add(armGetSystemTick()-tOpen);
     if(fd<0)compatLogFmt("open FAIL %s errno=%d",actual,errno);
     else {
         if(flags & (3|0x40|0x200|0x400))guestfs::invalidateOcto(local);
@@ -988,9 +995,21 @@ static _LOCK_RECURSIVE_T* bnxMutex(void* m) {
 // Condattr clock tag. Bionic pthread_condattr_t is an int; bit 31 records
 // CLOCK_MONOTONIC for our cond emulation (Bionic's own encoding never sets it).
 constexpr uint32_t kCondMonotonic = 1u << 31;
+static inline int nxGuestAcquire(void* p,const char* operation,void* caller){
+    auto* lock=bnxMutex(p);
+    nxperf::acquire(!nxperf::comparison,
+        [&]{return __libc_lock_try_acquire_recursive(lock);},
+        [&]{
+            startupdiag::Call waiting(operation,p,caller);
+            const auto start=nxperf::player?armGetSystemTick():0;
+            __libc_lock_acquire_recursive(lock);
+            if(start)nxperf::local.locks.add(armGetSystemTick()-start);
+        });
+    return 0;
+}
 static int pt_mutex_init(void* m, const void*)  { memset(m, 0, 40); return 0; }
 static int pt_mutex_lock(void* m)                {
-    startupdiag::Call tracing("pthread_mutex_lock", m, __builtin_return_address(0)); __libc_lock_acquire_recursive(bnxMutex(m)); return 0; }
+    return nxGuestAcquire(m,"pthread_mutex_lock",__builtin_return_address(0)); }
 static int pt_mutex_unlock(void* m)              { __libc_lock_release_recursive((_LOCK_RECURSIVE_T*)m); return 0; }
 static int pt_mutex_trylock(void* m)             { return __libc_lock_try_acquire_recursive(bnxMutex(m)) ? 16 /*EBUSY*/ : 0; }
 static int pt_mutex_destroy(void*)               { return 0; }
@@ -1008,7 +1027,9 @@ static int pt_cond_signal(void* c)               { __libc_cond_signal((_COND_T*)
 static int pt_cond_broadcast(void* c)            { __libc_cond_broadcast((_COND_T*)c); return 0; }
 static int pt_cond_wait(void* c, void* m) {
     startupdiag::Call tracing("pthread_cond_wait", c, __builtin_return_address(0));
+    const auto startWait=nxperf::player?armGetSystemTick():0;
     const int rc=__libc_cond_wait_recursive((_COND_T*)c, bnxMutex(m), UINT64_MAX);
+    if(startWait)nxperf::local.cond.add(armGetSystemTick()-startWait);
     return !rc ? 0 : rc==EBADF ? 22 : 5;
 }
 // Bionic timespec is ABSOLUTE; honor the clock recorded from the condattr
@@ -1020,16 +1041,18 @@ static int pt_cond_timedwait(void* c, void* m, const struct timespec* abs) {
     if(guestfutex::readClock((((const uint32_t*)c)[10]&kCondMonotonic)?1:0,&now))return 5;
     const __int128 dt=(__int128(abs->tv_sec)-now.tv_sec)*1000000000 + abs->tv_nsec-now.tv_nsec;
     uint64_t delta_ns=dt<=0 ? 0 : dt>INT64_MAX ? INT64_MAX : uint64_t(dt);
+    const auto startWait=nxperf::player?armGetSystemTick():0;
     int r=__libc_cond_wait_recursive((_COND_T*)c,bnxMutex(m),delta_ns);
+    if(startWait)nxperf::local.cond.add(armGetSystemTick()-startWait);
     return !r ? 0 : r==ETIMEDOUT ? 110 : r==EBADF ? 22 : 5;
 }
 static int pt_cond_destroy(void*)                { return 0; }
 
 static int pt_rwlock_init(void* l, const void*)  { memset(l, 0, 56); return 0; }
 static int pt_rwlock_rdlock(void* l)             {
-    startupdiag::Call tracing("pthread_rwlock_rdlock", l, __builtin_return_address(0)); __libc_lock_acquire_recursive(bnxMutex(l)); return 0; }
+    return nxGuestAcquire(l,"pthread_rwlock_rdlock",__builtin_return_address(0)); }
 static int pt_rwlock_wrlock(void* l)             {
-    startupdiag::Call tracing("pthread_rwlock_wrlock", l, __builtin_return_address(0)); __libc_lock_acquire_recursive(bnxMutex(l)); return 0; }
+    return nxGuestAcquire(l,"pthread_rwlock_wrlock",__builtin_return_address(0)); }
 static int pt_rwlock_unlock(void* l)             { __libc_lock_release_recursive((_LOCK_RECURSIVE_T*)l); return 0; }
 static int pt_rwlock_destroy(void*)              { return 0; }
 
@@ -1264,7 +1287,9 @@ static EGLBoolean w_eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,
     auto ok=eglMakeCurrent(d,draw,read,ctx);
     compatLogFmt("EGL makeCurrent draw=%p ctx=%p ok=%d err=%04x",(void*)draw,(void*)ctx,ok,ok?EGL_SUCCESS:recordEglFailure());return ok;
 }
+#include "gpu_span.hpp"
 static void gldiagSummary(unsigned frames);
+static void flushDrawCounts();
 extern uint64_t nxPadMarker();
 // Swap thread only. No Unity calls, program/texture changes or readbacks.
 // Clear a hollow square in the back buffer after the game's final blit.
@@ -1307,6 +1332,7 @@ static void drawPadMarker(EGLDisplay d,EGLSurface s){
     if(fb)glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fb);
 }
 static EGLBoolean w_eglSwapBuffers(EGLDisplay d,EGLSurface s){
+    if(nxperf::gpuProbe)nxgpu::span.present();
     drawPadMarker(d,s);
     const auto swapStart=armGetSystemTick();
     auto ok=eglSwapBuffers(d,s);
@@ -1332,9 +1358,16 @@ static EGLBoolean w_eglSwapBuffers(EGLDisplay d,EGLSurface s){
     }
     if(first)return ok;
     win.swapTicks+=swapTicks;
-    win.dt[win.n++]=armTicksToNs(now-win.prev);win.prev=now;
+    win.dt[win.n++]=now-win.prev;win.prev=now;
     if(win.n==60){
-        uint64_t sum=0;for(auto v:win.dt)sum+=v;
+        flushDrawCounts();
+        // Preserve the actual presentation intervals, before sorting. The
+        // text uses system ticks in hex and one sequence number per window.
+        static thread_local unsigned sequence=0;
+        char line[1024];++sequence;
+        if(nxperf::series(line,sizeof line,win.dt,60))
+            compatLogFmt("FT5 seq=%u ticks=%s",sequence,line);
+        uint64_t sum=0;for(auto& v:win.dt){v=armTicksToNs(v);sum+=v;}
         std::sort(win.dt,win.dt+60);
         if(sum)compatLogFmt("EGL PRESENT swaps=60 FPS=%.2f mean_ms=%.2f p50_ms=%.2f p95_ms=%.2f max_ms=%.2f swap_mean_ms=%.2f",60e9/sum,sum/60e6,win.dt[29]*1e-6,win.dt[56]*1e-6,win.dt[59]*1e-6,armTicksToNs(win.swapTicks)/60e6);
         win.swapTicks=0;
@@ -1760,25 +1793,39 @@ static void logFailure(const char* what, unsigned long value) {
     if (reported.fetch_add(1) < 8) compatLogFmt("GLDIAG %s (total=%lu)", what, value);
 }
 }
+// Render workers update private counters. Publish only at full swap windows.
+// Do not merge unrelated contexts' in-flight draw counts on a per-draw lock.
+static thread_local struct DrawCount {unsigned long arrays,elements,instanced;} draws{};
+static void flushDrawCounts(){
+    auto& s=gldiag::stats;
+    s.drawArrays.fetch_add(draws.arrays,std::memory_order_relaxed);
+    s.drawElements.fetch_add(draws.elements,std::memory_order_relaxed);
+    s.drawInstanced.fetch_add(draws.instanced,std::memory_order_relaxed);
+    draws={};
+}
 static void w_glClearColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a) {
     bool first = !gldiag::stats.clearColorSeen.exchange(true);
     if (first) compatLogFmt("GLDIAG clearColor %.3f %.3f %.3f %.3f (gray≈0.5 shows as flat color if nothing draws)", r, g, b, a);
     glClearColor(r, g, b, a);
 }
 static void w_glDrawArrays(GLenum mode, GLint first, GLsizei count) {
-    gldiag::stats.drawArrays.fetch_add(1, std::memory_order_relaxed);
+    if(nxperf::gpuProbe)nxgpu::span.draw();
+    if(nxperf::comparison)gldiag::stats.drawArrays.fetch_add(1, std::memory_order_relaxed);else ++draws.arrays;
     glDrawArrays(mode, first, count);
 }
 static void w_glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
-    gldiag::stats.drawElements.fetch_add(1, std::memory_order_relaxed);
+    if(nxperf::gpuProbe)nxgpu::span.draw();
+    if(nxperf::comparison)gldiag::stats.drawElements.fetch_add(1, std::memory_order_relaxed);else ++draws.elements;
     glDrawElements(mode, count, type, indices);
 }
 static void w_glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count, GLsizei inst) {
-    gldiag::stats.drawInstanced.fetch_add(1, std::memory_order_relaxed);
+    if(nxperf::gpuProbe)nxgpu::span.draw();
+    if(nxperf::comparison)gldiag::stats.drawInstanced.fetch_add(1, std::memory_order_relaxed);else ++draws.instanced;
     glDrawArraysInstanced(mode, first, count, inst);
 }
 static void w_glDrawElementsInstanced(GLenum mode, GLsizei count, GLenum type, const void* indices, GLsizei inst) {
-    gldiag::stats.drawInstanced.fetch_add(1, std::memory_order_relaxed);
+    if(nxperf::gpuProbe)nxgpu::span.draw();
+    if(nxperf::comparison)gldiag::stats.drawInstanced.fetch_add(1, std::memory_order_relaxed);else ++draws.instanced;
     glDrawElementsInstanced(mode, count, type, indices, inst);
 }
 static void w_glCompileShader(GLuint shader){

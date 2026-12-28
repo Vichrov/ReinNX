@@ -1,4 +1,4 @@
-#include "octo_transfer.hpp"
+#include "octo_jobs.hpp"
 #include "file_abi.hpp"
 #include "platform.hpp"
 #include "../../native/lilium.hpp"
@@ -614,7 +614,7 @@ struct JavaObj {
     std::atomic<int> connection{0};
     jlong blockBytes=0,availableBlocks=0,totalBlocks=0;
     jobject octoResult=nullptr;
-    std::unique_ptr<octolocal::Result> transfer;
+    std::shared_ptr<octolocal::Job> transfer;
     size_t               pos = 0;
 };
 static std::vector<JavaObj*> g_java_objs;  // few objects, leaked for process life
@@ -1142,7 +1142,7 @@ static jboolean s_CallBoolMethodV(JNIEnv*, jobject recv, jmethodID mid, va_list 
 
     if(auto op=methodEntry(mid);op && op->owner==&billClient && !strcmp(op->name,"isReady"))return false;
     if(auto op=methodEntry(mid);op && op->owner==&httpResultClass && !strcmp(op->name,"isError")){
-        auto r=jget(recv);return !r || !r->transfer || r->transfer->error!=nullptr;
+        auto r=jget(recv);return !r || !r->transfer || r->transfer->read().error!=nullptr;
     }
     if (!g_unity_mode) { compatLog("JNI CallBooleanMethod"); return JNI_FALSE; }
     return dispatchBoolMethod(recv, methodEntry(mid), args);
@@ -1973,7 +1973,7 @@ static jobject  s_GetObjField(JNIEnv*, jobject recv, jfieldID fid) {
     if (g_unity_mode && (void*)fid != DUMMY_FIELD && fid) {
         const char* fname = ((MethodEntry*)fid)->name;
         if(auto r=jget(recv);r && r->transfer){
-            auto& x=*r->transfer;
+            auto x=r->transfer->read();
             const char* text=!strcmp(fname,"md5") && *x.md5?x.md5:!strcmp(fname,"errorMessage")?x.error:!strcmp(fname,"errorCode")?x.code:nullptr;
             return text?jdup(text):nullptr;
         }
@@ -1993,7 +1993,7 @@ static jboolean s_GetBoolField(JNIEnv*, jobject recv, jfieldID fid){
     if(auto r=jget(recv);r && r->transfer){
         auto name=((MethodEntry*)fid)->name;
         if(!strcmp(name,"isComplete"))return octoComplete(*r->transfer);
-        if(!strcmp(name,"isIoError"))return r->transfer->ioError;
+        if(!strcmp(name,"isIoError"))return r->transfer->read().ioError;
     }
     return JNI_FALSE;
 }
@@ -2003,9 +2003,9 @@ static jshort   s_GetShortField(JNIEnv*, jobject, jfieldID){ return 0; }
 static jint s_GetIntField(JNIEnv*,jobject recv,jfieldID fid) {
     if(fid && fid!=DUMMY_FIELD)if(auto r=jget(recv);r && r->transfer){
         auto key=((MethodEntry*)fid)->name;
-        if(!strcmp(key,"contentLength"))return r->transfer->length;
-        if(!strcmp(key,"writtenLength"))return r->transfer->written;
-        if(!strcmp(key,"statusCode"))return r->transfer->status;
+        if(!strcmp(key,"contentLength"))return r->transfer->read().length;
+        if(!strcmp(key,"writtenLength"))return r->transfer->read().written;
+        if(!strcmp(key,"statusCode"))return r->transfer->read().status;
     }
     if(!g_unity_mode || !fid || fid==DUMMY_FIELD)return 0;
     auto self=jget(recv);

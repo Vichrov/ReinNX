@@ -1,5 +1,15 @@
 # ReinNX development builds
 
+## 0.6.4-rc5 — Performance comparison build
+
+- Extend the ordered per-poll MonoBehaviour projection to navigation. Cache subclass matches per distinct type with a bounded fallback, avoid duplicate scans when leaving UI and measure actual searches and raycasts.
+- Route uncontended libnx recursive locks directly through the recursive try primitive. Keep watchdog registration for blocking waits. Reduce the sampling frequency of heap walks, group journal flushes and accumulate draw counters locally on presenting threads.
+- Run Octo copy and digest work on a bounded worker after synchronous lookup and open. Keep the existing poll path on queue saturation or worker startup failure. Reserve the final rename against cancellation and discard partial output on errors. Reuse an existing loose asset stat and avoid APK catalog locks on Octo cache misses.
+- Retain displaced method metadata in a second per-thread lookup table. Reuse classification on timed hot calls while still reporting failures and slow calls. MAIN5 includes player-thread intercepted allocation requests, frees and managed invocation counts.
+- Record lossless EGL intervals in FT5 blocks. COST5 describes the slowest player iteration in each block. Optional rein-nx/gpu-time.flag requests nonblocking timestamp samples every 30 swaps on supported GLES drivers. These cover elapsed time from the first intercepted draw to presentation submission, including idle time.
+- For a paired measurement create an empty rein-nx/rc4-perf.flag before startup. Remove it for the optimized runs. This selects the reference algorithms within rc5, including polling IO, input scans, lock instrumentation, draw counters and journal cadence. The shared tracing and watchdog code differ from the original rc4 binary.
+- Run bash tests/test_perf.sh and python3 tools/frame_report.py run.log for reproducible checks. No change to save formats, localization files, game data, frame target or rendering quality. Hardware validation is pending.
+
 ## 0.6.4-rc4 — Input, preferences and UI text test
 
 - Implement typed JNI SharedPreferences including independent editors, apply, commit and deletion. Persist the actual selections to two rotating `rein-nx/save/unity-prefs-*.bin` slots. An unreadable pair stays protected. Answers discarded by earlier builds must be entered once. The existing APB save files have separate names and ownership.

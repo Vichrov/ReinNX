@@ -41,4 +41,7 @@ void *bunker_pad_observe_choices(void);
 
 void *bunker_pad_press_objects(const char *ns,const char *name);
 void bunker_pad_end_poll(void);
+void bunker_pad_batch_ui(void);
+void bunker_pad_perf(int on);
+unsigned bunker_pad_lookup_ms(void);
 void bunker_pad_snapshot_counts(unsigned *walks,unsigned *views,unsigned *largest,unsigned *reject);

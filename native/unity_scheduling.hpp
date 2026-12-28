@@ -35,6 +35,24 @@ struct MethodCache {
     }
 };
 
+// A separate index for displaced entries protects callbacks which share
+// one primary bucket. Exact MethodInfo identity is required in both tables.
+struct DisplacedCache : MethodCache {
+    const void* victim[256]{};
+    static unsigned alternate(const void* m){
+        auto x=reinterpret_cast<std::uintptr_t>(m)>>3;
+        return unsigned((x*0x9e3779b1u)>>24)&255;
+    }
+    bool known(const void* m,bool base)const{
+        return contains(m) || (!base && m && victim[alternate(m)]==m);
+    }
+    void remember(const void* m,bool base){
+        const auto& row=entries[bucket(m)];
+        if(!base && row[1] && row[0]!=m)victim[alternate(row[1])]=row[1];
+        insert(m);
+    }
+};
+
 // Resolve on the attached player thread only. Primitive field reads avoid
 // boxing an Int32 for each sample. Never retain managed objects.
 struct RenderInterval {

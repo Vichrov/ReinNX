@@ -134,6 +134,15 @@ int main(void){
     api.object_get_class=type_of;
     snap.base="MonoBehaviour";snap.array_new=allocate;snap.write=setref;snap.subclass=subtype;
     scene_array=(Array){2,{&child,&auto_button}};
+    bunker_pad_perf(0);bunker_pad_batch_ui();assert(!snap.enabled);
+    bunker_pad_perf(1);bunker_pad_batch_ui();assert(snap.enabled);
+    before=queries;
+    Array *ui=bunker_pad_press_objects("Dark.View.HeadUpDisplay.Menu","AutoRunButtonAction");
+    assert(ui && ui->size==2 && ui->obj[0]==&child && ui->obj[1]==&auto_button);
+    ui=bunker_pad_press_objects(ns,"FooterAction");assert(ui && !ui->size);
+    assert(queries==before+1);
+    bunker_pad_end_poll();assert(!retained);
+    written_views=barriers=0;
     before=queries;assert(bunker_pad_begin(1,&s)&&s.screen==PAD_SCREEN_FIELD);
     Array *r=instances("Dark.View.HeadUpDisplay.Menu","AutoRunButtonAction");
     assert(r && r->size==2 && r->obj[0]==&child && r->obj[1]==&auto_button);

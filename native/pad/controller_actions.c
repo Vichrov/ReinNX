@@ -205,7 +205,9 @@ static void *instances(const char *ns, const char *name) {
     void *type=result?NULL:as_type(klass(ns,name));
     if(type){
         ++searches;
+        uint64_t before=milliseconds();
         invoke(klass("UnityEngine","Object"), NULL, "FindObjectsOfType", 1, (void *[]){type}, &result);
+        lookup_ms+=(unsigned)(milliseconds()-before);
     }
     if(slot){
         uint32_t old=slot->handle;
@@ -217,7 +219,8 @@ static void *instances(const char *ns, const char *name) {
 }
 void *bunker_pad_observe_choices(void){
     const int was=observing;
-    observing=1;
+    // A button must see choices that appeared after the previous observation.
+    observing=!(perf_on && snap.enabled);
     void *a=instances("Dark.Variable.HeadUpDisplay.Choices","VariableChoicesParameter");
     observing=was;
     return a;
@@ -607,12 +610,12 @@ static void look_screen(int direct) {
 static unsigned phase;
 static unsigned slots(void) { return now.screen == PAD_SCREEN_BATTLE ? 5 : 3; }
 static int look_due(uint64_t time) {
-    return !now.scanned_at || time - now.scanned_at >= (phase + 1) * 250 / slots();
+    return !now.scanned_at || (time>=now.scanned_at && time - now.scanned_at >= (phase + 1) * 250 / slots());
 }
 static void look(uint64_t time, int direct, int key_changed) {
     static int regular_open;
     Touch t = {0};
-    uint64_t age = time - now.scanned_at;
+    uint64_t age = time>=now.scanned_at?time - now.scanned_at:0;
     if (key_changed || !now.scanned_at || age >= 250) {
         int previous = now.screen;
         look_screen(direct);
@@ -623,7 +626,9 @@ static void look(uint64_t time, int direct, int key_changed) {
             now.confirm = confirmable(event_system ? &t : NULL) != 0;
             now.popover = popover() != NULL;
         }
-        now.scanned_at = time;
+        // Age the completed observation, not the beginning of a large scan.
+        // Otherwise a slow press can immediately trigger a second look.
+        now.scanned_at = perf_on?milliseconds():time;
         phase = 0;
     } else if (now.screen == PAD_SCREEN_BATTLE) {
         switch (++phase) {

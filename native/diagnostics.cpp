@@ -33,13 +33,14 @@ std::atomic<int> ctor{-1};
 bool hasIncident = false;
 // A slot lives only while an intercepted call is active. The watchdog never
 // dereferences an object belonging to a guest thread.
-struct ActiveCall {
+struct alignas(64) ActiveCall {
     std::atomic<uintptr_t> thread{0}, object{0}, caller{0};
     std::atomic<const char*> operation{nullptr};
     std::atomic<u64> since{0};
 };
 ActiveCall calls[64];
 thread_local int mySlot = -1;
+thread_local int lastSlot = -1;
 ThreadExceptionDump fault;
 std::atomic<uintptr_t> abortCaller{0}, abortThread{0};
 enum FaultState : unsigned { idle, copying, pending, written };
@@ -254,23 +255,38 @@ Call::Call(const char* operation, const void* object, const void* caller) {
     if (slot < 0) {
         auto id = reinterpret_cast<uintptr_t>(threadGetSelf());
         if (!id) return;
-        for (int i = 0; i < 64; ++i) {
-            uintptr_t empty = 0;
-            if (calls[i].thread.compare_exchange_strong(empty, id)) { mySlot = slot = i; break; }
+        // Keep the previous index as a hint only. Threads still relinquish
+        // their slots so short-lived loader threads cannot exhaust the table.
+        int hint=lastSlot<0?int((id>>7)&63):lastSlot;
+        for(int n=0;n<64;++n){
+            int i=(hint+n)&63;
+            if(calls[i].thread.load(std::memory_order_relaxed))continue;
+            uintptr_t empty=0;
+            if(calls[i].thread.compare_exchange_strong(empty,id,std::memory_order_acq_rel)){
+                lastSlot=mySlot=slot=i;break;
+            }
         }
         if (slot < 0) return;
     }
     auto& c = calls[slot];
-    previous = c.operation.exchange(nullptr);
-    previousTick = c.since.exchange(armGetSystemTick());
-    previousObject = c.object.exchange(reinterpret_cast<uintptr_t>(object));
-    previousCaller = c.caller.exchange(reinterpret_cast<uintptr_t>(caller));
+    // Only the owning thread writes this slot. A nested call restores
+    // its parent's data. An outer call has no old data to save.
+    previous=c.operation.load(std::memory_order_relaxed);
+    if(previous){
+        c.operation.store(nullptr,std::memory_order_release);
+        previousTick=c.since.load(std::memory_order_relaxed);
+        previousObject=c.object.load(std::memory_order_relaxed);
+        previousCaller=c.caller.load(std::memory_order_relaxed);
+    }
+    c.since.store(armGetSystemTick(),std::memory_order_relaxed);
+    c.object.store(reinterpret_cast<uintptr_t>(object),std::memory_order_relaxed);
+    c.caller.store(reinterpret_cast<uintptr_t>(caller),std::memory_order_relaxed);
     c.operation.store(operation, std::memory_order_release);
 }
 Call::~Call() {
     if (slot < 0) return;
     auto& c = calls[slot];
-    c.operation.store(nullptr);
+    c.operation.store(nullptr,std::memory_order_release);
     if (previous) {
         c.since.store(previousTick); c.object.store(previousObject); c.caller.store(previousCaller);
         c.operation.store(previous, std::memory_order_release);

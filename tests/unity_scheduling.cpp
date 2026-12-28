@@ -66,6 +66,17 @@ int main(){
     assert(second);
     cache.insert(first);cache.insert(second);
     assert(cache.contains(first)&&cache.contains(second));
+    DisplacedCache extra;
+    unsigned match=0;
+    const void* third=nullptr;
+    for(unsigned i=0;i<512;++i){
+        const void* x=reinterpret_cast<const void*>(uintptr_t(0x70000000u+i*8));
+        if(cache.bucket(first)!=cache.bucket(x))continue;
+        if(++match==1){third=x;extra.remember(x,false);}
+        else if(match<4)extra.remember(x,false);
+    }
+    assert(match>=3 && !extra.known(third,true) && extra.known(third,false));
+    assert(!extra.known(nullptr,false));
     MethodCache mixed;
     const void* methods[192];
     for(unsigned i=0;i<192;++i)methods[i]=reinterpret_cast<const void*>(uintptr_t(0x70000000u+i*64));

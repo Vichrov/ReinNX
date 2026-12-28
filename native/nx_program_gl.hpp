@@ -59,7 +59,8 @@ static bool enabled(){
     if(disabled.load(std::memory_order_relaxed))return false;
     uintptr_t self=reinterpret_cast<uintptr_t>(threadGetSelf()),empty=0;
     if(!self)return false;
-    if(owner.compare_exchange_strong(empty,self)){
+    empty=owner.load(std::memory_order_relaxed);
+    if(!empty && owner.compare_exchange_strong(empty,self)){
         if(!init()){
             disabled.store(true);
             return false;

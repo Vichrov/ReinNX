@@ -1,6 +1,8 @@
 #include "platform.hpp"
 #include "ram_files.hpp"
 #include "timing.hpp"
+#include "frame_cost.hpp"
+#include "octo_jobs.hpp"
 #include "unity_scheduling.hpp"
 #include "jni_text.hpp"
 #include "journal_queue.hpp"
@@ -104,14 +106,16 @@ static void writeJournal(void*) {
             prefSync=now;
         }
         bool force=finishing || journalSync.exchange(false);
-        if(dirty && (force || armTicksToNs(now-lastJournalSync)>=1000000000)){
+        auto action=nxperf::JournalPolicy::action(dirty,force,armTicksToNs(now-lastJournalSync),
+            armTicksToNs(now-priorFlush),nxperf::comparison);
+        if(action==2){
             fflush(journal);fsync(fileno(journal));
             dirty=false;lastJournalSync=priorFlush=now;
-        }else if(dirty && batch && armTicksToNs(now-priorFlush)>=125000000){
+        }else if(action==1){
             fflush(journal);priorFlush=now;
         }
         if (finishing && batch<1024) break;
-        if (batch<1024) svcSleepThread(8000000);
+        if (batch<1024) svcSleepThread(nxperf::comparison?8000000:40000000);
     }
 }
 
@@ -128,6 +132,9 @@ static const std::set<std::string> platformModules={"libc.so","libm.so","libdl.s
 const char* gamePath(){return content;}
 const char* journalPath(){return path;}
 void openJournal(){
+    // Freeze both switches before creating any worker thread.
+    nxperf::comparison=access("sdmc:/rein-nx/rc4-perf.flag",F_OK)==0;
+    nxperf::gpuProbe=access("sdmc:/rein-nx/gpu-time.flag",F_OK)==0;
     mkdir("sdmc:/rein-nx",0777);mkdir("sdmc:/rein-nx/logs",0777);mkdir("sdmc:/rein-nx/save",0777);
     int prefStatus=nxprefs::store.open("sdmc:/rein-nx/save");
     startTick=armGetSystemTick();
@@ -135,6 +142,8 @@ void openJournal(){
     snprintf(path,sizeof(path),"sdmc:/rein-nx/logs/run-%s-%08x.log",stamp,(unsigned)startTick);
     static char logBuffer[32768];
     journal=fopen(path,"a");if(journal){setvbuf(journal,logBuffer,_IOFBF,sizeof(logBuffer));
+        fprintf(journal,"PERF5 mode=%s gpuProbe=%d freq=%llu\n",nxperf::comparison?"control":"fast",
+                int(nxperf::gpuProbe),(unsigned long long)armGetSystemTickFreq());
         fprintf(journal,"PREFS open=%s\n",prefStatus<0?"damaged (read-only)":prefStatus?"restored":"new");
         fprintf(journal,"NRO base=%p SVC hints setPermission=%u map=%u unmap=%u processHandle=%08x\n",_start,unsigned(envIsSyscallHinted(0x73)),unsigned(envIsSyscallHinted(0x77)),unsigned(envIsSyscallHinted(0x78)),envGetOwnProcessHandle());fflush(journal);
         auto rc=threadCreate(&journalWriter,writeJournal,nullptr,nullptr,0x10000,0x2d,-2);
@@ -147,6 +156,7 @@ void openJournal(){
     }
 }
 void closeJournal() {
+    octolocal::worker.stop();
     if (!journalActive.exchange(false)) {if(nxprefs::store.pending())nxprefs::store.flush();return;}
     journalStop.store(true);
     threadWaitForExit(&journalWriter); threadClose(&journalWriter); fclose(journal);
@@ -315,13 +325,19 @@ static void* traceManagedInvoke(const void* method,void* object,void** args,void
     static auto objectClass=(Class)current->symbol("libil2cpp.so","il2cpp_object_get_class");
     // IL2CPP method metadata is stable for the lifetime of this player.
     // Cache only ordinary methods. Never retain managed objects or exceptions.
-    static thread_local playerperf::MethodCache ordinary{};
+    static thread_local playerperf::DisplacedCache ordinary{};
     static thread_local unsigned sample;
-    const bool fast=ordinary.contains(method) && (++sample&127)!=0;
+    const bool known=ordinary.known(method,nxperf::comparison);
+    if(nxperf::player){++nxperf::traffic.invokes;nxperf::traffic.known+=known;}
+    const bool measure=known && (++sample&127)==0;
+    const bool fast=known && (!measure || !nxperf::comparison);
     void* value=nullptr;
+    double sampledMs=0;
     if(fast){
+        const auto begin=measure?armGetSystemTick():0;
         value=managedInvoke(method,object,args,exception);
-        if(!exception || !*exception)return value;
+        if(measure){timing::managed.add(begin);sampledMs=elapsedMs(begin);}
+        if((!exception || !*exception) && sampledMs<=100)return value;
         // A failed call still gets a full trace. Do not invoke it twice.
     }
     const char* m=methodName?methodName(method):nullptr;
@@ -338,11 +354,11 @@ static void* traceManagedInvoke(const void* method,void* object,void** args,void
     if(important)compatLogFmt("COMPONENT enter %s.%s.%s thread=%p",space?space:"",c,m,(void*)threadGetSelf());
     const auto t=armGetSystemTick();
     if(!fast){
-        if(!lifecycle && m)ordinary.insert(method);
+        if(!lifecycle && m)ordinary.remember(method,nxperf::comparison);
         value=managedInvoke(method,object,args,exception);
         timing::managed.add(t);
     }
-    double ms=fast?0:elapsedMs(t);
+    double ms=fast?sampledMs:elapsedMs(t);
     bool failed=exception && *exception;
     if(resource && object){
         using Field=void*(*)(void*,const char*);
@@ -419,7 +435,7 @@ static void samplePlayer(unsigned idx){
     }
     static int prior=0,previousN=-1,previousReady=-1;
     const bool changed=prior!=scene || n!=previousN || ready!=previousReady;
-    if(changed)nxpad::sceneChange();
+    if(changed){++nxperf::sceneSerial;nxpad::sceneChange();}
     if(!changed && idx%60!=59)return;
     auto d=delta?delta():-1.f,u=unscaled?unscaled():-1.f,s=scale?scale():-1.f;
     const int fps=target?target():-1,resources=resourceReady.load();
@@ -578,6 +594,33 @@ void nxUnityFrame(uint64_t begin,unsigned idx){
     startupdiag::progress("nativeRender");
     if(idx%15==14)samplePlayer(idx);
     static u64 prevCpu=0,prevWall=0;
+    static nxperf::MainCost worst;
+    static unsigned worstIndex=0,worstScene=0;
+    static u64 worstBegin=0,worstEnd=0,worstGc=0;
+    static playerperf::Phase lockCost,pathCost,openCost,condCost;
+    static unsigned quick=0,slow=0,hits=0,stats=0;
+    static u64 memoryNs=0;
+    // mallinfo walks the allocator while holding its mutex. Keep snapshots
+    // but move the normal one inside the frame budget, once per 600 frames.
+    if(!nxperf::comparison && (idx==59 || idx%600==599)){
+        const auto start=armGetSystemTick();
+        nxMemory("nativeRender");
+        memoryNs+=armTicksToNs(armGetSystemTick()-start);
+    }
+    const auto endWork=armGetSystemTick();
+    auto& cost=nxperf::local;
+    quick+=cost.fast;slow+=cost.locks.count;stats+=cost.stats.count;hits+=cost.hits;
+    lockCost.add(armTicksToNs(cost.locks.ticks));pathCost.add(armTicksToNs(cost.stats.ticks));
+    openCost.add(armTicksToNs(cost.opens.ticks));condCost.add(armTicksToNs(cost.cond.ticks));
+    if(!frames || endWork-begin>worstEnd-worstBegin){
+        worst=cost;worstIndex=idx;worstScene=nxperf::sceneSerial;
+        worstBegin=begin;worstEnd=endWork;worstGc=0;
+        if(armTicksToNs(endWork-begin)>=45000000){
+            const auto g=gcthreads::snapshot();
+            if(g.endTick>g.startTick && g.endTick>begin && g.startTick<endWork)
+                worstGc=std::min<u64>(endWork,g.endTick)-std::max<u64>(begin,g.startTick);
+        }
+    }
     static uint64_t capNs=0;
     uint64_t elapsed=armTicksToNs(armGetSystemTick()-begin);
     if(!frames)capNs=0;
@@ -619,10 +662,25 @@ void nxUnityFrame(uint64_t begin,unsigned idx){
             (compile-compilePrev)*1e-6,(linkTime-linkPrev)*1e-6);
         prevProbes=probes;prevHits=hits;compilePrev=compile;linkPrev=linkTime;
         padTime={};
-        nxMemory("nativeRender");frames=0;frameMax=0;}
+        auto us=[](u64 ticks){return (unsigned long long)(armTicksToNs(ticks)/1000);};
+        compatLogFmt("COST5 worst=%u scene=%u work_us=%llu pad_us=%llu lock_us=%llu cond_us=%llu stat_us=%llu open_us=%llu last_gc_overlap_us=%llu "
+            "quick=%u blocking=%u stat_calls=%u stat_hits=%u total_lock_us=%llu total_cond_us=%llu total_stat_us=%llu total_open_us=%llu mem_probe_us=%llu",
+            worstIndex,worstScene,us(worstEnd-worstBegin),(unsigned long long)(worst.padNs/1000),
+            us(worst.locks.ticks),us(worst.cond.ticks),us(worst.stats.ticks),us(worst.opens.ticks),us(worstGc),
+            quick,slow,stats,hits,(unsigned long long)(lockCost.sum/1000),(unsigned long long)(condCost.sum/1000),
+            (unsigned long long)(pathCost.sum/1000),(unsigned long long)(openCost.sum/1000),(unsigned long long)(memoryNs/1000));
+        quick=slow=hits=stats=0;lockCost={};pathCost={};openCost={};condCost={};memoryNs=0;
+        auto& traffic=nxperf::traffic;
+        compatLogFmt("MAIN5 invokes=%u known=%u allocs=%u frees=%u requested_bytes=%llu",
+            traffic.invokes,traffic.known,traffic.allocs,traffic.frees,(unsigned long long)traffic.requested);
+        traffic={};
+        if(nxperf::comparison)nxMemory("nativeRender");
+        frames=0;frameMax=0;}
 }
 static void* padSymbol(const char* name){return current->symbol("libil2cpp.so",name);}
 bool nxContinueUnity(){
+    nxperf::player=true;
+    nxperf::local={};
     static PadState pad;
     static AppletHookCookie cookie{};
     static std::atomic<bool> focusTransition{};
@@ -672,7 +730,8 @@ bool nxContinueUnity(){
     }
     const auto padBegin=armGetSystemTick();
     nxpad::poll(s,attached?padSymbol:nullptr,layer.window.width,layer.window.height);
-    padTime.add(armTicksToNs(armGetSystemTick()-padBegin));
+    nxperf::local.padNs=armTicksToNs(armGetSystemTick()-padBegin);
+    padTime.add(nxperf::local.padNs);
     return running && !leave;
 }
 static void* resolve(const std::string& n){if(n=="__tls_get_addr")return (void*)&guestTlsAddress;void* p=shimResolve(n.c_str());return p?p:shimResolveFallback(n.c_str());}

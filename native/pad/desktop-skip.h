@@ -42,13 +42,18 @@ static bool call(P cls,P instance,const char *name,std::initializer_list<P> args
     if(out)*out=error?nullptr:result;
     return !error;
 }
+static unsigned typedScans,typedMs,raycasts;
 // Only the one-argument System.Type overload is present in the supported client.
 static P objects(const char *ns,const char *name){
     if(P a=bunker_pad_press_objects(ns,name))return a;
     P cls=type(ns,name), result=nullptr;
     static P base=type("UnityEngine","Object");
     P t=cls?il2cpp_type_get_object(il2cpp_class_get_type(cls)):nullptr;
-    return t && call(base,nullptr,"FindObjectsOfType",{t},&result)?result:nullptr;
+    if(!t)return nullptr;
+    auto before=GetTickCount64();++typedScans;
+    bool ok=call(base,nullptr,"FindObjectsOfType",{t},&result);
+    typedMs+=unsigned(GetTickCount64()-before);
+    return ok?result:nullptr;
 }
 static P get(P object,const char *name,std::initializer_list<P> args={}){
     P value=nullptr;
@@ -112,7 +117,7 @@ struct HitTest {
         bool known=false;
         for(auto &front:fronts)if(front.first==at){hit=front.second;known=true;break;}
         if(!known){
-            ++casts;
+            ++casts;++raycasts;
             int count=0,index=0;
             if(!call(classOf(pointer),pointer,"set_position",{position}) ||
                !call(classOf(system),system,"RaycastAll",{pointer,results}))return false;

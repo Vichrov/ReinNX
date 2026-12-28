@@ -3,6 +3,7 @@
 // that reach IL2CPP through a resolver rather than linked exports: Linux (linuxBunkerResolve) and the phones
 // (the resolver Bunker's modules get). Call these on Unity's main thread only, after start(resolve).
 // The Windows player compiles the same headers in native-frame-log.h.
+#include "../frame_cost.hpp"
 #include "pad-native.h"
 #include "metadata.h"
 #include <algorithm>
