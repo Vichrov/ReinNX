@@ -5,6 +5,7 @@
 #include "octo_jobs.hpp"
 #include "unity_scheduling.hpp"
 #include "jni_text.hpp"
+#include "android_uri.hpp"
 #include "journal_queue.hpp"
 #include "nx_preferences.hpp"
 #include "nx_ui_text.hpp"
@@ -644,7 +645,9 @@ void nxUnityFrame(uint64_t begin,unsigned idx){
         static unsigned lastReport=0;
         unsigned reads=nxprefs::reads.load(),edits=nxprefs::edits.load();
         if((!lastReport && reads) || reads+edits>=lastReport+128){
-            compatLogFmt("PREFS reads=%u hits=%u edits=%u submitted=%u",reads,nxprefs::found.load(),edits,nxprefs::submitted.load());
+            compatLogFmt("PREFS reads=%u hits=%u edits=%u submitted=%u uriEncode=%u uriDecode=%u",
+                reads,nxprefs::found.load(),edits,nxprefs::submitted.load(),
+                nxuri::encodes.load(std::memory_order_relaxed),nxuri::decodes.load(std::memory_order_relaxed));
             lastReport=reads+edits;
         }
         static unsigned prevText=0;

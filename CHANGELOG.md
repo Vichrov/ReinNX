@@ -1,5 +1,12 @@
 # ReinNX development builds
 
+## 0.6.4-rc6 — Unity PlayerPrefs startup fix
+
+- Implement the one-string android.net.Uri.encode and Uri.decode calls used by this Unity build. Preserve distinct preference names and string values, with Android UTF-8 percent escaping, literal plus signs, nulls and JNI modified UTF-8.
+- Route static JNI V, A and variadic calls through the checked class and signature. Include counters without logging preference names or values.
+- Test the empty-name collision from rc4/rc5, independent settings, a restart with old data, and the actual SharedPreferences bridge. A choice lost to a previous collision may need to be entered once. Keep both existing preference slots and all player data.
+- Retain the rc5 performance modes, graphics, server and localization. No Setup change. Physical Switch testing is pending.
+
 ## 0.6.4-rc5 — Performance comparison build
 
 - Extend the ordered per-poll MonoBehaviour projection to navigation. Cache subclass matches per distinct type with a bounded fallback, avoid duplicate scans when leaving UI and measure actual searches and raycasts.

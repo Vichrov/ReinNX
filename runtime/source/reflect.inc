@@ -12,6 +12,7 @@ static char objectClass, integerClass, statClass, ctorClass, methodClass, fieldC
 static char adjustClass, configClass, adjustEventClass, packageManagerClass, assetsClass;
 struct JavaClassInfo { jclass handle; const char* binary; };
 static const JavaClassInfo knownClasses[]={
+    {&uriClass,"android/net/Uri"},
     {&prefsClass,"android/content/SharedPreferences"},
     {&editorClass,"android/content/SharedPreferences$Editor"},
     {&billResult,"com/android/billingclient/api/BillingResult"},
@@ -45,6 +46,8 @@ static const char* binaryName(jclass owner){
 }
 struct Member {jclass owner;const char* name;const char* sig;bool stat=false;};
 static Member members[]={
+    {&uriClass,"encode",nxuri::signature,true},
+    {&uriClass,"decode",nxuri::signature,true},
     {&billClient,"newBuilder","(Landroid/content/Context;)Lcom/android/billingclient/api/BillingClient$Builder;",true},
     {&billBuilder,"setListener","(Lcom/android/billingclient/api/PurchasesUpdatedListener;)Lcom/android/billingclient/api/BillingClient$Builder;"},
     {&billBuilder,"enablePendingPurchases","()Lcom/android/billingclient/api/BillingClient$Builder;"},

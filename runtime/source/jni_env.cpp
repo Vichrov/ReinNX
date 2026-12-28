@@ -5,6 +5,7 @@
 #include "bunker_profile.hpp"
 #include "apk_assets.hpp"
 #include "jni_text.hpp"
+#include "android_uri.hpp"
 #include "input_bridge.hpp"
 #include <map>
 #include "nx_preferences.hpp"
@@ -444,6 +445,7 @@ static jstring stringFromBytes(jbyteArray array,const char* charset){
     auto units=jnitext::decode(encoded.c_str());
     return jdup(jnitext::encode(units.data(),units.size()).c_str());
 }
+#include "uri.inc"
 #include "reflect.inc"
 #include "preferences.inc"
 static jclass   s_FindClass(JNIEnv*, const char* n) {
@@ -1813,6 +1815,7 @@ static void s_CallStaticVoidMethodA(JNIEnv* env,jclass cls,jmethodID mid,const j
         s_CallStaticVoidMethod(env,cls,mid);
 }
 static jobject s_CallStaticObjectMethodV(JNIEnv*, jclass cls, jmethodID mid, va_list args) {
+    if(cls==&uriClass)return urijni::variadic(methodEntry(mid),args);
     if(cls==&billClient && !strcmp(eventMethod(mid),"newBuilder"))return makeBuilder(va_arg(args,jobject));
     if(cls==&httpClass){
         auto op=methodEntry(mid);
@@ -1941,6 +1944,7 @@ static jobject s_CallStaticObjectMethod(JNIEnv* env, jclass cls, jmethodID mid, 
 }
 
 static jobject s_CallStaticObjectMethodA(JNIEnv* env,jclass cls,jmethodID mid,const jvalue* args){
+    if(cls==&uriClass)return urijni::array(methodEntry(mid),args);
     if(cls==&billClient && !strcmp(eventMethod(mid),"newBuilder"))return makeBuilder((args?args[0].l:nullptr));
     if(cls==&httpClass){
         auto op=methodEntry(mid);
