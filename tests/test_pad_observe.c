@@ -155,6 +155,21 @@ int main(void){
     scene_array=(Array){1,{&menu}};
     assert(bunker_pad_begin(1,&s)&&s.screen==PAD_SCREEN_MENUS);
     bunker_pad_end_poll();bunker_pad_end_poll();bunker_pad_frame(NULL,1);assert(!retained);
+    // A movement restart after idle has no button edge. Only the full
+    // observation should use the snapshot. Verify both modes and cleanup.
+    for(int mode=0;mode<2;mode++){
+        bunker_pad_perf(mode);
+        shown=PAD_SCREEN_FIELD;scene_array.size=0;
+        written_views=0;tick+=600;before=queries;
+        assert(bunker_pad_begin(0,&s) && s.screen==PAD_SCREEN_FIELD);
+        assert(queries-before==(mode?1:old_queries));
+        bunker_pad_end_poll();
+        tick+=90;
+        assert(bunker_pad_begin(0,&s) && !snap.attempted);
+        bunker_pad_frame(NULL,1);assert(!retained);
+    }
+    puts("PASS idle movement restart and normal phased poll");
+    written_views=0;
     skip_array=1;shown=PAD_SCREEN_FIELD;
     assert(bunker_pad_begin(1,&s)&&s.screen==PAD_SCREEN_FIELD);
     bunker_pad_frame(NULL,1);assert(!retained);skip_array=0;

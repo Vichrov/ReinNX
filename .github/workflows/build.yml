@@ -2,7 +2,7 @@ name: Build ReinNX
 on:
   workflow_dispatch:
   push:
-    branches: [main, feat/translations, fix/battle-allocator, test/offline-server-064, test/perf-064-rc3, test/input-064-rc4, test/perf-064-rc5, test/startup-064-rc6]
+    branches: [main, feat/translations, fix/battle-allocator, test/offline-server-064, test/perf-064-rc3, test/input-064-rc4, test/perf-064-rc5, test/startup-064-rc6, test/perf-064-rc7]
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -97,7 +97,7 @@ jobs:
           GOMEMLIMIT=145MiB GOMAXPROCS=1 go test -count=1 -tags=rein_horizon ./cmd/nx -run '^TestCatalog$'
           go test -count=1 -tags nxtext ./internal/masterdata/memorydb
       - name: Verify translation export, reimport and font handoff on temporary files
-        if: github.ref == 'refs/heads/test/perf-064-rc5' || github.ref == 'refs/heads/test/startup-064-rc6'
+        if: github.ref == 'refs/heads/test/perf-064-rc5' || github.ref == 'refs/heads/test/startup-064-rc6' || github.ref == 'refs/heads/test/perf-064-rc7'
         run: |
           export NX_FIXTURE="$RUNNER_TEMP/nx-text.bin"
           mkdir -p tools/bin
@@ -109,7 +109,7 @@ jobs:
         run: |
           REIN_SERVER_ONLY=1 bash tests/run_host.sh
   windows:
-    if: github.ref != 'refs/heads/fix/battle-allocator' && github.ref != 'refs/heads/test/offline-server-064' && github.ref != 'refs/heads/test/perf-064-rc3' && github.ref != 'refs/heads/test/input-064-rc4' && github.ref != 'refs/heads/test/perf-064-rc5' && github.ref != 'refs/heads/test/startup-064-rc6'
+    if: github.ref != 'refs/heads/fix/battle-allocator' && github.ref != 'refs/heads/test/offline-server-064' && github.ref != 'refs/heads/test/perf-064-rc3' && github.ref != 'refs/heads/test/input-064-rc4' && github.ref != 'refs/heads/test/perf-064-rc5' && github.ref != 'refs/heads/test/startup-064-rc6' && github.ref != 'refs/heads/test/perf-064-rc7'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

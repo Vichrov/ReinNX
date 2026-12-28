@@ -1,5 +1,11 @@
 # ReinNX development builds
 
+## 0.6.4-rc7 — Movement restart and frame diagnostics
+
+- Reuse the ordered MonoBehaviour query on full controller observations after idle and on screen changes. Keep phased checks, typed fallback and control mode. Exercise movement restarts in the host test.
+- Record HITCH7 for successful presentation intervals of at least 100 ms. Match seq and zero-based slot to FT5. Compile and link timings cover calls on the presenting thread only. No extra GPU synchronization.
+- Keep the rc6 PlayerPrefs fix and existing save formats. Switch performance validation is pending.
+
 ## 0.6.4-rc6 — Unity PlayerPrefs startup fix
 
 - Implement the one-string android.net.Uri.encode and Uri.decode calls used by this Unity build. Preserve distinct preference names and string values, with Android UTF-8 percent escaping, literal plus signs, nulls and JNI modified UTF-8.

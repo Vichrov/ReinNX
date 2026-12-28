@@ -617,11 +617,17 @@ static void look(uint64_t time, int direct, int key_changed) {
     Touch t = {0};
     uint64_t age = time>=now.scanned_at?time - now.scanned_at:0;
     if (key_changed || !now.scanned_at || age >= 250) {
+        // A quiet reattach or missed cycle runs the same multi-type
+        // inspection as a button edge. Start a lazy, poll-local projection
+        // only for a full pass. Keep ordinary single-phase checks typed.
+        int full = key_changed || !now.scanned_at || age >= 500 || phase + 1 < slots();
+        if (direct && full && !key_changed) bunker_pad_batch_ui();
         int previous = now.screen;
         look_screen(direct);
         // Publish a complete snapshot on attach, a change of screen, the
         // first keyboard shortcut or a gap that skipped part of a cycle.
-        if (key_changed || !now.scanned_at || age >= 500 || previous != now.screen || phase + 1 < slots()) {
+        if (full || previous != now.screen) {
+            if (direct && !full) bunker_pad_batch_ui();
             if (now.screen == PAD_SCREEN_BATTLE) choose(0);
             now.confirm = confirmable(event_system ? &t : NULL) != 0;
             now.popover = popover() != NULL;

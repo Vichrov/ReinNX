@@ -1331,6 +1331,12 @@ static void drawPadMarker(EGLDisplay d,EGLSurface s){
     if(!enabled)glDisable(GL_SCISSOR_TEST);
     if(fb)glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fb);
 }
+// Attribute GL work to the exact FT5 interval on the presenting thread.
+// No glFinish, driver query, per-draw instrumentation or per-call logging.
+static thread_local struct ShaderTimes7 {
+    uint64_t compile,link;
+    unsigned shaders,programs;
+} shaderTimes7{};
 static EGLBoolean w_eglSwapBuffers(EGLDisplay d,EGLSurface s){
     if(nxperf::gpuProbe)nxgpu::span.present();
     drawPadMarker(d,s);
@@ -1356,14 +1362,23 @@ static EGLBoolean w_eglSwapBuffers(EGLDisplay d,EGLSurface s){
             compatGet()->window.width,compatGet()->window.height,widthOK,heightOK);
         ++geometrySamples;
     }
+    static thread_local unsigned sequence=0;
+    const auto glCost=shaderTimes7;
+    shaderTimes7={};
     if(first)return ok;
+    if(armTicksToNs(now-win.prev)>=100000000ULL){
+        compatLogFmt("HITCH7 seq=%u slot=%u interval_us=%llu compile_us=%llu link_us=%llu shaders=%u programs=%u swap_us=%llu",
+            sequence+1,win.n,(unsigned long long)(armTicksToNs(now-win.prev)/1000),
+            (unsigned long long)(armTicksToNs(glCost.compile)/1000),
+            (unsigned long long)(armTicksToNs(glCost.link)/1000),glCost.shaders,glCost.programs,
+            (unsigned long long)(armTicksToNs(swapTicks)/1000));
+    }
     win.swapTicks+=swapTicks;
     win.dt[win.n++]=now-win.prev;win.prev=now;
     if(win.n==60){
         flushDrawCounts();
         // Preserve the actual presentation intervals, before sorting. The
         // text uses system ticks in hex and one sequence number per window.
-        static thread_local unsigned sequence=0;
         char line[1024];++sequence;
         if(nxperf::series(line,sizeof line,win.dt,60))
             compatLogFmt("FT5 seq=%u ticks=%s",sequence,line);
@@ -1831,10 +1846,14 @@ static void w_glDrawElementsInstanced(GLenum mode, GLsizei count, GLenum type, c
 static void w_glCompileShader(GLuint shader){
     timing::Scope sample{timing::compile};
     glCompileShader(shader);
+    shaderTimes7.compile+=armGetSystemTick()-sample.start;
+    ++shaderTimes7.shaders;
 }
 static void w_glLinkProgram(GLuint program) {
     auto begin=armGetSystemTick();
     nxprogram::link(program);
+    shaderTimes7.link+=armGetSystemTick()-begin;
+    ++shaderTimes7.programs;
     timing::link.add(begin);
     gldiag::stats.programs.fetch_add(1, std::memory_order_relaxed);
     GLint ok = GL_FALSE;
